@@ -961,4 +961,136 @@ public class DiscordEventsPanelTest
 			panel.stopPrivateCacheTimer();
 		}
 	}
+
+	@Test public void successfulChapterRefreshRemovesDeletedEventInsteadOfReusingAttendanceCache()
+		throws Exception
+	{
+		FederationPanel panel = verified(new int[1]);
+		String id = "cafe0000000000000000000000000001";
+		Instant future = Instant.now().plusSeconds(3600);
+		DiscordEventsClient.Event deleted = new DiscordEventsClient.Event(
+			"chapter", "Holy Chaos", id, "Deleted Event", "",
+			"scheduled", "", future, future.plusSeconds(3600), "");
+		try
+		{
+			panel.setChapterEventsScope("Holy Chaos");
+			SwingUtilities.invokeAndWait(() -> {});
+			SwingUtilities.invokeAndWait(
+				() -> ((JToggleButton)named(panel, "holyEmpireEventsTab")).doClick());
+			panel.displayChapterEvents(List.of(deleted), "Holy Chaos", () -> true);
+			SwingUtilities.invokeAndWait(() -> {});
+			SwingUtilities.invokeAndWait(() ->
+				assertNotNull(named(panel, "holyEmpireEvent:" + id)));
+			assertTrue(panel.attendanceVisibleEventIds().contains(id));
+
+			// Network failures do not authorize removal of cached cards.
+			panel.failChapterEvents("offline", () -> true);
+			SwingUtilities.invokeAndWait(() -> {});
+			SwingUtilities.invokeAndWait(() ->
+				assertNotNull(named(panel, "holyEmpireEvent:" + id)));
+
+			// The server now returns an empty successful chapter feed.
+			panel.displayChapterEvents(Collections.emptyList(), "Holy Chaos", () -> true);
+			SwingUtilities.invokeAndWait(() -> {});
+			SwingUtilities.invokeAndWait(() ->
+				assertNull("Deleted event must no longer appear",
+					named(panel, "holyEmpireEvent:" + id)));
+			assertFalse("Deleted event must leave attendance lookup cache",
+				panel.attendanceVisibleEventIds().contains(id));
+
+			// Attendance status arriving after refresh cannot resurrect it.
+			java.lang.reflect.Method remember = FederationPanel.class.getDeclaredMethod(
+				"rememberEvents", List.class);
+			remember.setAccessible(true);
+			SwingUtilities.invokeAndWait(() -> {
+				try
+				{
+					remember.invoke(panel, List.of(deleted));
+				}
+				catch (ReflectiveOperationException error)
+				{
+					throw new AssertionError(error);
+				}
+			});
+			panel.displayChapterEvents(Collections.emptyList(), "Holy Chaos", () -> true);
+			SwingUtilities.invokeAndWait(() -> {});
+			assertFalse(panel.attendanceVisibleEventIds().contains(id));
+			SwingUtilities.invokeAndWait(() ->
+				assertNull(named(panel, "holyEmpireEvent:" + id)));
+		}
+		finally
+		{
+			panel.stopPrivateCacheTimer();
+		}
+	}
+
+	@Test public void chapterRefreshLeavesOtherChapterAttendanceHistoryAlone() throws Exception
+	{
+		FederationPanel panel = verified(new int[1]);
+		Instant future = Instant.now().plusSeconds(3600);
+		DiscordEventsClient.Event obsolete = new DiscordEventsClient.Event(
+			"chapter", "Holy Chaos", "cafe0000000000000000000000000002",
+			"Canceled Chaos", "", "scheduled", "", future, future.plusSeconds(3600), "");
+		DiscordEventsClient.Event surviving = new DiscordEventsClient.Event(
+			"chapter", "Holy Chaos", "cafe0000000000000000000000000003",
+			"Remaining Chaos", "", "scheduled", "", future, future.plusSeconds(3600), "");
+		DiscordEventsClient.Event other = new DiscordEventsClient.Event(
+			"chapter", "Holy Kingdom", "cafe0000000000000000000000000004",
+			"Other Chapter", "", "scheduled", "", future, future.plusSeconds(3600), "");
+		try
+		{
+			panel.setChapterEventsScope("*");
+			SwingUtilities.invokeAndWait(() -> {});
+			SwingUtilities.invokeAndWait(
+				() -> ((JToggleButton)named(panel, "holyEmpireEventsTab")).doClick());
+			panel.displayChapterEvents(List.of(obsolete, surviving, other), () -> true);
+			SwingUtilities.invokeAndWait(() -> {});
+			panel.displayChapterEvents(List.of(surviving), "Holy Chaos", () -> true);
+			SwingUtilities.invokeAndWait(() -> {});
+			SwingUtilities.invokeAndWait(() -> {
+				assertNull(named(panel, "holyEmpireEvent:" + obsolete.id));
+				assertNotNull(named(panel, "holyEmpireEvent:" + surviving.id));
+				assertNotNull("Only the authorized chapter should be reconciled",
+					named(panel, "holyEmpireEvent:" + other.id));
+			});
+			assertFalse(panel.attendanceVisibleEventIds().contains(obsolete.id));
+			assertTrue(panel.attendanceVisibleEventIds().contains(other.id));
+		}
+		finally
+		{
+			panel.stopPrivateCacheTimer();
+		}
+	}
+
+	@Test public void completedAndDeletedChapterEventLeavesHistoryOnRefresh() throws Exception
+	{
+		FederationPanel panel = verified(new int[1]);
+		Instant yesterday = Instant.now().minusSeconds(86400);
+		String id = "cafe0000000000000000000000000005";
+		DiscordEventsClient.Event deleted = new DiscordEventsClient.Event(
+			"chapter", "Holy Chaos", id, "Past Event Now Deleted", "", "scheduled", "",
+			yesterday.minusSeconds(3600), yesterday, "");
+		try
+		{
+			panel.setChapterEventsScope("Holy Chaos");
+			SwingUtilities.invokeAndWait(() -> {});
+			SwingUtilities.invokeAndWait(
+				() -> ((JToggleButton)named(panel, "holyEmpireEventsTab")).doClick());
+			panel.displayChapterEvents(List.of(deleted), "Holy Chaos", () -> true);
+			SwingUtilities.invokeAndWait(() -> {});
+			SwingUtilities.invokeAndWait(
+				() -> ((JButton)named(panel, "holyEmpireEventsHistoryOpen")).doClick());
+			SwingUtilities.invokeAndWait(() ->
+				assertNotNull(named(panel, "holyEmpireHistoryEvent:" + id)));
+			panel.displayChapterEvents(Collections.emptyList(), "Holy Chaos", () -> true);
+			SwingUtilities.invokeAndWait(() -> {});
+			SwingUtilities.invokeAndWait(() ->
+				assertNull(named(panel, "holyEmpireHistoryEvent:" + id)));
+		}
+		finally
+		{
+			panel.stopPrivateCacheTimer();
+		}
+	}
+
 }
