@@ -1,30 +1,43 @@
-# Holy Empire
+# Holy Empire — RuneLite Plugin
 
-**Holy Empire** is the RuneLite plugin for Holy Empire, an Old School RuneScape megaclan made up of **17 in-game clans (CCs)**. Although Empire members belong to different clan chats, this plugin helps you recognize them and stay connected across the entire Empire.
+**The official RuneLite plugin for the Holy Empire megaclan on World 465.** Find your fellow clanmates, explore the chapters of the Empire, and stay connected to clan events, announcements, and achievements without leaving RuneLite.
 
 ## Features
 
-- **Spot fellow Empire members:** In-game player indicators, overhead name highlights, and minimap dots help you recognize Holy Empire players, including members of other CCs.
-- **Choose colors for each CC:** Customize each chapter's player indicator and minimap colors so you can tell different Holy Empire clans apart at a glance.
-- **Find clanmates:** Browse chapter rosters and search for Holy Empire members in the plugin's side panel. Player menu tags can also show their chapter.
-- **See shared ban warnings:** When recruiting, the plugin warns you if an applicant appears on Holy Empire's shared ban list, including bans from other CCs. Warnings help officers make informed decisions and do not automatically block recruitment.
+- **Recognize Holy Empire members:** See customizable minimap dots, overhead names, and chapter tags in right-click menus and chat. Identify which Holy Empire chapter someone belongs to, even if they're in a different clan chat. Custom identification indicators are disabled in PvP areas and PvP-type worlds.
+- **Explore the Empire's chapters:** Browse chapter rosters, search for players across the Empire, and see members' ranks and rank icons. Open Wise Old Man profiles and RuneScape hiscores from roster entries.
+- **Keep up with clan events:** View upcoming, ongoing, and past Empire-wide and chapter events in the Events panel, including event images, descriptions, and locations. Times adjust to your local time zone, with countdowns for approaching events and a clear indicator when an event is happening now.
+- **Respond to Discord events:** Open the original Discord post or use the RSVP options available to verified chapter members, and see event interest totals without hunting through Discord channels.
+- **Read announcements and broadcasts:** Catch up on Holy Empire announcements, follow links to their Discord posts, and receive enabled clan broadcasts and event reminders in RuneLite.
+- **Spot Holy Empire house hosts:** Highlight Holy Empire player-owned house hosts and optionally move their listings to the top of the house advertisement board.
+- **Customization:** Adjust indicator colors, chapter highlights, display priority, event reminders, and broadcast preferences in the Holy Empire settings.
 
-## Getting started
+## Installation
 
-Once the plugin is available on the RuneLite Plugin Hub, search for **Holy Empire** and install it. Open the Holy Empire side panel to browse members and chapters, then customize player indicators and chapter colors in the plugin settings.
+1. Open **RuneLite**, select **Configuration** (the wrench), and open the **Plugin Hub**.
+2. Search for **Holy Empire** and click **Install**.
+3. Open the **Holy Empire** icon in the RuneLite sidebar.
 
-To prevent player-identification advantages in combat, Holy Empire minimap dots, overhead names, and chapter/rank labels in right-click menus are automatically hidden in PvP areas and PvP-type worlds. Clan rosters and non-identification tools remain available.
+Anyone is welcome to install it, including guests and prospective recruits. The plugin recognizes members through the Holy Empire chapter rosters; clan-specific views and actions become available when your RuneScape account appears on a recognized chapter roster. Recent roster changes may take time to synchronize.
 
-Member-only features use the published Holy Empire roster to recognize your RuneScape character.
+If you're not a member yet, the sidebar provides a **Join The Empire Here** link. You can also visit [the Holy Empire Discord](https://discord.gg/w465) or [the Holy Empire ClanFinder page](https://osrsclanfinder.com/clans/holy-empire).
 
-## Data and privacy
+## Discord connection
 
-The plugin obtains clan roster and ban-warning information from services operated by Holy Empire, not by RuneLite. Requests to these servers expose your IP address and may involve RuneScape account or clan information. Officer-only verification and ban synchronization features use additional Holy Empire services. Access to the private ban list is restricted to authorized officers.
+Installing the plugin **does not require connecting Discord**. For Discord-linked member features, such as chapter event RSVPs, use the **Verify** button in the Holy Empire panel to connect your eligible Discord account. This is separate from installing the plugin. Members with additional clan responsibilities may see extra controls based on their verified role.
 
-## Join Holy Empire
+## Privacy and external services
 
-Want to become part of the Empire or find the right chapter? Visit our [Holy Empire Discord](https://discord.gg/w465).
+Holy Empire is a third-party plugin maintained by the Holy Empire community, not by RuneLite or Jagex. Roster information, achievements, events, announcements, and Discord-connected features use Holy Empire-operated services over HTTPS. Requests to these services expose your IP address and may involve your RuneScape account name, chapter, or linked Discord identity.
+
+When an authorized event officer saves an attendance report, it can contain observed RuneScape player names, chapter affiliations, and observation times. Protected attendance reports and private ban information are accessible only to authorized officers.
+
+Holy Empire never asks for your RuneScape login password. Some information may become temporarily unavailable or outdated when a connected service is offline.
+
+## Feedback and support
+
+For bugs or feature requests, open an [issue on GitHub](https://github.com/Erhva/holy-empire-runelite/issues). To learn more about joining the Empire, visit [discord.gg/w465](https://discord.gg/w465).
 
 ## License
 
-The plugin source is available under the [BSD 2-Clause License](LICENSE). RuneScape artwork and third-party logos remain the property of their respective owners.
+Licensed under the [BSD 2-Clause License](LICENSE). RuneScape, Discord, and other third-party names, artwork, and trademarks remain the property of their respective owners.

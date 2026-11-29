@@ -13,7 +13,6 @@ import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 import javax.inject.Inject;
 import net.runelite.api.Client;
@@ -35,8 +34,7 @@ public final class FederationApplicantOverlay extends Overlay
 	private final Client client;
 	private final FederationPlugin plugin;
 
-	@Inject
-	public FederationApplicantOverlay(Client client, FederationPlugin plugin)
+	@Inject public FederationApplicantOverlay(Client client, FederationPlugin plugin)
 	{
 		this.client = client;
 		this.plugin = plugin;
@@ -45,8 +43,7 @@ public final class FederationApplicantOverlay extends Overlay
 		setPriority(PRIORITY_HIGH);
 	}
 
-	@Override
-	public Dimension render(Graphics2D graphics)
+	@Override public Dimension render(Graphics2D graphics)
 	{
 		if (client.getGameState() != GameState.LOGGED_IN)
 		{
