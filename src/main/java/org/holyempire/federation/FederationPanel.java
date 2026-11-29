@@ -417,6 +417,10 @@ public class FederationPanel extends PluginPanel
 	private DiscordEventsClient.Snapshot eventFeed;
 	private final java.util.Map<String, DiscordEventsClient.Event> attendanceKnownEvents =
 		new java.util.LinkedHashMap<>();
+	// Successful chapter reads are authoritative. Attendance history must not
+	// resurrect an event that the server has since deleted or canceled.
+	private final java.util.Map<String, java.util.Set<String>> authoritativeChapterEventIds =
+		new java.util.LinkedHashMap<>();
 	private volatile java.util.List<String> attendanceStatusIds = java.util.Collections.emptyList();
 	private java.util
 		.Map<String, HolyEmpireAttendanceEventStatusClient.State> attendanceServerStates =
@@ -473,17 +477,59 @@ public class FederationPanel extends PluginPanel
 			 id.equals(attendanceReport.eventId));
 	}
 
+	private boolean absentFromAuthoritativeChapterFeed(DiscordEventsClient.Event event)
+	{
+		if (event == null || !"chapter".equals(event.scope))
+			return false;
+		java.util.Set<String> current = authoritativeChapterEventIds.get(event.chapter);
+		return current != null && !current.contains(event.id);
+	}
+
+	private void reconcileChapterEvents(String chapter,
+							  java.util.List<DiscordEventsClient.Event> events)
+	{
+		if (chapter == null || chapter.isEmpty())
+			return;
+		java.util.Set<String> ids = new java.util.HashSet<>();
+		for (DiscordEventsClient.Event event : events)
+		{
+			if ("chapter".equals(event.scope) && chapter.equals(event.chapter))
+				ids.add(event.id);
+		}
+		authoritativeChapterEventIds.put(chapter,
+			java.util.Collections.unmodifiableSet(ids));
+		java.util.Set<String> removed = new java.util.HashSet<>();
+		attendanceKnownEvents.entrySet().removeIf(entry -> {
+			if (!absentFromAuthoritativeChapterFeed(entry.getValue()))
+				return false;
+			removed.add(entry.getKey());
+			return true;
+		});
+		for (String id : removed)
+		{
+			eventCardCache.remove("next:chapter:" + id);
+			eventCardCache.remove("past:chapter:" + id);
+		}
+		refreshAttendanceStatusIds();
+	}
+
 	private void rememberEvents(java.util.List<DiscordEventsClient.Event> events)
 	{
 		for (DiscordEventsClient.Event event : events)
 		{
-			attendanceKnownEvents.put(event.id, event);
+			if (!absentFromAuthoritativeChapterFeed(event))
+				attendanceKnownEvents.put(event.id, event);
 		}
 		while (attendanceKnownEvents.size() > 180)
 		{
 			String first = attendanceKnownEvents.keySet().iterator().next();
 			attendanceKnownEvents.remove(first);
 		}
+		refreshAttendanceStatusIds();
+	}
+
+	private void refreshAttendanceStatusIds()
+	{
 		java.util.LinkedHashSet<String> ids =
 			new java.util.LinkedHashSet<>(attendanceKnownEvents.keySet());
 		java.util.List<String> recent = new java.util.ArrayList<>(ids);
@@ -501,7 +547,8 @@ public class FederationPanel extends PluginPanel
 		java.time.Instant cutoff = java.time.Instant.now().minusSeconds(31L * 86400L);
 		for (DiscordEventsClient.Event e : attendanceKnownEvents.values())
 		{
-			if (displayed.contains(e.id) || (e.end == null && !trackingEvent(e.id)) ||
+			if (absentFromAuthoritativeChapterFeed(e) ||
+				displayed.contains(e.id) || (e.end == null && !trackingEvent(e.id)) ||
 				(e.end != null && e.end.isBefore(cutoff)))
 				continue;
 			if ("chapter".equals(e.scope) &&
@@ -1226,6 +1273,14 @@ public class FederationPanel extends PluginPanel
 	void displayChapterEvents(java.util.List<DiscordEventsClient.Event> events,
 							  java.util.function.BooleanSupplier stillAuthorized)
 	{
+		// Backward-compatible helper for callers with no authenticated scope.
+		displayChapterEvents(events, "", stillAuthorized);
+	}
+
+	void displayChapterEvents(java.util.List<DiscordEventsClient.Event> events,
+							  String authorizedChapter,
+							  java.util.function.BooleanSupplier stillAuthorized)
+	{
 		SwingUtilities.invokeLater(() -> {
 			if (!verified || !stillAuthorized.getAsBoolean())
 			{
@@ -1234,6 +1289,9 @@ public class FederationPanel extends PluginPanel
 			boolean loadingFinished = chapterEventsLoading;
 			chapterEventsLoading = false;
 			chapterEventsError = null;
+			// A successful empty response means all previously cached events
+			// from this verified chapter are gone. Failed reads do not get here.
+			reconcileChapterEvents(authorizedChapter, events);
 			boolean changed = !sameEvents(chapterEventFeed, events);
 			// Even submitting the same RSVP must clear the temporary
 			// "Saving" label and re-enable options without rebuilding Events.
@@ -1268,6 +1326,7 @@ public class FederationPanel extends PluginPanel
 	{
 		eventCardCache.clear();
 		attendanceKnownEvents.clear();
+		authoritativeChapterEventIds.clear();
 		attendanceServerStates = java.util.Collections.emptyMap();
 		attendanceStatusesFetchedAt = 0L;
 		attendanceStatusIds = java.util.Collections.emptyList();
@@ -2810,6 +2869,7 @@ public class FederationPanel extends PluginPanel
 		}
 		if (attendanceReport != null && attendanceReport.running &&
 			trackedAttendanceEvent != null &&
+			!absentFromAuthoritativeChapterFeed(trackedAttendanceEvent) &&
 			attendanceReport.eventId.equals(trackedAttendanceEvent.id) &&
 			upcoming.stream().noneMatch(e -> e.id.equals(trackedAttendanceEvent.id)))
 			upcoming.add(trackedAttendanceEvent);

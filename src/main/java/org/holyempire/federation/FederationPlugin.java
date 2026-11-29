@@ -2085,7 +2085,7 @@ public class FederationPlugin extends Plugin
 				}
 				if (panel != null)
 				{
-					panel.displayChapterEvents(events, current);
+					panel.displayChapterEvents(events, nativeScope, current);
 					refreshAttendanceAfterEventLoad(current, member);
 				}
 			}
