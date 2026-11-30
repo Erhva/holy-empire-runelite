@@ -131,7 +131,6 @@ public class FederationPlugin extends Plugin
 	private volatile long discordRestoreRetryAt;
 	private String lastVerifiedRankAccount = "";
 	private Integer verifiedClanRank;
-	private FederationOfficerEnrollmentClient enrollmentClient;
 	private java.util.concurrent.ScheduledExecutorService scheduler;
 	private java.util.concurrent.ExecutorService chapterImageWorker;
 	private RemoteChapterImages chapterImages;
@@ -163,8 +162,6 @@ public class FederationPlugin extends Plugin
 		officerSecrets = new FederationOfficerCredentialStore(pluginData);
 		rememberedDiscord = new FederationOfficerCredentialStore(
 			pluginData.joinSegment("discord-remembered"));
-		enrollmentClient =
-			new FederationOfficerEnrollmentClient(httpClient, pluginData, officerSecrets);
 		WomDirectoryClient.usePluginCache(pluginData.joinSegment("wom-rosters.json"));
 		attendanceRecovery = new HolyEmpireAttendanceRecoveryStore(pluginData);
 		attendanceRecoveryWorker = Executors.newSingleThreadScheduledExecutor(task -> {
@@ -1086,7 +1083,7 @@ public class FederationPlugin extends Plugin
 		}
 		if (feedback != null)
 		{
-			enrollmentMessage(message, feedback);
+			feedback.accept(message);
 		}
 	}
 
@@ -2100,188 +2097,6 @@ public class FederationPlugin extends Plugin
 												: "Synced chapter events unavailable. Try Refresh.",
 											current);
 				}
-			}
-		});
-	}
-
-	private boolean officerStillEligible(String account, long generation, String chapter)
-	{
-		return officerAuthorized && session.eligibleFor(account, generation) &&
-			chapter.equals(session.nativeChapter());
-	}
-
-	private void enrollmentMessage(String message, java.util.function.Consumer<String> feedback)
-	{
-		if (feedback != null)
-		{
-			feedback.accept(message);
-		}
-	}
-
-	private void requestEnrollment(String account, long generation,
-								   java.util.function.Consumer<String> feedback)
-	{
-		String chapter = session.nativeChapter();
-		if (!officerStillEligible(account, generation, chapter))
-		{
-			return;
-		}
-		scheduler.execute(() -> {
-			try
-			{
-				String url = enrollmentClient.request(account, chapter);
-				javax.swing.SwingUtilities.invokeLater(() -> {
-					if (!officerStillEligible(account, generation, chapter))
-					{
-						return;
-					}
-					net.runelite.client.util.LinkBrowser.browse(url);
-					enrollmentMessage(
-						"Complete Discord sign-in in your browser, then\n"
-							+ "send the displayed one-time code to a trusted officer\n"
-							+ "in an in-game private message. Return here to check status.",
-						feedback);
-				});
-			}
-			catch (Exception ex)
-			{
-				enrollmentMessage(ex.getMessage(), feedback);
-			}
-		});
-	}
-
-	private void checkEnrollment(String account, long generation,
-								 java.util.function.Consumer<String> feedback)
-	{
-		String chapter = session.nativeChapter();
-		if (!officerStillEligible(account, generation, chapter))
-		{
-			return;
-		}
-		scheduler.execute(() -> {
-			try
-			{
-				String result = enrollmentClient.check(
-					account, chapter, () -> officerStillEligible(account, generation, chapter));
-				enrollmentMessage(result, feedback);
-			}
-			catch (Exception ex)
-			{
-				enrollmentMessage(ex.getMessage(), feedback);
-			}
-		});
-	}
-
-	private void reviewEnrollment(String account, long generation, java.awt.Component owner,
-								  java.util.function.Consumer<String> feedback)
-	{
-		String chapter = session.nativeChapter();
-		if (!officerStillEligible(account, generation, chapter))
-		{
-			enrollmentMessage(
-				"Only approved Owners and Deputy Owners may review or approve officer requests.",
-				feedback);
-			return;
-		}
-		scheduler.execute(() -> {
-			try
-			{
-				com.google.gson.JsonArray queue =
-					enrollmentClient.list("*", officerSecrets.read(account));
-				javax.swing.SwingUtilities.invokeLater(() -> {
-					if (!officerStillEligible(account, generation, chapter))
-					{
-						return;
-					}
-					if (queue.size() == 0)
-					{
-						enrollmentMessage(
-							"There are no pending verifications across Holy Empire chapters.",
-							feedback);
-						return;
-					}
-					java.util.LinkedHashMap<String, com.google.gson.JsonObject> options =
-						new java.util.LinkedHashMap<>();
-					for (com.google.gson.JsonElement entry : queue)
-					{
-						com.google.gson.JsonObject request = entry.getAsJsonObject();
-						String rsn = request.get("rsn").getAsString();
-						String targetChapter = request.get("chapter").getAsString();
-						String discordName = request.has("discord_username") &&
-													 !request.get("discord_username").isJsonNull()
-												 ? request.get("discord_username").getAsString()
-												 : "Discord linked";
-						String key = targetChapter + " • " + rsn + " • " + discordName;
-						if (options.containsKey(key))
-						{
-							key += " — " + request.get("id").getAsString();
-						}
-						options.put(key, request);
-					}
-					String selected = (String)javax.swing.JOptionPane.showInputDialog(
-						owner, "Select the officer whose RuneScape identity you will verify.",
-						"Review Admin Requests", javax.swing.JOptionPane.QUESTION_MESSAGE, null,
-						options.keySet().toArray(new String[0]),
-						options.keySet().iterator().next());
-					if (selected == null)
-					{
-						return;
-					}
-					com.google.gson.JsonObject selectedRequest = options.get(selected);
-					String rsn = selectedRequest.get("rsn").getAsString();
-					String targetChapter = selectedRequest.get("chapter").getAsString();
-					String code = javax.swing.JOptionPane.showInputDialog(
-						owner, "Confirm a PRIVATE IN-GAME MESSAGE from " + rsn + " in " +
-								   targetChapter +
-								   ".\\nEnter the code from your private Discord notification, "
-								   + "or from the applicant if notifications are unavailable.");
-					if (code == null)
-					{
-						return;
-					}
-					String role = (String)javax.swing.JOptionPane.showInputDialog(
-						owner, "Independently confirm this officer's current chapter rank.",
-						"Verify Chapter Rank", javax.swing.JOptionPane.QUESTION_MESSAGE, null,
-						new String[] {"Deputy Owner", "Owner"}, "Deputy Owner");
-					if (role == null)
-					{
-						return;
-					}
-					String confirmation = "I personally verified an in-game private message from " +
-										  rsn + "\nand confirmed their current " + role +
-										  " rank in " + targetChapter + ".\n"
-										  + "Authorize this officer's Admin Credential Key?";
-					int confirmed = javax.swing.JOptionPane.showConfirmDialog(
-						owner, confirmation, "Confirm Officer Identity",
-						javax.swing.JOptionPane.YES_NO_OPTION,
-						javax.swing.JOptionPane.WARNING_MESSAGE);
-					if (confirmed != javax.swing.JOptionPane.YES_OPTION)
-					{
-						return;
-					}
-					String rank = "Owner".equals(role) ? "owner" : "deputy_owner";
-					scheduler.execute(() -> {
-						try
-						{
-							if (!officerStillEligible(account, generation, chapter))
-							{
-								return;
-							}
-							enrollmentMessage(enrollmentClient.approve(
-												  selectedRequest.get("id").getAsString(), rsn,
-												  code.trim(), rank, officerSecrets.read(account)),
-											  feedback);
-						}
-						catch (Exception ex)
-						{
-							enrollmentMessage(ex.getMessage(), feedback);
-						}
-					});
-				});
-			}
-			catch (Exception ex)
-			{
-				enrollmentMessage(ex.getMessage(), feedback);
 			}
 		});
 	}
