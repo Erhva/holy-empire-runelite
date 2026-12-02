@@ -43,6 +43,48 @@ public class EmpireCommunicationsStyleTest
 					 EmpireCommunicationsChatMessages.colorFor(notice("emergency"), blue, red));
 	}
 
+	@Test public void broadcastChatPreservesQuotesAndApostrophes()
+	{
+		long now = Instant.now().getEpochSecond();
+		String text = "Tempoross Event in 10 Minutes on World 465! Join \"Conrad 2in\" FC.";
+		EmpireCommunicationsClient.Notice notice = new EmpireCommunicationsClient.Notice(
+			55, "broadcast", "Holy Empire", text, now, now + 600);
+		net.runelite.client.chat.QueuedMessage rendered =
+			EmpireCommunicationsChatMessages.build(notice, null, null);
+
+		assertTrue(rendered.getValue().contains("Join \"Conrad 2in\" FC."));
+		assertTrue(rendered.getRuneLiteFormattedMessage().contains("Join \"Conrad 2in\" FC."));
+		assertFalse(rendered.getRuneLiteFormattedMessage().contains("&quot;"));
+		assertFalse(rendered.getRuneLiteFormattedMessage().contains("&#39;"));
+	}
+
+	@Test public void broadcastAndEmergencyChatEscapeJagexMarkupWithoutHtmlEntities()
+	{
+		long now = Instant.now().getEpochSecond();
+		String text = "It's R&D: <col=ff0000>Don't trust tags</col> @ \"Players\" & friends";
+		for (String kind : new String[] {"broadcast", "emergency"})
+		{
+			EmpireCommunicationsClient.Notice notice = new EmpireCommunicationsClient.Notice(
+				57, kind, "Holy Empire", text, now, now + 600);
+			net.runelite.client.chat.QueuedMessage rendered =
+				EmpireCommunicationsChatMessages.build(notice, null, null);
+			String formatted = rendered.getRuneLiteFormattedMessage();
+
+			assertEquals("Raw chat message must retain the exact source text",
+				(kind.equals("emergency") ? "[HOLY EMPIRE EMERGENCY] " : "[HOLY EMPIRE] ")
+					+ notice.fullMessage(), rendered.getValue());
+			assertTrue(formatted.contains("It's R&D:"));
+			assertTrue(formatted.contains("\"Players\" & friends"));
+			assertTrue(formatted.contains("<lt>col=ff0000<gt>"));
+			assertTrue(formatted.contains("<lt>/col<gt>"));
+			assertTrue(formatted.contains("<at>"));
+			assertFalse(formatted.contains("<col=ff0000>"));
+			assertFalse(formatted.contains("&quot;"));
+			assertFalse(formatted.contains("&amp;"));
+			assertFalse(formatted.contains("&#39;"));
+		}
+	}
+
 	@Test public void repeatedMarqueePaintDoesNotProduceADeadScreenOrNeedReset()
 	{
 		EmpireEmergencyTicker ticker = new EmpireEmergencyTicker();

@@ -11,6 +11,7 @@ import java.awt.Color;
 import net.runelite.api.ChatMessageType;
 import net.runelite.client.chat.ChatMessageBuilder;
 import net.runelite.client.chat.QueuedMessage;
+import net.runelite.client.util.Text;
 
 /** Owner-approved text rendered only as a local game chatbox notification. */
 final class EmpireCommunicationsChatMessages
@@ -36,9 +37,9 @@ final class EmpireCommunicationsChatMessages
 		String message =
 			("emergency".equals(notice.kind) ? "[HOLY EMPIRE EMERGENCY] " : "[HOLY EMPIRE] ") +
 			notice.fullMessage();
-		// Client messages use RuneLite's chat markup, so escape all
-		// user-authored characters before adding the colored span.
-		String escaped = SwingTextSafety.escapeHtml(message);
+		// Game chat uses Jagex markup, not Swing HTML. Escape markup without
+		// converting literal quotes, apostrophes or ampersands into entities.
+		String escaped = Text.escapeJagex(message);
 		String formatted = new ChatMessageBuilder()
 							   .append(colorFor(notice, broadcast, emergency), escaped)
 							   .build();
