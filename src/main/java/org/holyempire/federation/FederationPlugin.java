@@ -449,14 +449,8 @@ public class FederationPlugin extends Plugin
 				return;
 			// Default behavior is always a game-chat reminder; no popup or
 			// browser OAuth is required for routine attendance tracking.
-			String formatted = new net.runelite.client.chat.ChatMessageBuilder()
-								   .append(java.awt.Color.RED, message)
-								   .build();
-			chatMessageManager.queue(net.runelite.client.chat.QueuedMessage.builder()
-										 .type(net.runelite.api.ChatMessageType.GAMEMESSAGE)
-										 .value(message)
-										 .runeLiteFormattedMessage(formatted)
-										 .build());
+			chatMessageManager.queue(
+				EmpireChatText.coloredGameMessage(message, java.awt.Color.RED));
 		});
 	}
 
@@ -2417,9 +2411,8 @@ public class FederationPlugin extends Plugin
 		String message="Holy Empire: "+description+
 			" Open Clans > Settings > Bans and choose Sync Ban List.";
 		notifier.notify(message);
-		chatMessageManager.queue(net.runelite.client.chat.QueuedMessage.builder()
-			.type(net.runelite.api.ChatMessageType.GAMEMESSAGE)
-			.runeLiteFormattedMessage("<col=ff0000>"+message+"</col>").build());
+		chatMessageManager.queue(
+			EmpireChatText.coloredGameMessage(message, java.awt.Color.RED));
 	}
 
 	@Subscribe public void onChatMessage(net.runelite.api.events.ChatMessage event)

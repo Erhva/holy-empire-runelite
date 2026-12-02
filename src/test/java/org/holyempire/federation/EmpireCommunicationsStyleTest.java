@@ -85,6 +85,27 @@ public class EmpireCommunicationsStyleTest
 		}
 	}
 
+	@Test public void emergencyTickerUsesLiteralMessageAndEscapedTooltip()
+	{
+		long now = Instant.now().getEpochSecond();
+		String title = "Alert \"Conrad 2in\"";
+		String body = "Don't go <col=red>into</col> danger &amp; stay safe";
+		EmpireCommunicationsClient.Notice emergency =
+			new EmpireCommunicationsClient.Notice(59, "emergency", title, body, now, now + 1200);
+		EmpireEmergencyTicker ticker = new EmpireEmergencyTicker();
+		ticker.setWarning(emergency);
+		assertTrue(ticker.currentWarning().contains(title));
+		assertTrue(ticker.currentWarning().contains(body));
+		String tooltip = ticker.getToolTipText();
+		assertTrue(tooltip.startsWith("<html><table width='280'"));
+		assertTrue(tooltip.contains("&quot;Conrad 2in&quot;"));
+		assertTrue(tooltip.contains("Don&#39;t go"));
+		assertTrue(tooltip.contains("&lt;col=red&gt;"));
+		assertTrue(tooltip.contains("&amp;amp;"));
+		assertFalse(tooltip.contains("<col=red>"));
+		ticker.stopTicker();
+	}
+
 	@Test public void repeatedMarqueePaintDoesNotProduceADeadScreenOrNeedReset()
 	{
 		EmpireEmergencyTicker ticker = new EmpireEmergencyTicker();

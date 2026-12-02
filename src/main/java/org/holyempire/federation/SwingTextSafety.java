@@ -43,6 +43,13 @@ final class SwingTextSafety
 				.replace("&quot;", String.valueOf((char)34)).replace("&#39;", String.valueOf((char)39))
 				.replace("&amp;", "&");
 		}
+		return boxedPlainTooltip(value);
+	}
+
+	/** Escape author-supplied text literally, even if it resembles HTML. */
+	static String boxedPlainTooltip(String value)
+	{
+		if (value == null || value.isEmpty()) return null;
 		StringBuilder body = new StringBuilder();
 		String limited = value.length() > 1100 ? value.substring(0, 1100) + "…" : value;
 		for (String line : limited.split("\\R", -1))

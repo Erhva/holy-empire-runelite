@@ -3499,7 +3499,7 @@ public class FederationPanel extends PluginPanel
 			title.setBorder(BorderFactory.createEmptyBorder());
 			title.setFont(title.getFont().deriveFont(Font.BOLD, 16f));
 			title.setForeground(HolyEmpireTheme.GOLD);
-			title.setToolTipText(SwingTextSafety.boxedTooltip(notice.title));
+			title.setToolTipText(SwingTextSafety.boxedPlainTooltip(notice.title));
 			int titleWidth = Math.max(150, content.getWidth() > 0 ? content.getWidth() - 38 : 185);
 			int titlePixels = title.getFontMetrics(title.getFont()).stringWidth(notice.title);
 			int titleRows = Math.max(2, (titlePixels + titleWidth - 1) / titleWidth + 2);
@@ -3519,7 +3519,7 @@ public class FederationPanel extends PluginPanel
 			card.add(when);
 			JTextArea message = new JTextArea(notice.body);
 			message.setName("holyEmpireAnnouncementBody:" + notice.id);
-			message.setToolTipText(SwingTextSafety.boxedTooltip(notice.body));
+			message.setToolTipText(SwingTextSafety.boxedPlainTooltip(notice.body));
 			message.setEditable(false);
 			message.setFocusable(false);
 			message.setOpaque(false);
