@@ -8,10 +8,7 @@
 package org.holyempire.federation;
 
 import java.awt.Color;
-import net.runelite.api.ChatMessageType;
-import net.runelite.client.chat.ChatMessageBuilder;
 import net.runelite.client.chat.QueuedMessage;
-import net.runelite.client.util.Text;
 
 /** Owner-approved text rendered only as a local game chatbox notification. */
 final class EmpireCommunicationsChatMessages
@@ -37,16 +34,7 @@ final class EmpireCommunicationsChatMessages
 		String message =
 			("emergency".equals(notice.kind) ? "[HOLY EMPIRE EMERGENCY] " : "[HOLY EMPIRE] ") +
 			notice.fullMessage();
-		// Game chat uses Jagex markup, not Swing HTML. Escape markup without
-		// converting literal quotes, apostrophes or ampersands into entities.
-		String escaped = Text.escapeJagex(message);
-		String formatted = new ChatMessageBuilder()
-							   .append(colorFor(notice, broadcast, emergency), escaped)
-							   .build();
-		return QueuedMessage.builder()
-			.type(ChatMessageType.GAMEMESSAGE)
-			.value(message)
-			.runeLiteFormattedMessage(formatted)
-			.build();
+		return EmpireChatText.coloredGameMessage(
+			message, colorFor(notice, broadcast, emergency));
 	}
 }

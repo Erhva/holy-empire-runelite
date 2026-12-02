@@ -24,6 +24,19 @@ public class SwingTextSafetyTest
 		org.junit.Assert.assertTrue(boxed.contains("<br>"));
 	}
 
+	@Test public void authoredNoticeTooltipPreservesLiteralHtmlAndEntities()
+	{
+		String text = "<html>Join \"Conrad 2in\" &amp; <b>friends</b></html>";
+		String tooltip = SwingTextSafety.boxedPlainTooltip(text);
+		assertTrue(tooltip.startsWith("<html><table width='280'"));
+		assertTrue(tooltip.contains("&lt;html&gt;"));
+		assertTrue(tooltip.contains("&lt;b&gt;friends&lt;/b&gt;"));
+		assertTrue(tooltip.contains("&amp;amp;"));
+		assertTrue(tooltip.contains("&quot;Conrad 2in&quot;"));
+		assertFalse(tooltip.contains("<b>friends</b>"));
+		assertNull(SwingTextSafety.boxedPlainTooltip(""));
+	}
+
 	@Test public void serverSuppliedHtmlCannotBeInterpretedAsLabelMarkup()
 	{
 		String malicious = "<html><b>Player &amp; Rank</b></html>";

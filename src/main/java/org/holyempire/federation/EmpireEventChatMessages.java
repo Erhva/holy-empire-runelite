@@ -5,8 +5,6 @@
 package org.holyempire.federation;
 
 import java.awt.Color;
-import net.runelite.api.ChatMessageType;
-import net.runelite.client.chat.ChatMessageBuilder;
 import net.runelite.client.chat.QueuedMessage;
 
 /** Default chat-only event notifications, independent of focus or tray settings. */
@@ -21,13 +19,7 @@ final class EmpireEventChatMessages
 
 	static QueuedMessage build(EmpireEventReminders.Alert alert)
 	{
-		String colored = new ChatMessageBuilder()
-							 .append(alert.starting ? START_GREEN : REMINDER_RED, alert.text)
-							 .build();
-		return QueuedMessage.builder()
-			.type(ChatMessageType.GAMEMESSAGE)
-			.value(alert.text)
-			.runeLiteFormattedMessage(colored)
-			.build();
+		return EmpireChatText.coloredGameMessage(
+			alert.text, alert.starting ? START_GREEN : REMINDER_RED);
 	}
 }

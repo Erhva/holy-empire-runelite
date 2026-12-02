@@ -74,7 +74,7 @@ final class EmpireEmergencyTicker extends JComponent
 			offset = 0;
 		}
 		expiresAt = notice.expiresAt;
-		setToolTipText(text);
+		setToolTipText(SwingTextSafety.boxedPlainTooltip(text));
 		if (getAccessibleContext() != null)
 			getAccessibleContext().setAccessibleDescription(text);
 		setVisible(true);
