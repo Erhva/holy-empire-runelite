@@ -415,6 +415,11 @@ public class FederationPanel extends PluginPanel
 	private boolean showingEventHistory;
 	private Runnable eventsLoader;
 	private DiscordEventsClient.Snapshot eventFeed;
+	// A successful Empire feed is authoritative. Never resurrect a deleted
+	// Empire event merely because attendance previously cached its details.
+	// Null until the first successful fetch; temporary network errors must not
+	// erase previously displayed events.
+	private java.util.Set<String> authoritativeEmpireEventIds;
 	private final java.util.Map<String, DiscordEventsClient.Event> attendanceKnownEvents =
 		new java.util.LinkedHashMap<>();
 	// Successful chapter reads are authoritative. Attendance history must not
@@ -485,6 +490,56 @@ public class FederationPanel extends PluginPanel
 		return current != null && !current.contains(event.id);
 	}
 
+	private boolean absentFromAuthoritativeEventFeed(DiscordEventsClient.Event event)
+	{
+		return event != null && (
+			("empire".equals(event.scope) && authoritativeEmpireEventIds != null &&
+			 !authoritativeEmpireEventIds.contains(event.id)) ||
+			absentFromAuthoritativeChapterFeed(event));
+	}
+
+	/** Active or completed attendance is still meaningful after Discord retires
+	 * a scheduled event. Do not mistake that history for a deleted event. */
+	private boolean retainAbsentEmpireAttendance(DiscordEventsClient.Event event)
+	{
+		if (event == null || !"empire".equals(event.scope))
+			return false;
+		if (trackingEvent(event.id))
+			return true;
+		HolyEmpireAttendanceEventStatusClient.State state =
+			attendanceServerStates.get(event.id);
+		return state != null && state.endedAt > 0 &&
+			EventHistory.isHistorical(event, java.time.Instant.now(), eventHistoryDays);
+	}
+
+	private boolean pruneAbsentEvent(DiscordEventsClient.Event event)
+	{
+		return absentFromAuthoritativeEventFeed(event) &&
+			!retainAbsentEmpireAttendance(event);
+	}
+
+	private void reconcileEmpireEvents(java.util.List<DiscordEventsClient.Event> fresh)
+	{
+		java.util.Set<String> ids = new java.util.HashSet<>();
+		for (DiscordEventsClient.Event event : fresh)
+			if ("empire".equals(event.scope))
+				ids.add(event.id);
+		authoritativeEmpireEventIds = java.util.Collections.unmodifiableSet(ids);
+		java.util.Set<String> removed = new java.util.HashSet<>();
+		attendanceKnownEvents.entrySet().removeIf(entry -> {
+			if (!pruneAbsentEvent(entry.getValue()))
+				return false;
+			removed.add(entry.getKey());
+			return true;
+		});
+		for (String id : removed)
+		{
+			eventCardCache.remove("next:empire:" + id);
+			eventCardCache.remove("past:empire:" + id);
+		}
+		refreshAttendanceStatusIds();
+	}
+
 	private void reconcileChapterEvents(String chapter,
 							  java.util.List<DiscordEventsClient.Event> events)
 	{
@@ -517,7 +572,7 @@ public class FederationPanel extends PluginPanel
 	{
 		for (DiscordEventsClient.Event event : events)
 		{
-			if (!absentFromAuthoritativeChapterFeed(event))
+			if (!pruneAbsentEvent(event))
 				attendanceKnownEvents.put(event.id, event);
 		}
 		while (attendanceKnownEvents.size() > 180)
@@ -547,7 +602,7 @@ public class FederationPanel extends PluginPanel
 		java.time.Instant cutoff = java.time.Instant.now().minusSeconds(31L * 86400L);
 		for (DiscordEventsClient.Event e : attendanceKnownEvents.values())
 		{
-			if (absentFromAuthoritativeChapterFeed(e) ||
+			if (pruneAbsentEvent(e) ||
 				displayed.contains(e.id) || (e.end == null && !trackingEvent(e.id)) ||
 				(e.end != null && e.end.isBefore(cutoff)))
 				continue;
@@ -1326,6 +1381,7 @@ public class FederationPanel extends PluginPanel
 	{
 		eventCardCache.clear();
 		attendanceKnownEvents.clear();
+		authoritativeEmpireEventIds = null;
 		authoritativeChapterEventIds.clear();
 		attendanceServerStates = java.util.Collections.emptyMap();
 		attendanceStatusesFetchedAt = 0L;
@@ -1381,6 +1437,9 @@ public class FederationPanel extends PluginPanel
 				: snapshot;
 			boolean changed = eventFeed == null || !sameEvents(eventFeed.events, next.events);
 			eventFeed = next;
+			// A successful empty or reduced feed means deleted Empire events
+			// are genuinely gone. Never run this path on fetch failures.
+			reconcileEmpireEvents(next.events);
 			rememberEvents(next.events);
 			eventFetchedAt = System.currentTimeMillis();
 			eventsLoading = false;
@@ -2869,7 +2928,7 @@ public class FederationPanel extends PluginPanel
 		}
 		if (attendanceReport != null && attendanceReport.running &&
 			trackedAttendanceEvent != null &&
-			!absentFromAuthoritativeChapterFeed(trackedAttendanceEvent) &&
+			!pruneAbsentEvent(trackedAttendanceEvent) &&
 			attendanceReport.eventId.equals(trackedAttendanceEvent.id) &&
 			upcoming.stream().noneMatch(e -> e.id.equals(trackedAttendanceEvent.id)))
 			upcoming.add(trackedAttendanceEvent);
