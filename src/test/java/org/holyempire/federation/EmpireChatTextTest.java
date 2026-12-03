@@ -44,6 +44,43 @@ public class EmpireChatTextTest
 		}
 	}
 
+	@Test public void swordEmojiInEmpireEventTitleDoesNotProduceQuestionMarks()
+	{
+		DiscordEventsClient.Event event = new DiscordEventsClient.Event(
+			"empire", "", "1562506241689788436",
+			"🗡️🗡️W330 Invasion: Sacred Blade 🗡️🗡️", "", "scheduled", "World 330",
+			java.time.Instant.parse("2026-12-03T00:00:00Z"), null,
+			"https://discord.com/events/736564064834289774/1562506241689788436");
+		String original = EmpireEventReminders.message(event, 15);
+		assertTrue("Do not change original feed title", event.name.startsWith("🗡️🗡️"));
+		assertTrue("Native desktop notification can keep emojis", original.contains("🗡️"));
+		EmpireEventReminders.Alert alert = new EmpireEventReminders.Alert(
+			original, net.runelite.client.config.Notification.ON, false);
+		QueuedMessage output = EmpireEventChatMessages.build(alert);
+		String readable = "Holy Empire: W330 Invasion: Sacred Blade starts in about 15 minutes.";
+		assertEquals(readable, output.getValue());
+		assertTrue(output.getRuneLiteFormattedMessage().contains(readable));
+		assertFalse(output.getRuneLiteFormattedMessage().contains("?"));
+		assertFalse(output.getRuneLiteFormattedMessage().contains("🗡"));
+		assertTrue("Reminder stays red", output.getRuneLiteFormattedMessage().contains("<col=ff0000>"));
+	}
+
+	@Test public void discordSmartQuotesAndAccentsRemainReadableInGameChat()
+	{
+		QueuedMessage output = EmpireChatText.coloredGameMessage(
+			"Join “Conrad 2in” — it’s a café… 🎉 <col=ff0000>look</col> & friends",
+			Color.RED);
+		assertEquals(
+			"Join \"Conrad 2in\" - it's a cafe... <col=ff0000>look</col> & friends",
+			output.getValue());
+		assertTrue(output.getRuneLiteFormattedMessage().contains(
+			"Join \"Conrad 2in\" - it's a cafe..."));
+		assertFalse(output.getRuneLiteFormattedMessage().contains("🎉"));
+		assertFalse(output.getRuneLiteFormattedMessage().contains("<col=ff0000>look"));
+		assertTrue(output.getRuneLiteFormattedMessage().contains("<lt>col=ff0000<gt>"));
+		assertFalse(output.getRuneLiteFormattedMessage().contains("&quot;"));
+	}
+
 	@Test public void manualAttendanceAndBanSyncStyleMessagesUseTheSameSafeRenderer()
 	{
 		String attendance = "Attendance for \"A&B\" <col=000000> is still running";
