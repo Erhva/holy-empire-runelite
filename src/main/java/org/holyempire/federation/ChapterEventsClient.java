@@ -274,10 +274,23 @@ final class ChapterEventsClient
 
 	static OAuthAttempt beginOAuth(String nativeChapter, OkHttpClient http) throws IOException
 	{
+		return beginOAuth(nativeChapter, null, false, http);
+	}
+
+	/** RSN and clan-channel status are hints, never server-trusted identity proof. */
+	static OAuthAttempt beginOAuth(String nativeChapter, String rsn,
+		boolean nativeCcDetected, OkHttpClient http) throws IOException
+	{
 		JsonObject request = new JsonObject();
-		// The backend checks the requested scope against LIVE Discord roles.
 		if (nativeChapter != null && !nativeChapter.isEmpty())
 			request.addProperty("chapter", nativeChapter);
+		if (rsn != null && !rsn.isEmpty())
+		{
+			if (FederationBanRegistry.validName(rsn) == null)
+				throw new IOException("Invalid RuneScape account for Discord onboarding");
+			request.addProperty("rsn", rsn);
+			request.addProperty("native_cc_hint", nativeCcDetected);
+		}
 		JsonObject result = connectPost("start", request, http);
 		try
 		{
@@ -319,7 +332,9 @@ final class ChapterEventsClient
 		try
 		{
 			String status = result.get("status").getAsString();
-			if ("pending".equals(status) || "expired".equals(status) || "denied".equals(status))
+			if ("pending".equals(status) || "expired".equals(status) || "denied".equals(status) ||
+				"screening".equals(status) || "awaiting-ownership".equals(status) ||
+				"awaiting-approval".equals(status) || "join-instructions".equals(status))
 			{
 				return new OAuthResult(status, null);
 			}

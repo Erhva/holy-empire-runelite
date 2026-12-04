@@ -1201,10 +1201,12 @@ public class FederationPlugin extends Plugin
 	private void beginDiscordOAuth(java.util.function.Consumer<String> feedback,
 								   boolean requireAdminRole)
 	{
-		if (scheduler == null || scheduler.isShutdown() || !session.isEligible())
+		if (scheduler == null || scheduler.isShutdown() ||
+			(!session.isEligible() &&
+			 (requireAdminRole || session.nativeChapter().isEmpty())))
 		{
 			if (feedback != null)
-				feedback.accept("Log in to an eligible Holy Empire character.");
+				feedback.accept("Log in with a recognized Holy Empire clan character.");
 			return;
 		}
 		final String chapter = rsvpChapter();
@@ -1217,7 +1219,9 @@ public class FederationPlugin extends Plugin
 			return;
 		}
 		java.util.function.BooleanSupplier current =
-			() -> session.eligibleFor(account, generation) && chapter.equals(rsvpChapter());
+			() -> session.generation() == generation &&
+				account.equals(session.account()) && chapter.equals(rsvpChapter()) &&
+				(session.isEligible() || !session.nativeChapter().isEmpty());
 		if (requireAdminRole && !officerAuthorized)
 		{
 			return;
@@ -1240,7 +1244,8 @@ public class FederationPlugin extends Plugin
 			try
 			{
 				ChapterEventsClient.OAuthAttempt request =
-					ChapterEventsClient.beginOAuth(chapter, httpClient);
+					ChapterEventsClient.beginOAuth(chapter, account,
+						!session.nativeChapter().isEmpty(), httpClient);
 				if (!current.getAsBoolean())
 				{
 					stopDiscordVerification();
@@ -1277,6 +1282,28 @@ public class FederationPlugin extends Plugin
 						if ("pending".equals(status.status))
 						{
 							failures.set(0);
+							return;
+						}
+						if ("screening".equals(status.status) ||
+							"awaiting-ownership".equals(status.status) ||
+							"awaiting-approval".equals(status.status))
+						{
+							failures.set(0);
+							String note = "screening".equals(status.status)
+								? "Complete Discord screening; Servo-Skull will continue."
+								: "awaiting-ownership".equals(status.status)
+								? "Discord joined. Character ownership awaits verification."
+								: "Discord joined. Your chapter approval is pending.";
+							discordVerificationMessage(note, current, resultSink);
+							return;
+						}
+						if ("join-instructions".equals(status.status))
+						{
+							stopDiscordVerification();
+							discordVerificationMessage(
+								"Discord joined. Read the joining instructions at " +
+								"https://discord.com/channels/736564064834289774/1535826747436830810",
+								current, resultSink);
 							return;
 						}
 						stopDiscordVerification();
@@ -2316,6 +2343,9 @@ public class FederationPlugin extends Plugin
 			// native in-game rank and the server credential remain independent gates.
 			panel.setMembershipConfirmed(client.getGameState() == GameState.LOGGED_IN &&
 										 session.isEligible());
+			panel.setDiscordOnboardingCandidate(
+				client.getGameState() == GameState.LOGGED_IN &&
+				!session.nativeChapter().isEmpty());
 			panel.setAdminEligible(announcementSessionReady());
 			panel.setBroadcastEligible(broadcastSessionReady());
 			panel.setAttendanceEligible(attendanceAuthority());

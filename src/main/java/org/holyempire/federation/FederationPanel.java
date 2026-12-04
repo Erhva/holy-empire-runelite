@@ -870,6 +870,9 @@ public class FederationPanel extends PluginPanel
 	private String rsvpResultMessage;
 	private final JPanel navigationTabs = new JPanel(new GridBagLayout());
 	private final JButton discordVerifyButton = HolyEmpireTheme.button("Verify Discord", true);
+	// Native chapter membership may precede the corresponding WOM roster sync.
+	// This only exposes onboarding; it never unlocks protected tabs or data.
+	private boolean discordOnboardingCandidate;
 	private java.util.function.BooleanSupplier discordSessionReady;
 	private final JTextField banSearch = new JTextField();
 	private java.util.function.BiConsumer<FederationBanDirectoryClient.Entry, Integer>
@@ -1032,6 +1035,17 @@ public class FederationPanel extends PluginPanel
 				communications.generatedAt, communications.sequence, communications.announcements,
 				publicNotes, communications.emergency);
 			if (showingAnnouncements)
+				refresh();
+		});
+	}
+
+	void setDiscordOnboardingCandidate(boolean eligible)
+	{
+		SwingUtilities.invokeLater(() -> {
+			if (discordOnboardingCandidate == eligible)
+				return;
+			discordOnboardingCandidate = eligible;
+			if (!verified)
 				refresh();
 		});
 	}
@@ -1844,7 +1858,7 @@ public class FederationPanel extends PluginPanel
 		discordVerifyButton.setMaximumSize(new Dimension(Integer.MAX_VALUE, 35));
 		discordVerifyButton.setRequestFocusEnabled(false);
 		discordVerifyButton.addActionListener(e -> {
-			if (discordConnectAction != null && verified &&
+			if (discordConnectAction != null && (verified || discordOnboardingCandidate) &&
 				(discordSessionReady == null || !discordSessionReady.getAsBoolean()))
 				discordConnectAction.run();
 		});
@@ -1989,7 +2003,7 @@ public class FederationPanel extends PluginPanel
 			// One-hour bearer expiry can occur without a panel navigation;
 			// update the verification control without rebuilding the page.
 			boolean showVerify =
-				verified && discordConnectAction != null &&
+				(verified || discordOnboardingCandidate) && discordConnectAction != null &&
 				(discordSessionReady == null || !discordSessionReady.getAsBoolean());
 			if (discordVerifyButton.isVisible() != showVerify)
 			{
@@ -2495,6 +2509,20 @@ public class FederationPanel extends PluginPanel
 			notice.setBorder(BorderFactory.createEmptyBorder(18, 7, 16, 7));
 			notice.setMaximumSize(new Dimension(Integer.MAX_VALUE, 120));
 			addAligned(notice);
+			// The ordinary navigation grid is hidden for unverified members.
+			// Expose only the Verify Discord onboarding entry point here, and
+			// never allow this button to reveal member or officer-only pages.
+			if (discordOnboardingCandidate && discordConnectAction != null)
+			{
+				JButton verify = HolyEmpireTheme.button("Verify Discord", true);
+				verify.setName("holyEmpireDiscordOnboarding");
+				verify.setToolTipText("Join and verify with Servo-Skull in one step.");
+				verify.setAlignmentX(LEFT_ALIGNMENT);
+				verify.setMaximumSize(new Dimension(Integer.MAX_VALUE, 36));
+				verify.addActionListener(e -> discordConnectAction.run());
+				addAligned(verify);
+				content.add(Box.createVerticalStrut(7));
+			}
 			JButton join = HolyEmpireTheme.button("Join The Empire Here", false);
 			join.setName("holyEmpireJoinHere");
 			join.setToolTipText(JOIN_URL);
@@ -4638,7 +4666,8 @@ public class FederationPanel extends PluginPanel
 		bansLayout.insets = new Insets(1, 2, 2, 0);
 		tabGrid.setConstraints(banListTab, bansLayout);
 		// The sole verification control is located below every navigation tab.
-		boolean showVerify = !unverified && discordConnectAction != null &&
+		boolean showVerify = (!unverified || discordOnboardingCandidate) &&
+							 discordConnectAction != null &&
 							 (discordSessionReady == null || !discordSessionReady.getAsBoolean());
 		discordVerifyButton.setVisible(showVerify);
 		GridBagConstraints verificationLayout = new GridBagConstraints();
