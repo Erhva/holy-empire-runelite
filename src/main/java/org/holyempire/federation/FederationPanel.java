@@ -676,12 +676,14 @@ public class FederationPanel extends PluginPanel
 	{
 		final JPanel panel;
 		final JLabel time;
+		final JLabel compactTime;
 		final List<Object> signature;
 
-		CachedEventCard(JPanel panel, JLabel time, List<Object> signature)
+		CachedEventCard(JPanel panel, JLabel time, JLabel compactTime, List<Object> signature)
 		{
 			this.panel = panel;
 			this.time = time;
+			this.compactTime = compactTime;
 			this.signature = signature;
 		}
 	}
@@ -2024,12 +2026,24 @@ public class FederationPanel extends PluginPanel
 					{
 						clock.getKey().setText(label);
 					}
+					clock.getKey().setForeground(eventTimeColor(label));
+					CachedEventCard cached = eventCardCache.get(
+						"next:" + ev.scope + ":" + ev.id);
+					if (cached != null)
+					{
+						String compact = collapsedEventTime(ev.start, ev.end, now);
+						if (!compact.equals(cached.compactTime.getText()))
+						{
+							cached.compactTime.setText(compact);
+						}
+						cached.compactTime.setForeground(eventTimeColor(compact));
+					}
+					// Keep both expanded and collapsed live states in sync as
+					// the clock crosses the start/end boundary without a feed fetch.
 					// The countdown must unlock the attendance control at one
 					// hour even if no new Discord payload arrives.
 					if (viewingAttendance() && attendanceStart != null)
 					{
-						CachedEventCard cached = eventCardCache.get(
-							"next:" + ev.scope + ":" + ev.id);
 						JButton attendance = cached == null ? null : findRsvpControl(cached.panel,
 							"holyEmpireEventAttendance:" + ev.id, JButton.class);
 						if (attendance != null && !trackingEvent(ev.id))
@@ -2794,6 +2808,22 @@ public class FederationPanel extends PluginPanel
 			.format(date);
 	}
 
+	/** Collapsed cards retain the regular date unless the event is actually live. */
+	static String collapsedEventTime(java.time.Instant start, java.time.Instant end,
+		java.time.Instant now)
+	{
+		String state = EventTimeDisplay.label(start, end, now,
+			java.time.ZoneId.systemDefault());
+		return "HAPPENING NOW".equals(state) ? state :
+			start == null ? "Date unavailable" : eventDate(start);
+	}
+
+	static Color eventTimeColor(String state)
+	{
+		return "HAPPENING NOW".equals(state) ? HolyEmpireTheme.RSVP_GOING_EDGE :
+			HolyEmpireTheme.MUTED;
+	}
+
 	/** Mix only public Empire events with the privately authenticated native chapter. */
 	private void showEvents()
 	{
@@ -3109,9 +3139,11 @@ public class FederationPanel extends PluginPanel
 		fitEventText(name, titleWidth);
 		name.setAlignmentX(LEFT_ALIGNMENT);
 		card.add(name);
-		JLabel compactDate = SwingTextSafety.plainLabel(eventDate(event.start));
+		String compactTime = historical ? eventDate(event.start) :
+			collapsedEventTime(event.start, event.end, java.time.Instant.now());
+		JLabel compactDate = SwingTextSafety.plainLabel(compactTime);
 		compactDate.setName("holyEmpireEventCompactDate:" + event.id);
-		compactDate.setForeground(HolyEmpireTheme.MUTED);
+		compactDate.setForeground(eventTimeColor(compactTime));
 		compactDate.setAlignmentX(LEFT_ALIGNMENT);
 		compactDate.setVisible(initiallyCollapsed);
 		JLabel rsvpMark = SwingTextSafety.plainLabel("");
@@ -3220,8 +3252,7 @@ public class FederationPanel extends PluginPanel
 												   java.time.ZoneId.systemDefault());
 		JLabel time = SwingTextSafety.plainLabel(when);
 		time.setName("holyEmpireEventTime:" + event.id);
-		time.setForeground("HAPPENING NOW".equals(when) ? HolyEmpireTheme.GOLD
-														  : HolyEmpireTheme.MUTED);
+		time.setForeground(eventTimeColor(when));
 		time.setFont(time.getFont().deriveFont(time.getFont().getSize2D() + 2f));
 		time.setAlignmentX(LEFT_ALIGNMENT);
 		details.add(time);
@@ -3492,7 +3523,7 @@ public class FederationPanel extends PluginPanel
 			fitEventCardHeight(card);
 		});
 		fitEventCardHeight(card);
-		eventCardCache.put(cacheKey, new CachedEventCard(card, time, signature));
+		eventCardCache.put(cacheKey, new CachedEventCard(card, time, compactDate, signature));
 		if (eventCardCache.size() > 200)
 		{
 			String oldest = eventCardCache.keySet().iterator().next();

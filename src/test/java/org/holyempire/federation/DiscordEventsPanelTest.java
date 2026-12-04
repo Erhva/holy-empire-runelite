@@ -174,6 +174,67 @@ public class DiscordEventsPanelTest
 		finally { panel.stopPrivateCacheTimer(); }
 	}
 
+	@Test public void collapsedLiveEventIsGreenForEmpireAndChapter() throws Exception
+	{
+		Instant now = Instant.now();
+		Instant started = now.minusSeconds(600);
+		Instant ends = now.plusSeconds(3600);
+		assertEquals("HAPPENING NOW",
+			FederationPanel.collapsedEventTime(started, ends, now));
+		assertEquals(HolyEmpireTheme.RSVP_GOING_EDGE,
+			FederationPanel.eventTimeColor("HAPPENING NOW"));
+		assertEquals(HolyEmpireTheme.MUTED,
+			FederationPanel.eventTimeColor("Starts in 2h"));
+		assertNotEquals("HAPPENING NOW",
+			FederationPanel.collapsedEventTime(now.plusSeconds(600), ends, now));
+		assertNotEquals("HAPPENING NOW",
+			FederationPanel.collapsedEventTime(started, now.minusSeconds(1), now));
+
+		for (String scope : new String[]{"empire", "chapter"})
+		{
+			FederationPanel panel = verified(new int[1]);
+			String id = "live" + scope + "20261203";
+			try
+			{
+				if ("chapter".equals(scope))
+				{
+					panel.setChapterEventsScope("Holy Chaos");
+					panel.setChapterRsvpHandler((eventId, choice) -> {}, () -> true);
+				}
+				SwingUtilities.invokeAndWait(() ->
+					((JToggleButton)named(panel, "holyEmpireEventsTab")).doClick());
+				DiscordEventsClient.Event event = new DiscordEventsClient.Event(
+					scope, "chapter".equals(scope) ? "Holy Chaos" : "", id,
+					"Current Event", "Test live status", "scheduled", "World 465",
+					started, ends, "https://discord.com/channels/1/2/3");
+				if ("chapter".equals(scope))
+					panel.displayChapterEvents(List.of(event), () -> true);
+				else
+					panel.displayEvents(new DiscordEventsClient.Snapshot(
+						now.getEpochSecond(), List.of(event)), () -> true);
+				SwingUtilities.invokeAndWait(() -> {});
+				SwingUtilities.invokeAndWait(() -> {
+					JLabel expanded = (JLabel)named(panel, "holyEmpireEventTime:" + id);
+					JLabel compact = (JLabel)named(panel, "holyEmpireEventCompactDate:" + id);
+					JButton toggle = (JButton)named(panel, "holyEmpireEventCollapse:" + id);
+					assertNotNull(expanded);
+					assertNotNull(compact);
+					assertNotNull(toggle);
+					assertEquals("HAPPENING NOW", expanded.getText());
+					assertEquals(HolyEmpireTheme.RSVP_GOING_EDGE, expanded.getForeground());
+					assertFalse(compact.isVisible());
+					toggle.doClick();
+					assertTrue(compact.isVisible());
+					assertEquals("HAPPENING NOW", compact.getText());
+					assertEquals(HolyEmpireTheme.RSVP_GOING_EDGE, compact.getForeground());
+					toggle.doClick();
+					assertFalse(compact.isVisible());
+				});
+			}
+			finally { panel.stopPrivateCacheTimer(); }
+		}
+	}
+
 	@Test public void attendanceStartsOnlyWithinOneHourOrDuringEvent()
 	{
 		Instant start = Instant.parse("2026-12-02T19:00:00Z");
