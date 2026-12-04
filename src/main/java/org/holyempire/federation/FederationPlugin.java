@@ -140,6 +140,7 @@ public class FederationPlugin extends Plugin
 	private FederationInGameBanSyncButton inGameBanSyncButton;
 	private volatile boolean banUploadInProgress;
 	private final FederationBanResyncReminder banResyncReminder = new FederationBanResyncReminder();
+	private final FederationBanLoginReminder banLoginReminder = new FederationBanLoginReminder();
 	private long nextBanResyncCheckMillis;
 	private long lastNativeModerationReminderAt;
 	private final Map<String, Long> recruitmentAlertTimes = new HashMap<>();
@@ -2227,6 +2228,7 @@ public class FederationPlugin extends Plugin
 		if (session.observe(name, nativeChapter))
 		{
 			banResyncReminder.reset();
+			banLoginReminder.reset();
 			if (!name.isEmpty())
 			{
 				communicationsInbox.onLogin();
@@ -2324,6 +2326,10 @@ public class FederationPlugin extends Plugin
 				panel.clearOfficerEvidence();
 			}
 		}
+		if (permitted)
+		{
+			checkBanLoginSyncStatus();
+		}
 		observeAttendance(name, local);
 		queuePendingVexillumRefresh();
 	}
@@ -2384,6 +2390,7 @@ public class FederationPlugin extends Plugin
 			applicantBypass.clear();
 			chapterEventMemberSession = null;
 			banResyncReminder.reset();
+			banLoginReminder.reset();
 			session.observe("", "");
 			eventReminders.clearFeeds();
 			officerAuthorized = false;
@@ -2400,6 +2407,67 @@ public class FederationPlugin extends Plugin
 								  () -> session.generation() == loggedOutGeneration);
 			}
 		}
+	}
+
+	/**
+	 * Query private central synchronization metadata once per eligible key-holder
+	 * login. RuneLite does not expose the native ban list until the Bans page is
+	 * opened; only an absent central snapshot proves this particular condition.
+	 * Never interpret HTTP failures or an empty *synced* list as missing sync.
+	 */
+	private void checkBanLoginSyncStatus()
+	{
+		if (!officerAuthorized || scheduler == null || scheduler.isShutdown())
+		{
+			return;
+		}
+		final String account = session.account();
+		final long generation = session.generation();
+		final String chapter = session.nativeChapter();
+		if (!banLoginReminder.claim(account, generation, chapter))
+		{
+			return;
+		}
+		scheduler.execute(() -> {
+			if (!session.eligibleFor(account, generation) || !officerAuthorized ||
+				!chapter.equals(session.nativeChapter()))
+			{
+				return;
+			}
+			final String endpoint = config.banSyncEndpoint();
+			final String credential = officerSecrets.read(account);
+			if (!FederationBanUploadClient.acceptedEndpoint(endpoint) ||
+				credential.isEmpty())
+			{
+				return; // Unknown status: do not warn based on guesswork.
+			}
+			try
+			{
+				FederationBanDirectoryClient.Snapshot data =
+					FederationBanDirectoryClient.fetch(chapter, endpoint, credential, httpClient);
+				if (!FederationBanLoginReminder.lacksConfirmedSync(data, chapter))
+				{
+					return;
+				}
+				clientThread.invoke(() -> {
+					if (client.getGameState() == GameState.LOGGED_IN &&
+						FederationInGameBanSyncButton.isOwnerOrDeputy(client) &&
+						officerAuthorized && session.eligibleFor(account, generation) &&
+						chapter.equals(session.nativeChapter()) &&
+						banLoginReminder.shouldDeliver(account, generation, chapter))
+					{
+						chatMessageManager.queue(EmpireChatText.coloredGameMessage(
+							FederationBanLoginReminder.MESSAGE, java.awt.Color.RED));
+						notifier.notify(FederationBanLoginReminder.MESSAGE);
+					}
+				});
+			}
+			catch (Exception unavailable)
+			{
+				// Fail silently: a timeout/revoked credential is not proof that
+				// the chapter's ban list has never been synchronized.
+			}
+		});
 	}
 
 	/** In-game chat stays visible even with desktop focus notifications suppressed. */
@@ -2970,6 +3038,7 @@ public class FederationPlugin extends Plugin
 				// stale removed names in the private directory until a reason
 				// happens to be saved. Establish a new reminder baseline too.
 				banResyncReminder.synced(snapshot);
+				banLoginReminder.synced(activeAccount, activeGeneration, snapshot.chapter);
 				loadCombinedBans(true);
 			}
 			if (successful == null || snapshot.names.isEmpty())
