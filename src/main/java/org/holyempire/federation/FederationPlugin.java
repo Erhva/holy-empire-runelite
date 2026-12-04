@@ -126,6 +126,7 @@ public class FederationPlugin extends Plugin
 	private FederationOfficerCredentialStore officerSecrets;
 	// Local per-RSN, per-environment rotating Discord credential; never ConfigManager.
 	private FederationOfficerCredentialStore rememberedDiscord;
+	private FederationDiscordPendingStore pendingDiscord;
 	private final java.util.concurrent.atomic.AtomicBoolean discordRestoreInProgress =
 		new java.util.concurrent.atomic.AtomicBoolean(false);
 	private volatile long discordRestoreRetryAt;
@@ -163,6 +164,8 @@ public class FederationPlugin extends Plugin
 		officerSecrets = new FederationOfficerCredentialStore(pluginData);
 		rememberedDiscord = new FederationOfficerCredentialStore(
 			pluginData.joinSegment("discord-remembered"));
+		pendingDiscord = new FederationDiscordPendingStore(
+			new FederationOfficerCredentialStore(pluginData.joinSegment("discord-pending")));
 		WomDirectoryClient.usePluginCache(pluginData.joinSegment("wom-rosters.json"));
 		attendanceRecovery = new HolyEmpireAttendanceRecoveryStore(pluginData);
 		attendanceRecoveryWorker = Executors.newSingleThreadScheduledExecutor(task -> {
@@ -1193,6 +1196,161 @@ public class FederationPlugin extends Plugin
 		}
 	}
 
+	private void scheduleDiscordOnboardingPoll(
+		ChapterEventsClient.OAuthAttempt request, String chapter, String account,
+		java.util.function.BooleanSupplier current, boolean requireAdminRole,
+		java.util.function.Consumer<String> resultSink)
+	{
+		java.util.concurrent.atomic.AtomicInteger failures =
+			new java.util.concurrent.atomic.AtomicInteger();
+		java.util.concurrent.atomic.AtomicLong nextPollAt =
+			new java.util.concurrent.atomic.AtomicLong();
+		java.util.concurrent.atomic.AtomicReference<String> lastStatus =
+			new java.util.concurrent.atomic.AtomicReference<>();
+		discordPollFuture = scheduler.scheduleWithFixedDelay(() -> {
+			if (!current.getAsBoolean() ||
+				java.time.Instant.now().getEpochSecond() >= request.expiresAt)
+			{
+				stopDiscordVerification();
+				if (pendingDiscord != null && current.getAsBoolean())
+					pendingDiscord.clear(account);
+				if (current.getAsBoolean())
+				{
+					discordVerificationMessage(
+						"Discord verification expired. Use Verify Discord to try again.",
+						current, resultSink);
+				}
+				return;
+			}
+			try
+			{
+				if (System.currentTimeMillis() < nextPollAt.get())
+					return;
+				ChapterEventsClient.OAuthResult status =
+					ChapterEventsClient.pollOAuth(request, chapter, httpClient);
+				if ("pending".equals(status.status))
+				{
+					failures.set(0);
+					return;
+				}
+				if ("screening".equals(status.status) ||
+					"awaiting-ownership".equals(status.status) ||
+					"awaiting-approval".equals(status.status))
+				{
+					failures.set(0);
+					nextPollAt.set(System.currentTimeMillis() + 15_000L);
+					if (status.status.equals(lastStatus.getAndSet(status.status)))
+						return;
+					String note = "screening".equals(status.status)
+						? "Complete Discord screening; Servo-Skull will continue."
+						: "awaiting-ownership".equals(status.status)
+						? "Discord joined. Character ownership awaits verification."
+						: "Discord joined. Your chapter approval is pending.";
+					discordVerificationMessage(note, current, resultSink);
+					return;
+				}
+				if ("join-instructions".equals(status.status))
+				{
+					stopDiscordVerification();
+					if (pendingDiscord != null)
+						pendingDiscord.clear(account);
+					discordVerificationMessage(
+						"Discord joined. Read the joining instructions at " +
+						"https://discord.com/channels/736564064834289774/1535826747436830810",
+						current, resultSink);
+					return;
+				}
+				stopDiscordVerification();
+				if (pendingDiscord != null)
+					pendingDiscord.clear(account);
+				if ("verified".equals(status.status) && status.member != null &&
+					current.getAsBoolean())
+				{
+					if (rememberedDiscord != null && !status.remembered.isEmpty())
+					{
+						try
+						{
+							rememberedDiscord.save(account,
+												   status.remembered.toCharArray());
+						}
+						catch (java.io.IOException ignored)
+						{
+							discordVerificationMessage(
+								"Discord connected; this device could not save the "
+									+ "remembered login.",
+								current, resultSink);
+						}
+					}
+					chapterEventMemberSession = status.member;
+					discordRestoreRetryAt =
+						System.currentTimeMillis() + discordRenewalDelay(status.member);
+					if (panel != null)
+						panel.chapterEventsConnected(current);
+					loadDiscordEvents();
+					String role = !status.member.discordRole.isEmpty()
+									  ? status.member.discordRole
+								  : status.member.discordAdmin ? "chapter administrator"
+															   : "chapter member";
+					String message =
+						requireAdminRole
+							? status.member.discordAdmin
+								  ? "Discord role " + role + " verified for " + chapter +
+										". Sensitive officer permissions still require "
+										+ "an approved RuneScape-bound credential."
+								  : "Your Discord account is a chapter member, but it "
+										+ "does not have the administrator role."
+						: resultSink != null
+							? "Discord verified as " + role +
+								  ". Publishing permissions follow your server-approved "
+								  + "capabilities and are checked independently."
+							: null;
+					// Membership/RSVP authorization is represented by
+					// the removed Verify button, not a persistent
+					// confirmation banner in the Events list.
+					if (message != null)
+						discordVerificationMessage(message, current, resultSink);
+					loadPrivateChapterEvents();
+					return;
+				}
+				discordVerificationMessage(
+					"Discord role verification was denied or expired.", current,
+					resultSink);
+			}
+			catch (Exception error)
+			{
+				if (failures.incrementAndGet() == 3)
+					discordVerificationMessage(
+						"Discord temporarily unavailable. Your pending request is saved.",
+						current, resultSink);
+				nextPollAt.set(System.currentTimeMillis() + 30_000L);
+			}
+		}, 1, 2, TimeUnit.SECONDS);
+	}
+
+	private void restorePendingDiscord(String account, String chapter, long generation)
+	{
+		if (pendingDiscord == null || scheduler == null || scheduler.isShutdown() ||
+			chapter == null ||
+			!discordVerificationInProgress.compareAndSet(false, true))
+			return;
+		ChapterEventsClient.OAuthAttempt pending = pendingDiscord.read(account, chapter);
+		if (pending == null)
+		{
+			stopDiscordVerification();
+			return;
+		}
+		java.util.function.BooleanSupplier current =
+			() -> account.equals(session.account()) && chapter.equals(rsvpChapter()) &&
+				session.generation() == generation &&
+				!session.account().isEmpty();
+		if (!current.getAsBoolean())
+		{
+			stopDiscordVerification();
+			return;
+		}
+		scheduleDiscordOnboardingPoll(pending, chapter, account, current, false, null);
+	}
+
 	private void beginDiscordOAuth(java.util.function.Consumer<String> feedback)
 	{
 		beginDiscordOAuth(feedback, false);
@@ -1203,7 +1361,7 @@ public class FederationPlugin extends Plugin
 	{
 		if (scheduler == null || scheduler.isShutdown() ||
 			(!session.isEligible() &&
-			 (requireAdminRole || session.nativeChapter().isEmpty())))
+			 (requireAdminRole || session.account().isEmpty())))
 		{
 			if (feedback != null)
 				feedback.accept("Log in with a recognized Holy Empire clan character.");
@@ -1212,7 +1370,7 @@ public class FederationPlugin extends Plugin
 		final String chapter = rsvpChapter();
 		final String account = session.account();
 		final long generation = session.generation();
-		if (chapter == null || chapter.isEmpty())
+		if (chapter == null)
 		{
 			if (feedback != null)
 				feedback.accept("A recognized in-game chapter is required.");
@@ -1221,7 +1379,7 @@ public class FederationPlugin extends Plugin
 		java.util.function.BooleanSupplier current =
 			() -> session.generation() == generation &&
 				account.equals(session.account()) && chapter.equals(rsvpChapter()) &&
-				(session.isEligible() || !session.nativeChapter().isEmpty());
+				!session.account().isEmpty();
 		if (requireAdminRole && !officerAuthorized)
 		{
 			return;
@@ -1246,6 +1404,8 @@ public class FederationPlugin extends Plugin
 				ChapterEventsClient.OAuthAttempt request =
 					ChapterEventsClient.beginOAuth(chapter, account,
 						!session.nativeChapter().isEmpty(), httpClient);
+				if (!requireAdminRole && pendingDiscord != null)
+					pendingDiscord.save(account, chapter, request);
 				if (!current.getAsBoolean())
 				{
 					stopDiscordVerification();
@@ -1260,117 +1420,8 @@ public class FederationPlugin extends Plugin
 				discordVerificationMessage(
 					"Authorize Holy Empire in Discord; RuneLite will connect automatically.",
 					current, resultSink);
-				java.util.concurrent.atomic.AtomicInteger failures =
-					new java.util.concurrent.atomic.AtomicInteger();
-				discordPollFuture = scheduler.scheduleWithFixedDelay(() -> {
-					if (!current.getAsBoolean() ||
-						java.time.Instant.now().getEpochSecond() >= request.expiresAt)
-					{
-						stopDiscordVerification();
-						if (current.getAsBoolean())
-						{
-							discordVerificationMessage(
-								"Discord verification expired. Use Verify Discord to try again.",
-								current, resultSink);
-						}
-						return;
-					}
-					try
-					{
-						ChapterEventsClient.OAuthResult status =
-							ChapterEventsClient.pollOAuth(request, chapter, httpClient);
-						if ("pending".equals(status.status))
-						{
-							failures.set(0);
-							return;
-						}
-						if ("screening".equals(status.status) ||
-							"awaiting-ownership".equals(status.status) ||
-							"awaiting-approval".equals(status.status))
-						{
-							failures.set(0);
-							String note = "screening".equals(status.status)
-								? "Complete Discord screening; Servo-Skull will continue."
-								: "awaiting-ownership".equals(status.status)
-								? "Discord joined. Character ownership awaits verification."
-								: "Discord joined. Your chapter approval is pending.";
-							discordVerificationMessage(note, current, resultSink);
-							return;
-						}
-						if ("join-instructions".equals(status.status))
-						{
-							stopDiscordVerification();
-							discordVerificationMessage(
-								"Discord joined. Read the joining instructions at " +
-								"https://discord.com/channels/736564064834289774/1535826747436830810",
-								current, resultSink);
-							return;
-						}
-						stopDiscordVerification();
-						if ("verified".equals(status.status) && status.member != null &&
-							current.getAsBoolean())
-						{
-							if (rememberedDiscord != null && !status.remembered.isEmpty())
-							{
-								try
-								{
-									rememberedDiscord.save(account,
-														   status.remembered.toCharArray());
-								}
-								catch (java.io.IOException ignored)
-								{
-									discordVerificationMessage(
-										"Discord connected; this device could not save the "
-											+ "remembered login.",
-										current, resultSink);
-								}
-							}
-							chapterEventMemberSession = status.member;
-							discordRestoreRetryAt =
-								System.currentTimeMillis() + discordRenewalDelay(status.member);
-							if (panel != null)
-								panel.chapterEventsConnected(current);
-							loadDiscordEvents();
-							String role = !status.member.discordRole.isEmpty()
-											  ? status.member.discordRole
-										  : status.member.discordAdmin ? "chapter administrator"
-																	   : "chapter member";
-							String message =
-								requireAdminRole
-									? status.member.discordAdmin
-										  ? "Discord role " + role + " verified for " + chapter +
-												". Sensitive officer permissions still require "
-												+ "an approved RuneScape-bound credential."
-										  : "Your Discord account is a chapter member, but it "
-												+ "does not have the administrator role."
-								: feedback != null
-									? "Discord verified as " + role +
-										  ". Publishing permissions follow your server-approved "
-										  + "capabilities and are checked independently."
-									: null;
-							// Membership/RSVP authorization is represented by
-							// the removed Verify button, not a persistent
-							// confirmation banner in the Events list.
-							if (message != null)
-								discordVerificationMessage(message, current, resultSink);
-							loadPrivateChapterEvents();
-							return;
-						}
-						discordVerificationMessage(
-							"Discord role verification was denied or expired.", current,
-							resultSink);
-					}
-					catch (Exception error)
-					{
-						if (failures.incrementAndGet() >= 3)
-						{
-							stopDiscordVerification();
-							discordVerificationMessage(
-								"Discord connection unavailable. Use Verify Discord to retry.",
-								current, resultSink);
-						}
-					}
-				}, 1, 2, TimeUnit.SECONDS);
+				scheduleDiscordOnboardingPoll(request, chapter, account, current,
+					requireAdminRole, resultSink);
 			}
 			catch (Exception error)
 			{
@@ -2285,6 +2336,12 @@ public class FederationPlugin extends Plugin
 			if (scheduler != null && !scheduler.isShutdown() && !name.isEmpty())
 			{
 				scheduler.execute(this::sync);
+				final String onboardingAccount = name;
+				final String onboardingChapter = session.nativeChapter();
+				final long onboardingGeneration = session.generation();
+				if (!onboardingAccount.isEmpty())
+					scheduler.execute(() -> restorePendingDiscord(onboardingAccount,
+						onboardingChapter, onboardingGeneration));
 			}
 		}
 		if (client.getGameState() == GameState.LOGGED_IN && chapterEventMemberSession != null &&
@@ -2345,7 +2402,7 @@ public class FederationPlugin extends Plugin
 										 session.isEligible());
 			panel.setDiscordOnboardingCandidate(
 				client.getGameState() == GameState.LOGGED_IN &&
-				!session.nativeChapter().isEmpty());
+				!session.account().isEmpty());
 			panel.setAdminEligible(announcementSessionReady());
 			panel.setBroadcastEligible(broadcastSessionReady());
 			panel.setAttendanceEligible(attendanceAuthority());

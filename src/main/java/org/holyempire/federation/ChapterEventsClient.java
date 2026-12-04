@@ -305,7 +305,7 @@ final class ChapterEventsClient
 				url.getRawQuery().length() > 2048 || url.getFragment() != null ||
 				url.getUserInfo() != null || url.getPort() != -1 ||
 				expires <= Instant.now().getEpochSecond() ||
-				expires > Instant.now().getEpochSecond() + 620)
+				expires > Instant.now().getEpochSecond() + 3L * 86400L + 60L)
 			{
 				throw new IOException("Invalid Discord verification start response");
 			}
@@ -320,7 +320,7 @@ final class ChapterEventsClient
 	static OAuthResult pollOAuth(OAuthAttempt attempt, String nativeChapter, OkHttpClient http)
 		throws IOException
 	{
-		if (attempt == null || nativeChapter == null || nativeChapter.isEmpty() ||
+		if (attempt == null || nativeChapter == null ||
 			Instant.now().getEpochSecond() > attempt.expiresAt)
 		{
 			throw new IOException("Discord verification timed out");
