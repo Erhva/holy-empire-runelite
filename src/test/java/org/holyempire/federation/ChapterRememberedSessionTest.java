@@ -67,6 +67,22 @@ public class ChapterRememberedSessionTest
 		assertTrue(result.member.discordAdmin);
 	}
 
+	@Test public void noNativeClanAcceptsOnlyRecognizedServerVerifiedChapter() throws Exception
+	{
+		ChapterEventsClient.OAuthResult linked = read(payload(false), "");
+		assertEquals("Holy Chaos", linked.member.chapter);
+		JsonObject forged=payload(false);
+		forged.getAsJsonObject("session").addProperty("chapter","<script>");
+		try
+		{
+			read(forged,"");
+			fail("Unsafe chapter label accepted from Discord session");
+		}
+		catch (IOException expected)
+		{
+		}
+	}
+
 	@Test public void chapterMismatchAndMalformedTokenAreRejected() throws Exception
 	{
 		try

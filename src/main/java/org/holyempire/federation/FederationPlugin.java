@@ -954,9 +954,23 @@ public class FederationPlugin extends Plugin
 		});
 	}
 
+	/** Member-only provisional access requires a live server-issued Discord bearer. */
+	private boolean provisionalDiscordMember()
+	{
+		ChapterEventsClient.MemberSession member = chapterEventMemberSession;
+		return !session.isEligible() && !session.account().isEmpty() &&
+			member != null && member.valid(member.chapter);
+	}
+
+	private boolean memberViewingFor(String account, long generation)
+	{
+		return account.equals(session.account()) && session.generation() == generation &&
+			(session.isEligible() || provisionalDiscordMember());
+	}
+
 	private void loadDiscordEvents()
 	{
-		if (scheduler == null || scheduler.isShutdown() || !session.isEligible())
+		if (scheduler == null || scheduler.isShutdown() || (!session.isEligible() && !provisionalDiscordMember()))
 		{
 			if (panel != null)
 			{
@@ -970,7 +984,7 @@ public class FederationPlugin extends Plugin
 		final long generation = session.generation();
 		scheduler.execute(() -> {
 			java.util.function.BooleanSupplier stillMember =
-				() -> session.eligibleFor(account, generation);
+				() -> memberViewingFor(account, generation);
 			try
 			{
 				DiscordEventsClient.Snapshot feed = DiscordEventsClient.fetch(httpClient);
@@ -1057,7 +1071,9 @@ public class FederationPlugin extends Plugin
 	{
 		// An eligible account sees the chapters returned by the roster-scoped
 		// backend; the isolated Test backend only returns its sandbox chapter.
-		return session.isEligible() ? "*" : "";
+		ChapterEventsClient.MemberSession member = chapterEventMemberSession;
+		return session.isEligible() ? "*" :
+			member != null && member.valid(member.chapter) ? member.chapter : "";
 	}
 
 	private void stopDiscordVerification()
@@ -1100,7 +1116,7 @@ public class FederationPlugin extends Plugin
 
 	private void restoreRememberedDiscord()
 	{
-		if (rememberedDiscord == null || !session.isEligible() ||
+		if (rememberedDiscord == null || session.account().isEmpty() ||
 			discordVerificationInProgress.get() ||
 			System.currentTimeMillis() < discordRestoreRetryAt ||
 			!discordRestoreInProgress.compareAndSet(false, true))
@@ -1111,14 +1127,15 @@ public class FederationPlugin extends Plugin
 		boolean restored = false;
 		try
 		{
-			if (chapter == null || chapter.isEmpty())
+			if (chapter == null)
 				return;
 			String saved = rememberedDiscord.read(account);
 			if (saved.isEmpty())
 				return;
 			ChapterEventsClient.OAuthResult connected =
 				ChapterEventsClient.resume(saved, chapter, httpClient);
-			if (!session.eligibleFor(account, generation) || !chapter.equals(rsvpChapter()) ||
+			if (!account.equals(session.account()) || session.generation() != generation ||
+				(!chapter.isEmpty() && !chapter.equals(rsvpChapter())) ||
 				discordVerificationInProgress.get())
 				return;
 			if (connected.member == null || connected.remembered.isEmpty())
@@ -1143,6 +1160,10 @@ public class FederationPlugin extends Plugin
 				liveAdminSessionToken = "";
 			}
 			chapterEventMemberSession = connected.member;
+			if (!session.isEligible() && panel != null)
+				panel.showProvisionalMember(() -> memberViewingFor(account, generation));
+			if (panel != null)
+				panel.setChapterEventsScope(eventViewerChapter());
 			previousCommsSnapshot = null;
 			previousCommsToken = "";
 			communicationsRetryAfter = 0;
@@ -1152,7 +1173,7 @@ public class FederationPlugin extends Plugin
 				communicationsWorker.execute(this::pollEmpireCommunications);
 			if (panel != null)
 				panel.chapterEventsConnected(
-					() -> session.eligibleFor(account, generation), sameAuthority);
+					() -> memberViewingFor(account, generation), sameAuthority);
 			// Populate both feeds immediately after silent Discord restoration,
 			// even when Announcements is the current landing tab.
 			loadDiscordEvents();
@@ -1160,7 +1181,7 @@ public class FederationPlugin extends Plugin
 		}
 		catch (java.io.IOException problem)
 		{
-			if (session.eligibleFor(account, generation))
+			if (account.equals(session.account()) && session.generation() == generation)
 			{
 				// A definitive Discord role revocation requires a fresh OAuth.
 				// Timeouts/5xx must not deauthorize a still-valid in-memory
@@ -1178,7 +1199,9 @@ public class FederationPlugin extends Plugin
 					{
 					}
 					if (panel != null)
-						panel.chapterEventsExpired(() -> session.eligibleFor(account, generation));
+						panel.chapterEventsExpired(() -> session.generation() == generation);
+					if (!session.isEligible() && panel != null)
+						panel.showNotVerified(() -> session.generation() == generation);
 				}
 			}
 		}
@@ -1282,6 +1305,10 @@ public class FederationPlugin extends Plugin
 						}
 					}
 					chapterEventMemberSession = status.member;
+					if (!session.isEligible() && panel != null)
+						panel.showProvisionalMember(current);
+					if (panel != null)
+						panel.setChapterEventsScope(eventViewerChapter());
 					discordRestoreRetryAt =
 						System.currentTimeMillis() + discordRenewalDelay(status.member);
 					if (panel != null)
@@ -1340,7 +1367,8 @@ public class FederationPlugin extends Plugin
 			return;
 		}
 		java.util.function.BooleanSupplier current =
-			() -> account.equals(session.account()) && chapter.equals(rsvpChapter()) &&
+			() -> account.equals(session.account()) &&
+				(chapter.isEmpty() || chapter.equals(rsvpChapter())) &&
 				session.generation() == generation &&
 				!session.account().isEmpty();
 		if (!current.getAsBoolean())
@@ -1378,7 +1406,8 @@ public class FederationPlugin extends Plugin
 		}
 		java.util.function.BooleanSupplier current =
 			() -> session.generation() == generation &&
-				account.equals(session.account()) && chapter.equals(rsvpChapter()) &&
+				account.equals(session.account()) &&
+				(chapter.isEmpty() || chapter.equals(rsvpChapter())) &&
 				!session.account().isEmpty();
 		if (requireAdminRole && !officerAuthorized)
 		{
@@ -2029,7 +2058,7 @@ public class FederationPlugin extends Plugin
 	{
 		String chapter = rsvpChapter();
 		ChapterEventsClient.MemberSession member = chapterEventMemberSession;
-		return session.isEligible() && chapter != null && !chapter.isEmpty() && member != null &&
+		return (session.isEligible() || provisionalDiscordMember()) && chapter != null && !chapter.isEmpty() && member != null &&
 			member.valid(chapter);
 	}
 
@@ -2048,7 +2077,7 @@ public class FederationPlugin extends Plugin
 		final String chapter = rsvpChapter();
 		final ChapterEventsClient.MemberSession member = chapterEventMemberSession;
 		java.util.function.BooleanSupplier current =
-			() -> session.eligibleFor(account, generation) && chapter.equals(rsvpChapter());
+			() -> memberViewingFor(account, generation) && chapter.equals(rsvpChapter());
 		scheduler.execute(() -> {
 			try
 			{
@@ -2113,7 +2142,7 @@ public class FederationPlugin extends Plugin
 
 	private void loadPrivateChapterEvents()
 	{
-		if (scheduler == null || scheduler.isShutdown() || !session.isEligible())
+		if (scheduler == null || scheduler.isShutdown() || (!session.isEligible() && !provisionalDiscordMember()))
 		{
 			if (panel != null)
 			{
@@ -2127,7 +2156,7 @@ public class FederationPlugin extends Plugin
 		final String chapterScope = eventViewerChapter();
 		final long generation = session.generation();
 		java.util.function.BooleanSupplier current = ()
-			-> session.eligibleFor(account, generation) &&
+			-> memberViewingFor(account, generation) &&
 				   chapterScope.equals(eventViewerChapter());
 		scheduler.execute(() -> {
 			try
@@ -2399,7 +2428,7 @@ public class FederationPlugin extends Plugin
 			// Only *confirmed* Discord admin/owner roles unlock admin panels;
 			// native in-game rank and the server credential remain independent gates.
 			panel.setMembershipConfirmed(client.getGameState() == GameState.LOGGED_IN &&
-										 session.isEligible());
+				(session.isEligible() || provisionalDiscordMember()));
 			panel.setDiscordOnboardingCandidate(
 				client.getGameState() == GameState.LOGGED_IN &&
 				!session.account().isEmpty());
@@ -2881,13 +2910,20 @@ public class FederationPlugin extends Plugin
 									 -> session.eligibleFor(before, generation),
 								 session.publicBanHashesFor(before));
 				}
+				else if (provisionalDiscordMember())
+				{
+					panel.setChapterEventsScope(eventViewerChapter());
+					panel.showProvisionalMember(
+						() -> memberViewingFor(before, generation));
+				}
 				else
 				{
 					panel.showNotVerified(
 						() -> session.generation() == generation && !session.isEligible());
 				}
 			}
-			if (session.eligibleFor(before, generation))
+			if (session.eligibleFor(before, generation) ||
+				(!session.isEligible() && !session.nativeChapter().isEmpty()))
 			{
 				// Login must prime the Events and attendance feeds without a
 				// manual Refresh click. Do not repeat the public fetch on each

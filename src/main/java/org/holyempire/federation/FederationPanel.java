@@ -971,7 +971,8 @@ public class FederationPanel extends PluginPanel
 	private boolean viewingEventAttendance()
 	{
 		// Creators may take attendance subject to server-side chapter authorization.
-		return verified && discordSessionReady != null && discordSessionReady.getAsBoolean();
+		return verified && !provisionalMember && discordSessionReady != null &&
+			discordSessionReady.getAsBoolean();
 	}
 
 	private boolean viewingChapterBanLists()
@@ -1687,6 +1688,7 @@ public class FederationPanel extends PluginPanel
 	private final JLabel chapterTitle = SwingTextSafety.plainLabel("");
 	private final JLabel status = new JLabel("Log in to load Holy Empire.");
 	private volatile boolean verified = false;
+	private boolean provisionalMember;
 	private boolean denied = false;
 	private static final String DENIAL_MESSAGE =
 		"Only verified members of the Holy Empire may access this plugin.";
@@ -2278,6 +2280,7 @@ public class FederationPanel extends PluginPanel
 				return;
 			}
 			verified = false;
+			provisionalMember = false;
 			denied = false;
 			banRegistry.clear();
 			clearPrivateBanDirectory();
@@ -2307,6 +2310,7 @@ public class FederationPanel extends PluginPanel
 				return;
 			}
 			verified = false;
+			provisionalMember = false;
 			denied = true;
 			banRegistry.clear();
 			clearPrivateBanDirectory();
@@ -2352,6 +2356,7 @@ public class FederationPanel extends PluginPanel
 				return;
 			}
 			verified = true;
+			provisionalMember = false;
 			denied = false;
 			members = new HashMap<>(roster);
 			chapters = new HashMap<>(chapterRosters);
@@ -2365,6 +2370,41 @@ public class FederationPanel extends PluginPanel
 				requestBanDirectory(false);
 			}
 		});
+	}
+
+	/**
+	 * Server-confirmed Discord membership allows member-only features while
+	 * WOM synchronization is pending. This is never an officer credential:
+	 * native/WOM/admin capabilities remain independently enforced.
+	 */
+	void showProvisionalMember(java.util.function.BooleanSupplier stillCurrent)
+	{
+		SwingUtilities.invokeLater(() -> {
+			if (!stillCurrent.getAsBoolean())
+				return;
+			verified = true;
+			provisionalMember = true;
+			denied = false;
+			banRegistry.clear();
+			clearPrivateBanDirectory();
+			publicBanHashes = Collections.emptySet();
+			members = Collections.emptyMap();
+			chapters = Collections.emptyMap();
+			chapterRankIndex = Collections.emptyMap();
+			cachedStale = false;
+			showingAnnouncements = false;
+			showingEvents = true;
+			showingBans = false;
+			showingAdmin = false;
+			selectedChapter = null;
+			emptyMessage = "Temporary membership — roster synchronization pending.";
+			refresh();
+		});
+	}
+
+	boolean provisionalMember()
+	{
+		return provisionalMember;
 	}
 
 	/** Refresh the displayed chapter images once the background worker finishes. */
@@ -4725,6 +4765,11 @@ public class FederationPanel extends PluginPanel
 		else if (showingBans)
 		{
 			showBans();
+		}
+		else if (provisionalMember)
+		{
+			addAligned(readableText("Your Discord membership is active. Your chapter roster "
+				+ "will appear after WOM synchronizes. Event access remains available."));
 		}
 		else if (selectedChapter == null)
 		{

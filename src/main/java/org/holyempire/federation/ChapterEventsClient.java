@@ -365,7 +365,11 @@ final class ChapterEventsClient
 			long expires = info.get("expires_at").getAsLong();
 			boolean isAdmin = info.has("admin") && info.get("admin").getAsBoolean();
 			boolean isOwner = info.has("owner") && info.get("owner").getAsBoolean();
-			if (!nativeChapter.equals(chapter) || !token.matches("[A-Za-z0-9_-]{32,128}") ||
+			// The authenticated production role map can gain chapters before
+			// RuneLite's local default chapter list is refreshed.
+			if (!chapter.matches("[A-Za-z0-9][A-Za-z0-9 -]{0,79}") ||
+				(!nativeChapter.isEmpty() && !nativeChapter.equals(chapter)) ||
+				!token.matches("[A-Za-z0-9_-]{32,128}") ||
 				expires <= Instant.now().getEpochSecond() ||
 				expires > Instant.now().getEpochSecond() + 3700)
 			{
@@ -410,7 +414,7 @@ final class ChapterEventsClient
 		throws IOException
 	{
 		if (remembered == null || !remembered.matches("[A-Za-z0-9_-]{32,128}") ||
-			nativeChapter == null || nativeChapter.isEmpty())
+			nativeChapter == null)
 			throw new IOException("Invalid remembered Discord session");
 		JsonObject input = new JsonObject();
 		input.addProperty("remember_token", remembered);

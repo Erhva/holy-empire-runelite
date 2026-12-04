@@ -28,6 +28,62 @@ public class DiscordOnboardingPanelTest
         return null;
     }
 
+    @Test public void approvedTemporaryMemberReceivesOnlyMemberUi() throws Exception
+    {
+        final FederationPanel[] holder=new FederationPanel[1];
+        SwingUtilities.invokeAndWait(() -> {
+            holder[0]=new FederationPanel();
+            holder[0].setDiscordAuthorization(() -> true);
+        });
+        FederationPanel panel=holder[0];
+        try
+        {
+            panel.showProvisionalMember(() -> true);
+            SwingUtilities.invokeAndWait(() -> {});
+            SwingUtilities.invokeAndWait(() -> {
+                assertTrue(panel.provisionalMember());
+                assertTrue(((JPanel)named(panel,"holyEmpireNavigationTabs")).isVisible());
+                assertTrue(named(panel,"holyEmpireEventsTab").isVisible());
+                assertFalse(named(panel,"holyEmpireAdminControlsTab").isVisible());
+                assertFalse(named(panel,"holyEmpireBanListTab").isVisible());
+                try
+                {
+                    java.lang.reflect.Method method=FederationPanel.class.getDeclaredMethod(
+                        "viewingEventAttendance");
+                    method.setAccessible(true);
+                    assertEquals(Boolean.FALSE,method.invoke(panel));
+                }
+                catch (ReflectiveOperationException ex)
+                {
+                    throw new AssertionError(ex);
+                }
+            });
+            panel.showNotVerified();
+            SwingUtilities.invokeAndWait(() -> {});
+            SwingUtilities.invokeAndWait(() -> {
+                assertFalse(panel.provisionalMember());
+                assertFalse(((JPanel)named(panel,"holyEmpireNavigationTabs")).isVisible());
+            });
+        }
+        finally { panel.stopPrivateCacheTimer(); }
+    }
+
+    @Test public void womMembershipUpgradeReplacesTemporaryUi() throws Exception
+    {
+        FederationPanel panel=new FederationPanel();
+        try
+        {
+            panel.showProvisionalMember(() -> true);
+            SwingUtilities.invokeAndWait(() -> {});
+            assertTrue(panel.provisionalMember());
+            panel.update(java.util.Collections.emptyMap(),java.util.Collections.emptyMap());
+            SwingUtilities.invokeAndWait(() -> {});
+            assertFalse(panel.provisionalMember());
+            assertTrue(((JPanel)named(panel,"holyEmpireNavigationTabs")).isVisible());
+        }
+        finally { panel.stopPrivateCacheTimer(); }
+    }
+
     @Test public void restrictedPrimaryClanMemberCanStartDiscordWithoutUnlockingNavigation()
         throws Exception
     {
@@ -42,7 +98,7 @@ public class DiscordOnboardingPanelTest
         {
             panel.showNotVerified();
             SwingUtilities.invokeAndWait(() -> {});
-            assertNull("No unverified member may see Verify without detected native clan",
+            assertNull("No unverified member may see Verify without detected active account",
                 named(panel,"holyEmpireDiscordOnboarding"));
             panel.setDiscordOnboardingCandidate(true);
             SwingUtilities.invokeAndWait(() -> {});
@@ -58,7 +114,7 @@ public class DiscordOnboardingPanelTest
             });
             panel.setDiscordOnboardingCandidate(false);
             SwingUtilities.invokeAndWait(() -> {});
-            assertNull("Lost native chapter must hide unverified Verify button",
+            assertNull("Losing the active-account onboarding candidate hides Verify",
                 named(panel,"holyEmpireDiscordOnboarding"));
         }
         finally { panel.stopPrivateCacheTimer(); }
