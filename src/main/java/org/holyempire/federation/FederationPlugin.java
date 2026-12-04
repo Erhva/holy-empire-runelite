@@ -123,7 +123,6 @@ public class FederationPlugin extends Plugin
 	private String lastUiCharacter = "";
 	private boolean newUiLogin = true;
 	private boolean worldHopInProgress;
-	private FederationOfficerCredentialStore officerSecrets;
 	// Local per-RSN, per-environment rotating Discord credential; never ConfigManager.
 	private FederationOfficerCredentialStore rememberedDiscord;
 	private FederationDiscordPendingStore pendingDiscord;
@@ -161,7 +160,6 @@ public class FederationPlugin extends Plugin
 		// Neither the public roster cache nor private keys can escape this root.
 		net.runelite.client.util.Filepath pluginData = getPluginDirectory();
 		pluginData.createDirectories();
-		officerSecrets = new FederationOfficerCredentialStore(pluginData);
 		rememberedDiscord = new FederationOfficerCredentialStore(
 			pluginData.joinSegment("discord-remembered"));
 		pendingDiscord = new FederationDiscordPendingStore(
@@ -547,6 +545,24 @@ public class FederationPlugin extends Plugin
 		return session.isEligible() && member != null && member.valid(rsvpChapter()) &&
 			member.token.equals(liveAdminSessionToken) &&
 			liveAdminCapabilities.contains(capability);
+	}
+
+	/** Private ban requests use the current verified Discord session only. */
+	private String currentBanBearer(String account)
+	{
+		return verifiedBanBearer(session, account, officerAuthorized, chapterEventMemberSession,
+			liveAdminSessionToken, liveAdminCapabilities);
+	}
+
+	static String verifiedBanBearer(FederationSession session, String account, boolean officer,
+		ChapterEventsClient.MemberSession member, String capabilityToken, Set<String> capabilities)
+	{
+		String chapter = session.nativeChapter();
+		return officer && session.isEligible() && account.equals(session.account()) &&
+			!chapter.isEmpty() && member != null && member.valid(chapter) &&
+			member.token.equals(capabilityToken) && capabilities.contains("bans.sync") &&
+			capabilities.contains("bans.directory.view")
+			? member.token : "";
 	}
 
 	private boolean announcementSessionReady()
@@ -2435,7 +2451,8 @@ public class FederationPlugin extends Plugin
 			panel.setAdminEligible(announcementSessionReady());
 			panel.setBroadcastEligible(broadcastSessionReady());
 			panel.setAttendanceEligible(attendanceAuthority());
-			panel.setOfficerSettingsEligible(permitted && liveAdminCapability("bans.sync"));
+			panel.setOfficerSettingsEligible(permitted && liveAdminCapability("bans.sync") &&
+									 liveAdminCapability("bans.directory.view"));
 			panel.setGlobalBanSearchEligible(globalBanSearchSessionReady());
 			if (wasOfficer && !permitted)
 			{
@@ -2540,7 +2557,7 @@ public class FederationPlugin extends Plugin
 		final String account = session.account();
 		final long generation = session.generation();
 		final String chapter = session.nativeChapter();
-		if (!banLoginReminder.claim(account, generation, chapter))
+		if (currentBanBearer(account).isEmpty() || !banLoginReminder.claim(account, generation, chapter))
 		{
 			return;
 		}
@@ -2551,7 +2568,7 @@ public class FederationPlugin extends Plugin
 				return;
 			}
 			final String endpoint = config.banSyncEndpoint();
-			final String credential = officerSecrets.read(account);
+			final String credential = currentBanBearer(account);
 			if (!FederationBanUploadClient.acceptedEndpoint(endpoint) ||
 				credential.isEmpty())
 			{
@@ -3014,18 +3031,18 @@ public class FederationPlugin extends Plugin
 		final String chapter = session.nativeChapter();
 		final java.util.function.BooleanSupplier authorized = ()
 			-> officerAuthorized && session.eligibleFor(account, generation) &&
-				   chapter.equals(session.nativeChapter());
+				   chapter.equals(session.nativeChapter()) && liveAdminCapability("bans.sync");
 		if (!authorized.getAsBoolean())
 		{
 			return;
 		}
 		final String endpoint = config.banSyncEndpoint();
-		final String token = officerSecrets.read(account);
+		final String token = currentBanBearer(account);
 		if (!FederationBanUploadClient.acceptedEndpoint(endpoint) || token.isEmpty())
 		{
 			if (panel != null)
 			{
-				panel.failBanDirectory("An approved RuneScape-bound officer credential is required "
+				panel.failBanDirectory("An active Discord officer session is required "
 										   + "for the private ban list.",
 									   authorized);
 			}
@@ -3112,7 +3129,7 @@ public class FederationPlugin extends Plugin
 			panel.banRegistry().put(snapshot);
 		}
 		String endpoint = config.banSyncEndpoint();
-		String token = officerSecrets.read(activeAccount);
+		String token = currentBanBearer(activeAccount);
 		if (!FederationBanUploadClient.acceptedEndpoint(endpoint) || token == null ||
 			token.trim().length() < 24)
 		{
@@ -3198,7 +3215,7 @@ public class FederationPlugin extends Plugin
 		String account = session.account();
 		long generation = session.generation();
 		String endpoint = config.banSyncEndpoint();
-		String bearer = officerSecrets.read(account);
+		String bearer = currentBanBearer(account);
 		if (!FederationBanUploadClient.acceptedEndpoint(endpoint) ||
 			bearer == null || bearer.length() < 24)
 		{
@@ -3269,7 +3286,7 @@ public class FederationPlugin extends Plugin
 			FederationBanReasonDialog.ask(panel,snapshot,receipt);
 		if (selected == null)
 			return;
-		String credential = officerSecrets.read(account);
+		String credential = currentBanBearer(account);
 		if (credential == null || credential.length() < 24)
 		{
 			banSyncMessage("Officer authorization expired. Reason was not saved.");

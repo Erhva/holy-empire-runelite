@@ -59,6 +59,32 @@ public class FederationBanSessionPrivacyTest
 														   capture("Holy Chaos"), true));
 	}
 
+	@Test public void discordBanAuthorizationRequiresCurrentAccountChapterRankAndCapabilities()
+	{
+		FederationSession session = new FederationSession();
+		session.observe("alpha", "Holy Chaos");
+		assertTrue(session.publish("alpha", session.generation(), roster()));
+		String bearer = "a".repeat(43);
+		long expires = Instant.now().getEpochSecond() + 600;
+		ChapterEventsClient.MemberSession valid =
+			new ChapterEventsClient.MemberSession(bearer, "Holy Chaos", expires, true, false, "Deputy Owner");
+		java.util.Set<String> capabilities = java.util.Set.of("bans.sync", "bans.directory.view");
+		assertEquals(bearer, FederationPlugin.verifiedBanBearer(session, "alpha", true, valid, bearer, capabilities));
+		assertEquals("", FederationPlugin.verifiedBanBearer(session, "beta", true, valid, bearer, capabilities));
+		assertEquals("", FederationPlugin.verifiedBanBearer(session, "alpha", false, valid, bearer, capabilities));
+		assertEquals("", FederationPlugin.verifiedBanBearer(session, "alpha", true, valid, "old", capabilities));
+		assertEquals("", FederationPlugin.verifiedBanBearer(session, "alpha", true, valid, bearer,
+			java.util.Set.of("bans.search.global")));
+		assertEquals("", FederationPlugin.verifiedBanBearer(session, "alpha", true, valid, bearer,
+			java.util.Set.of("bans.sync")));
+		ChapterEventsClient.MemberSession wrongChapter =
+			new ChapterEventsClient.MemberSession(bearer, "Holy Empire", expires, true, false, "Deputy Owner");
+		assertEquals("", FederationPlugin.verifiedBanBearer(session, "alpha", true, wrongChapter, bearer, capabilities));
+		ChapterEventsClient.MemberSession expired =
+			new ChapterEventsClient.MemberSession(bearer, "Holy Chaos", expires - 700, true, false, "Deputy Owner");
+		assertEquals("", FederationPlugin.verifiedBanBearer(session, "alpha", true, expired, bearer, capabilities));
+	}
+
 	@Test public void temporaryPrivateBansAreClearedOnLogoutOrLossOfAccess() throws Exception
 	{
 		FederationPanel[] panel = new FederationPanel[1];
