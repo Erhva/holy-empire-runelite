@@ -774,8 +774,8 @@ public class DiscordEventsPanelTest
 			assertEquals(1, privateLoads[0]);
 			DiscordEventsClient.Event chapter = new DiscordEventsClient.Event(
 				"chapter", "Holy Chaos", "abcdef0123456789abcdef0123456789", "Private Castle Wars",
-				"Only our chapter", "scheduled", "World 465", Instant.parse("2026-12-01T19:00:00Z"),
-				Instant.parse("2026-12-01T20:00:00Z"), "");
+				"Only our chapter", "scheduled", "World 465", Instant.now().plusSeconds(3600),
+				Instant.now().plusSeconds(7200), "");
 			panel.displayChapterEvents(List.of(chapter), () -> true);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() -> {
@@ -793,8 +793,8 @@ public class DiscordEventsPanelTest
 			// Even a forged event list for another chapter is not displayed.
 			DiscordEventsClient.Event foreign = new DiscordEventsClient.Event(
 				"chapter", "Holy Kingdom", "0123456789abcdef0123456789abcdef", "Foreign event", "",
-				"scheduled", "", Instant.parse("2026-12-01T19:00:00Z"),
-				Instant.parse("2026-12-01T20:00:00Z"), "");
+				"scheduled", "", Instant.now().plusSeconds(3600),
+				Instant.now().plusSeconds(7200), "");
 			panel.displayChapterEvents(List.of(foreign), () -> true);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(
@@ -822,8 +822,8 @@ public class DiscordEventsPanelTest
 			String image = "https://cdn.discordapp.com/attachments/123/456/image.png";
 			DiscordEventsClient.Event event = new DiscordEventsClient.Event(
 				"chapter", "Holy Chaos", id, "Chapter Mass", "Bring supplies", "scheduled",
-				"World 465", Instant.parse("2026-12-01T19:00:00Z"),
-				Instant.parse("2026-12-01T20:00:00Z"), post, image);
+				"World 465", Instant.now().plusSeconds(3600),
+				Instant.now().plusSeconds(7200), post, image);
 			panel.displayChapterEvents(List.of(event), () -> true);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() -> {
@@ -950,12 +950,12 @@ public class DiscordEventsPanelTest
 			assertEquals(1, chapterLoads[0]);
 			DiscordEventsClient.Event chaos = new DiscordEventsClient.Event(
 				"chapter", "Holy Chaos", "1234567890abcdef1234567890abcdef", "Chaos Practice",
-				"Practice run", "scheduled", "World 465", Instant.parse("2026-12-01T19:00:00Z"),
-				Instant.parse("2026-12-01T20:00:00Z"), "");
+				"Practice run", "scheduled", "World 465", Instant.now().plusSeconds(3600),
+				Instant.now().plusSeconds(7200), "");
 			DiscordEventsClient.Event kingdom = new DiscordEventsClient.Event(
 				"chapter", "Holy Kingdom", "fedcba0987654321fedcba0987654321", "Kingdom Practice",
-				"Practice run", "scheduled", "World 465", Instant.parse("2026-12-02T19:00:00Z"),
-				Instant.parse("2026-12-02T20:00:00Z"), "");
+				"Practice run", "scheduled", "World 465", Instant.now().plusSeconds(90000),
+				Instant.now().plusSeconds(93600), "");
 			panel.displayChapterEvents(List.of(chaos, kingdom), () -> true);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() -> {
