@@ -1501,7 +1501,10 @@ public class FederationPlugin extends Plugin
 				feedback.accept("Log in with a recognized Holy Empire clan character.");
 			return;
 		}
-		final String chapter = rsvpChapter();
+		// On a multi-chapter Discord account the connected event scope may
+		// be an older clan. Verification must use the *current* native CC.
+		final String chapter = !session.nativeChapter().isEmpty()
+			? session.nativeChapter() : rsvpChapter();
 		final String account = session.account();
 		final long generation = session.generation();
 		if (chapter == null)
@@ -1513,7 +1516,8 @@ public class FederationPlugin extends Plugin
 		java.util.function.BooleanSupplier current =
 			() -> session.generation() == generation &&
 				account.equals(session.account()) &&
-				(chapter.isEmpty() || chapter.equals(rsvpChapter())) &&
+				(chapter.isEmpty() || chapter.equals(session.nativeChapter()) ||
+				 chapter.equals(rsvpChapter())) &&
 				!session.account().isEmpty();
 		if (requireAdminRole && !officerAuthorized)
 		{

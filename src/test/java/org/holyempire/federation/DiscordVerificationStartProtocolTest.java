@@ -11,10 +11,16 @@ import static org.junit.Assert.*;
 
 public class DiscordVerificationStartProtocolTest
 {
-	@Test public void startSendsOnlyUntrustedRuneScapeName() throws Exception
+	@Test public void startSendsUntrustedNativeClanHintAndRuneScapeName() throws Exception
 	{
 		assertEquals("Harohad", ChapterEventsClient.discordConnectStartRequest(
 			"Holy Empire", "Harohad", true).get("rsn").getAsString());
+		assertEquals("Holy Empire", ChapterEventsClient.discordConnectStartRequest(
+			"Holy Empire", "Harohad", true).get("chapter").getAsString());
+		assertEquals("Holy Soul", ChapterEventsClient.discordConnectStartRequest(
+			"Holy Soul", "Harohad", true).get("chapter").getAsString());
+		assertFalse(ChapterEventsClient.discordConnectStartRequest(
+			"Holy Soul", "Harohad", false).has("chapter"));
 		assertEquals("Harohad", ChapterEventsClient.discordConnectStartRequest(
 			"", "Harohad", false).get("rsn").getAsString());
 		assertEquals("{}", ChapterEventsClient.discordConnectStartRequest(

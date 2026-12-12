@@ -291,6 +291,13 @@ final class ChapterEventsClient
 			throw new IOException("Invalid RuneScape account for Discord onboarding");
 		}
 		JsonObject request = new JsonObject();
+		// Server treats this as a client hint; the authenticated Discord identity
+		// and the WOM snapshot still control permanent membership.
+		String detected = InGameClanVerifier.recognizedChapter(nativeChapter);
+		if (nativeCcDetected && detected != null && !detected.isEmpty())
+		{
+			request.addProperty("chapter", detected);
+		}
 		if (rsn != null && !rsn.isEmpty())
 		{
 			// Review hint only: an applicant could claim any RSN.
