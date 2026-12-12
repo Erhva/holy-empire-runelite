@@ -277,21 +277,34 @@ final class ChapterEventsClient
 		return beginOAuth(nativeChapter, null, false, http);
 	}
 
-	/** RSN and clan-channel status are hints, never server-trusted identity proof. */
+	/**
+	 * Production Discord-connect/start accepts an UNTRUSTED RSN hint for
+	 * an officer's review. Discord roles alone establish access; an RSN hint
+	 * must never be treated as evidence of character ownership.
+	 */
+	static JsonObject discordConnectStartRequest(String nativeChapter, String rsn,
+		boolean nativeCcDetected) throws IOException
+	{
+		if (rsn != null && !rsn.isEmpty() &&
+			FederationBanRegistry.validName(rsn) == null)
+		{
+			throw new IOException("Invalid RuneScape account for Discord onboarding");
+		}
+		JsonObject request = new JsonObject();
+		if (rsn != null && !rsn.isEmpty())
+		{
+			// Review hint only: an applicant could claim any RSN.
+			request.addProperty("rsn", rsn);
+		}
+		return request;
+	}
+
+	/** RSN and clan-channel status are untrusted; do not submit as server identity. */
 	static OAuthAttempt beginOAuth(String nativeChapter, String rsn,
 		boolean nativeCcDetected, OkHttpClient http) throws IOException
 	{
-		JsonObject request = new JsonObject();
-		if (nativeChapter != null && !nativeChapter.isEmpty())
-			request.addProperty("chapter", nativeChapter);
-		if (rsn != null && !rsn.isEmpty())
-		{
-			if (FederationBanRegistry.validName(rsn) == null)
-				throw new IOException("Invalid RuneScape account for Discord onboarding");
-			request.addProperty("rsn", rsn);
-			request.addProperty("native_cc_hint", nativeCcDetected);
-		}
-		JsonObject result = connectPost("start", request, http);
+		JsonObject result = connectPost("start",
+				discordConnectStartRequest(nativeChapter, rsn, nativeCcDetected), http);
 		try
 		{
 			String id = result.get("id").getAsString();
@@ -334,7 +347,8 @@ final class ChapterEventsClient
 			String status = result.get("status").getAsString();
 			if ("pending".equals(status) || "expired".equals(status) || "denied".equals(status) ||
 				"screening".equals(status) || "awaiting-ownership".equals(status) ||
-				"awaiting-approval".equals(status) || "join-instructions".equals(status))
+				"awaiting-approval".equals(status) || "join-instructions".equals(status) ||
+				"onboarding".equals(status) || "cancelled".equals(status))
 			{
 				return new OAuthResult(status, null);
 			}

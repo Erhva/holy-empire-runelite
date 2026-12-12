@@ -56,11 +56,30 @@ final class WomDirectoryClient
 	{
 		final String name;
 		final String rank;
+		final boolean alt;
+		final String altOf;
 
 		ChapterMember(String name, String rank)
 		{
+			this(name, rank, false, "");
+		}
+
+		ChapterMember(String name, String rank, boolean alt)
+		{
+			this(name, rank, alt, "");
+		}
+
+		ChapterMember(String name, String rank, boolean alt, String altOf)
+		{
 			this.name = name;
 			this.rank = rank;
+			this.alt = alt;
+			this.altOf = alt && altOf != null ? altOf.trim() : "";
+		}
+
+		String altSubtitle()
+		{
+			return !alt ? "" : altOf.isEmpty() ? "Alt" : "Alt of " + altOf;
 		}
 
 		String readableRank()
@@ -214,7 +233,27 @@ final class WomDirectoryClient
 			String rank = membership.has("role") && !membership.get("role").isJsonNull()
 							  ? membership.get("role").getAsString()
 							  : "unranked";
-			chapter.add(new ChapterMember(name, rank));
+			// Alt membership comes from the signed central roster snapshot,
+			// never from a Discord role or a RuneLite client-side claim.
+			boolean alt = membership.has("alt") && membership.get("alt").isJsonPrimitive()
+				&& membership.getAsJsonPrimitive("alt").isBoolean()
+				&& membership.getAsJsonPrimitive("alt").getAsBoolean();
+			String altOf = "";
+			if (membership.has("altOf") && !membership.get("altOf").isJsonNull())
+			{
+				if (!alt || !membership.get("altOf").isJsonPrimitive() ||
+					!membership.getAsJsonPrimitive("altOf").isString())
+				{
+					throw new IOException("Invalid alt main account label");
+				}
+				altOf = membership.get("altOf").getAsString().trim();
+				if (!altOf.matches("[A-Za-z0-9 _-]{1,12}") ||
+					normalize(name).equals(normalize(altOf)))
+				{
+					throw new IOException("Invalid alt main account name");
+				}
+			}
+			chapter.add(new ChapterMember(name, rank, alt, altOf));
 		}
 		// Explicit Emperor display precedence, then original owner precedence;
 		// retain WOM's relative order for every other member.

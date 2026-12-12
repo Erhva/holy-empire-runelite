@@ -321,6 +321,43 @@ public class DiscordEventsPanelTest
 		return null;
 	}
 
+	@Test public void expandedEventCardHasRoomForWrappedTextAndRsvpActions() throws Exception
+	{
+		FederationPanel panel = verified(new int[1]);
+		try
+		{
+			String id = "234567890123456789";
+			java.time.Instant start = java.time.Instant.now().plusSeconds(7200);
+			String description = ("Clan meeting and activities. ").repeat(90);
+			DiscordEventsClient.Event event = new DiscordEventsClient.Event(
+				"empire", "", id, "Weekly Holy Empire Clan Hall Gathering",
+				description, "scheduled", "World 301 Clan Hub",
+				start, start.plusSeconds(3600),
+				"https://discord.com/events/736564064834289774/" + id,
+				"", 0, 0, 0, "", 82);
+			SwingUtilities.invokeAndWait(() ->
+				((JToggleButton)named(panel, "holyEmpireEventsTab")).doClick());
+			panel.displayEvents(new DiscordEventsClient.Snapshot(
+				start.getEpochSecond(), List.of(event)), () -> true);
+			SwingUtilities.invokeAndWait(() -> {});
+			SwingUtilities.invokeAndWait(() -> {
+				javax.swing.JPanel card = (javax.swing.JPanel)named(panel, "holyEmpireEvent:" + id);
+				assertNotNull(card);
+				assertNotNull(named(card, "holyEmpireEventDescription:" + id));
+				assertNotNull(named(card, "holyEmpireEventRSVP:" + id));
+				assertTrue("Expanded card must have space for wrapped content and actions",
+					card.getMaximumSize().height >= card.getPreferredSize().height + 64);
+				((JButton)named(card, "holyEmpireEventCollapse:" + id)).doClick();
+				assertTrue("Collapsed event must still permit height recalculation",
+					card.getMaximumSize().height >= card.getPreferredSize().height + 64);
+			});
+		}
+		finally
+		{
+			SwingUtilities.invokeAndWait(() -> panel.stopPrivateCacheTimer());
+		}
+	}
+
 	private static FederationPanel verified(int[] fetches) throws Exception
 	{
 		final FederationPanel[] holder = new FederationPanel[1];

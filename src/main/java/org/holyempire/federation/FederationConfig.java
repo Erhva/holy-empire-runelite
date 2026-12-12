@@ -82,9 +82,7 @@ public interface FederationConfig extends Config {
 		return EmpireHighlightPriority.BELOW_CLAN;
 	}
 
-	// The RuneLite settings API has no custom control type. This stable, normally
-	// harmless string row is replaced in-place by our seven-row Swing editor
-	// only while this plugin's ConfigPanel is visible. No separate button or popup.
+	// The seven-row editor replaces only Holy Empire's own named settings row.
 	@ConfigItem(keyName = "highlightOrderEditor", name = "Highlight Order",
 				description = "Move Holy Empire higher or lower among Player Indicators.",
 				position = 5, section = minimapDotSection)

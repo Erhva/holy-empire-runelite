@@ -7,6 +7,8 @@
 package org.holyempire.federation;
 
 import net.runelite.api.Player;
+import net.runelite.client.plugins.PluginManager;
+import net.runelite.client.plugins.playerindicators.PlayerIndicatorsPlugin;
 import net.runelite.client.plugins.playerindicators.PlayerIndicatorsConfig;
 import net.runelite.client.plugins.playerindicators.PlayerIndicatorsConfig.HighlightSetting;
 
@@ -24,7 +26,8 @@ public enum EmpireHighlightPriority
 	BELOW_FRIENDS_CHAT("Below friends chat", 4),
 	BELOW_TEAM("Below team", 3),
 	BELOW_CLAN("Below clan (default)", 2),
-	BELOW_OTHERS("Below others / lowest", 1);
+	// Retained only to decode existing user preferences; no longer selectable.
+	BELOW_OTHERS("Legacy: below others (deprecated)", 1);
 
 	private final String label;
 	private final int level;
@@ -45,7 +48,7 @@ public enum EmpireHighlightPriority
 	{
 		String[] names = {"Party", "Friends", "Friends Chat", "Team", "Clan", "Others"};
 		String[] result = new String[7];
-		int empirePosition = ordinal();
+		int empirePosition = selected(this).ordinal();
 		for (int pos = 0; pos < result.length; pos++)
 		{
 			result[pos] =
@@ -56,17 +59,18 @@ public enum EmpireHighlightPriority
 
 	int position()
 	{
-		return ordinal() + 1;
+		return selected(this).ordinal() + 1;
 	}
 
 	EmpireHighlightPriority moveUp()
 	{
-		return values()[Math.max(0, ordinal() - 1)];
+		return values()[Math.max(0, selected(this).ordinal() - 1)];
 	}
 
 	EmpireHighlightPriority moveDown()
 	{
-		return values()[Math.min(values().length - 1, ordinal() + 1)];
+		// The final row is always Others; never move Holy Empire beneath it.
+		return values()[Math.min(BELOW_CLAN.ordinal(), selected(this).ordinal() + 1)];
 	}
 
 	String positionLabel()
@@ -88,7 +92,9 @@ public enum EmpireHighlightPriority
 					   : clan		 ? 2
 					   : others		 ? 1
 									 : 0;
-		return level > selected;
+		// Older saved BELOW_OTHERS preferences must not retain the removed
+		// lowest priority in actual overhead-name highlighting.
+		return selected(this).level > selected;
 	}
 
 	boolean outranksNativeFriendDot()
@@ -116,17 +122,44 @@ public enum EmpireHighlightPriority
 		return setting == HighlightSetting.ENABLED || (setting == HighlightSetting.PVP && inPvp);
 	}
 
-	static boolean canHighlight(EmpireHighlightPriority priority, Player target, int localTeam,
-								boolean inParty, PlayerIndicatorsConfig config, boolean inPvp)
+	/**
+	 * Use the running plugin, not its persisted category settings. RuneLite
+	 * retains configuration after a plugin is toggled off.
+	 */
+	static boolean playerIndicatorsRunning(PluginManager manager)
 	{
-		if (target == null || config == null)
+		if (manager == null)
+		{
+			return true; // Safe fallback during injector initialization.
+		}
+		for (net.runelite.client.plugins.Plugin plugin : manager.getPlugins())
+		{
+			if (plugin instanceof PlayerIndicatorsPlugin)
+			{
+				return manager.isPluginActive(plugin);
+			}
+		}
+		return false;
+	}
+
+	static boolean canHighlight(EmpireHighlightPriority priority, Player target, int localTeam,
+								boolean inParty, PlayerIndicatorsConfig config, boolean inPvp,
+								boolean playerIndicatorsRunning)
+	{
+		if (target == null)
 		{
 			return false;
 		}
-		if (priority == null)
+		// A disabled Player Indicators plugin cannot claim any priority slot.
+		if (!playerIndicatorsRunning)
 		{
-			priority = BELOW_CLAN;
+			return true;
 		}
+		if (config == null)
+		{
+			return false;
+		}
+		priority = selected(priority);
 		boolean friend = target.isFriend();
 		boolean friendsChat = target.isFriendsChatMember();
 		boolean clan = target.isClanMember();
@@ -142,6 +175,6 @@ public enum EmpireHighlightPriority
 
 	static EmpireHighlightPriority selected(EmpireHighlightPriority value)
 	{
-		return value == null ? BELOW_CLAN : value;
+		return value == null || value == BELOW_OTHERS ? BELOW_CLAN : value;
 	}
 }

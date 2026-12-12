@@ -101,6 +101,9 @@ public class FederationPanel extends PluginPanel
 	private final WomAchievementRotator womRotator = new WomAchievementRotator();
 	private String womAchievementsError;
 	private boolean showingAnnouncements;
+	// Reset the global scrollbar only on explicit Announcements navigation.
+	// Feed updates preserve the user's position after they've scrolled.
+	private boolean announcementsNavigationResetPending;
 	private boolean showingAdmin;
 
 	private enum AdminSubtab
@@ -127,6 +130,37 @@ public class FederationPanel extends PluginPanel
 	private boolean attendanceSaved;
 	private Point attendanceArchiveScrollPosition;
 	private int attendanceNumber;
+	private int lastManualReportNumber;
+	private boolean showingManualAttendanceHistory;
+	private Runnable manualAttendanceHistoryLoader;
+	private String manualAttendanceHistoryStatus;
+	private java.util.List<HolyEmpireAttendanceReportClient.ManualEntry> manualAttendanceHistory =
+		java.util.Collections.emptyList();
+
+	void setManualAttendanceHistoryLoader(Runnable loader)
+	{
+		manualAttendanceHistoryLoader = loader;
+	}
+
+	void displayManualAttendanceHistory(java.util.List<HolyEmpireAttendanceReportClient.ManualEntry> reports)
+	{
+		SwingUtilities.invokeLater(() -> {
+			if (!viewingAttendance()) return;
+			manualAttendanceHistory = new java.util.ArrayList<>(reports);
+			manualAttendanceHistoryStatus = null;
+			if (showingAdmin && showingAdminAttendance && showingManualAttendanceHistory) refresh();
+		});
+	}
+
+	void setManualAttendanceHistoryStatus(String message)
+	{
+		SwingUtilities.invokeLater(() -> {
+			if (!viewingAttendance()) return;
+			manualAttendanceHistoryStatus = message;
+			if (showingAdmin && showingAdminAttendance && showingManualAttendanceHistory) refresh();
+		});
+	}
+
 	private HolyEmpireAttendanceCumulative.Previous attendancePrior;
 	private DiscordEventsClient.Event trackedAttendanceEvent;
 	@FunctionalInterface
@@ -247,15 +281,25 @@ public class FederationPanel extends PluginPanel
 
 	void copyArchivedAttendanceText(String content)
 	{
-		SwingUtilities.invokeLater(() -> copyAttendanceList(content));
+		SwingUtilities.invokeLater(() -> {
+			if (showingManualAttendanceHistory) manualAttendanceHistoryStatus = null;
+			copyAttendanceList(content);
+		});
 	}
 
 	void setAttendanceHistoryStatus(String message)
 	{
 		SwingUtilities.invokeLater(() -> {
-			attendanceArchiveStatus = message;
-			if (showingEvents)
+			if (showingAdmin && showingAdminAttendance && showingManualAttendanceHistory)
+			{
+				manualAttendanceHistoryStatus = message;
 				refresh();
+			}
+			else
+			{
+				attendanceArchiveStatus = message;
+				if (showingEvents) refresh();
+			}
 		});
 	}
 
@@ -284,7 +328,18 @@ public class FederationPanel extends PluginPanel
 
 	void attendanceArchivedAndReset(boolean returnToEvents)
 	{
+		attendanceArchivedAndReset(returnToEvents, 0);
+	}
+
+	void attendanceArchivedAndReset(boolean returnToEvents, int confirmedNumber)
+	{
 		SwingUtilities.invokeLater(() -> {
+			if (!returnToEvents && confirmedNumber > 0 && viewingAttendance())
+			{
+				lastManualReportNumber = confirmedNumber;
+				if (showingManualAttendanceHistory && manualAttendanceHistoryLoader != null)
+					manualAttendanceHistoryLoader.run();
+			}
 			attendanceReport = null;
 			attendanceSaved = false;
 			attendanceNumber = 0;
@@ -357,6 +412,7 @@ public class FederationPanel extends PluginPanel
 			if (attendanceEligible == attendanceEligibilityRequested)
 				return;
 			attendanceEligible = attendanceEligibilityRequested;
+			if (!attendanceEligible) clearManualAttendanceHistory();
 			if (!attendanceEligible && showingAdminAttendance)
 			{
 				showingAdminAttendance = false;
@@ -663,8 +719,16 @@ public class FederationPanel extends PluginPanel
 
 	private static void fitEventCardHeight(JPanel card)
 	{
+		// Event images and wrapped descriptions update after the initial
+		// layout. A maximum height equal to the first preferred height can
+		// clip the RSVP actions or bottom border when those children grow.
+		// Keep the preferred height unchanged (no unnecessary blank rows),
+		// but give BoxLayout headroom to refit dynamically loaded content.
+		card.invalidate();
+		int preferredHeight = card.getPreferredSize().height;
 		card.setMaximumSize(new Dimension(Integer.MAX_VALUE,
-			card.getPreferredSize().height));
+			preferredHeight > Integer.MAX_VALUE - 96
+				? Integer.MAX_VALUE : preferredHeight + 96));
 		card.revalidate();
 		if (card.getParent() != null)
 			card.getParent().revalidate();
@@ -869,10 +933,11 @@ public class FederationPanel extends PluginPanel
 	private java.util.function.BooleanSupplier chapterRsvpAuthorized;
 	private String rsvpResultMessage;
 	private final JPanel navigationTabs = new JPanel(new GridBagLayout());
-	private final JButton discordVerifyButton = HolyEmpireTheme.button("Verify Discord", true);
+	private final JButton discordVerifyButton = HolyEmpireTheme.button("Join The Empire", true);
 	// Native chapter membership may precede the corresponding WOM roster sync.
 	// This only exposes onboarding; it never unlocks protected tabs or data.
 	private boolean discordOnboardingCandidate;
+	private boolean nativeClanDetected;
 	private java.util.function.BooleanSupplier discordSessionReady;
 	private final JTextField banSearch = new JTextField();
 	private java.util.function.BiConsumer<FederationBanDirectoryClient.Entry, Integer>
@@ -1040,15 +1105,42 @@ public class FederationPanel extends PluginPanel
 		});
 	}
 
-	void setDiscordOnboardingCandidate(boolean eligible)
+	/** Discord authorization needs a logged-in character and its primary CC. */
+	void setJoinEmpireContext(boolean loggedIn, boolean clanDetected)
 	{
 		SwingUtilities.invokeLater(() -> {
-			if (discordOnboardingCandidate == eligible)
-				return;
-			discordOnboardingCandidate = eligible;
-			if (!verified)
+			boolean changed = discordOnboardingCandidate != loggedIn;
+			discordOnboardingCandidate = loggedIn;
+			nativeClanDetected = loggedIn && clanDetected;
+			if (changed && !verified)
 				refresh();
 		});
+	}
+
+	/** Legacy panel-only tests; actual client supplies native clan detection. */
+	void setDiscordOnboardingCandidate(boolean eligible)
+	{
+		setJoinEmpireContext(eligible, false);
+	}
+
+	static boolean shouldAttemptDiscordVerification(boolean loggedIn, boolean clanDetected)
+	{
+		return loggedIn && clanDetected;
+	}
+
+	/** WOM-confirmed members verify Discord; applicants join the server first. */
+	private void joinTheEmpire()
+	{
+		if ((verified || shouldAttemptDiscordVerification(discordOnboardingCandidate,
+					nativeClanDetected)) && discordConnectAction != null &&
+			(discordSessionReady == null || !discordSessionReady.getAsBoolean()))
+		{
+			discordConnectAction.run();
+		}
+		else
+		{
+			net.runelite.client.util.LinkBrowser.browse(JOIN_URL);
+		}
 	}
 
 	void setMembershipConfirmed(boolean isEligible)
@@ -1187,6 +1279,7 @@ public class FederationPanel extends PluginPanel
 	{
 		SwingUtilities.invokeLater(() -> {
 			showingAnnouncements = true;
+			announcementsNavigationResetPending = true;
 			showingEvents = false;
 			showingEventHistory = false;
 			showingAdmin = false;
@@ -1207,25 +1300,68 @@ public class FederationPanel extends PluginPanel
 	}
 
 	/**
-	 * A failed Verify Discord click is a modal error, independent of the
+	 * A failed Join The Empire verification is a modal error, independent of the
 	 * selected sidebar tab. Never publish verification failures into RSVP
 	 * status text; no credentials or connection details are displayed.
 	 */
+	/** Unverified clan members must see real verification errors too. */
+	static boolean shouldShowDiscordVerificationError(boolean verified,
+		boolean onboardingCandidate, boolean stillCurrent)
+	{
+		return stillCurrent && (verified || onboardingCandidate);
+	}
+
+	/**
+	 * OAuth authorization may briefly show onboarding before the server
+	 * completes its live-role check. These are waiting states, not errors.
+	 * Never show a blocking onboarding dialog after the Discord role has
+	 * already been verified; keep legitimate errors visible.
+	 */
+	static boolean isDiscordOnboardingNotice(String message)
+	{
+		return message != null && (
+			message.startsWith("Complete Discord server onboarding") ||
+			message.startsWith("Complete Discord screening") ||
+			message.startsWith("Discord is connected. Finish server onboarding") ||
+			message.startsWith("Discord already connected. Finish Discord chapter selection") ||
+			message.startsWith("Discord is already connected. Complete server chapter selection") ||
+			message.startsWith("Your chapter selection is awaiting officer approval") ||
+			message.startsWith("Discord connected. Your chapter approval is pending.") ||
+			message.startsWith("Discord connected. Character ownership awaits verification."));
+	}
+
+	static boolean shouldPopupDiscordVerificationError(boolean verified,
+		boolean onboardingCandidate, boolean stillCurrent, boolean discordConnected,
+		String message)
+	{
+		return shouldShowDiscordVerificationError(verified, onboardingCandidate,
+			stillCurrent) && !discordConnected && !isDiscordOnboardingNotice(message);
+	}
+
 	void showDiscordVerificationError(String message,
 									  java.util.function.BooleanSupplier stillAuthorized)
 	{
 		if (message == null || message.isEmpty())
 			return;
 		SwingUtilities.invokeLater(() -> {
-			if (!verified || !stillAuthorized.getAsBoolean())
+			// The callback can finish verifying between the poll and EDT.
+			// Do not display a stale onboarding popup over a valid session.
+			boolean connected = discordSessionReady != null &&
+				discordSessionReady.getAsBoolean();
+			if (!shouldPopupDiscordVerificationError(verified, discordOnboardingCandidate,
+					stillAuthorized.getAsBoolean(), connected, message))
 				return;
 			if (java.awt.GraphicsEnvironment.isHeadless())
 				return;
 			JTextArea text = readableText(message);
 			text.setColumns(34);
 			text.setForeground(javax.swing.UIManager.getColor("Label.foreground"));
-			javax.swing.JOptionPane.showMessageDialog(this, text, "Verify Discord",
-													  javax.swing.JOptionPane.ERROR_MESSAGE);
+			boolean notice = message.startsWith("Complete Discord server onboarding") ||
+				message.startsWith("Discord connected.") ||
+				message.startsWith("Complete Discord screening");
+			javax.swing.JOptionPane.showMessageDialog(this, text, "Join The Empire",
+				notice ? javax.swing.JOptionPane.INFORMATION_MESSAGE :
+					javax.swing.JOptionPane.ERROR_MESSAGE);
 		});
 	}
 
@@ -1241,6 +1377,11 @@ public class FederationPanel extends PluginPanel
 			// status, and a verbose confirmation crowds the Events page.
 			if (message != null && message.startsWith("Discord verified as "))
 				return;
+			if (discordSessionReady != null && discordSessionReady.getAsBoolean()
+				&& isDiscordOnboardingNotice(message))
+			{
+				return;
+			}
 			rsvpResultMessage = message;
 			if (showingEvents && (message == null ||
 				(!message.startsWith("Your RSVP was saved.") &&
@@ -1266,8 +1407,17 @@ public class FederationPanel extends PluginPanel
 		});
 	}
 
+	private void clearManualAttendanceHistory()
+	{
+		lastManualReportNumber = 0;
+		showingManualAttendanceHistory = false;
+		manualAttendanceHistory = java.util.Collections.emptyList();
+		manualAttendanceHistoryStatus = null;
+	}
+
 	private void clearChapterEventAccess()
 	{
+		clearManualAttendanceHistory();
 		// Roster synchronization is enough to request events from the backend.
 		eventMemberConnected = !activeEventChapter.isEmpty();
 		chapterEventsLoading = false;
@@ -1316,9 +1466,10 @@ public class FederationPanel extends PluginPanel
 						eventFeed, Collections.emptySet());
 				chapterEventsError = null;
 				if (rsvpResultMessage != null &&
-					rsvpResultMessage.startsWith("Discord verified as "))
+					(rsvpResultMessage.startsWith("Discord verified as ") ||
+						isDiscordOnboardingNotice(rsvpResultMessage)))
 					rsvpResultMessage = null;
-				// The single global Verify Discord button disappears regardless
+				// The single Join The Empire button disappears regardless
 				// of which page was open when OAuth/silent resume completed.
 				refresh();
 				if (showingEvents)
@@ -1692,10 +1843,6 @@ public class FederationPanel extends PluginPanel
 	private boolean denied = false;
 	private static final String DENIAL_MESSAGE =
 		"Only verified members of the Holy Empire may access this plugin.";
-	private static final String JOIN_INSTRUCTIONS =
-		"The link above takes you to our discord. Follow the steps and create a ticket to join "
-		+ "one of our chapters. Access requires membership in your in-game clan and the matching "
-		+ "WOM roster. WOM sync may take 6 hours or more.";
 	private static final String JOIN_URL = "https://discord.gg/w465";
 	private static final String CLANFINDER_URL = "https://osrsclanfinder.com/clans/holy-empire";
 
@@ -1856,14 +2003,10 @@ public class FederationPanel extends PluginPanel
 		adminTab.setName("holyEmpireAdminControlsTab");
 		adminTab.setToolTipText("Verified officer administration and attendance");
 		discordVerifyButton.setName("holyEmpireDiscordVerify");
-		discordVerifyButton.setToolTipText("Verify your Discord membership and roles once.");
+		discordVerifyButton.setToolTipText("Verify Discord for WOM-confirmed members; otherwise join the Empire.");
 		discordVerifyButton.setMaximumSize(new Dimension(Integer.MAX_VALUE, 35));
 		discordVerifyButton.setRequestFocusEnabled(false);
-		discordVerifyButton.addActionListener(e -> {
-			if (discordConnectAction != null && (verified || discordOnboardingCandidate) &&
-				(discordSessionReady == null || !discordSessionReady.getAsBoolean()))
-				discordConnectAction.run();
-		});
+		discordVerifyButton.addActionListener(e -> joinTheEmpire());
 		ButtonGroup group = new ButtonGroup();
 		group.add(rosterTab);
 		group.add(eventsTab);
@@ -1954,6 +2097,7 @@ public class FederationPanel extends PluginPanel
 		});
 		announcementsTab.addActionListener(e -> {
 			showingAnnouncements = true;
+			announcementsNavigationResetPending = true;
 			showingAdmin = false;
 			showingEvents = false;
 			showingBans = false;
@@ -2480,6 +2624,22 @@ public class FederationPanel extends PluginPanel
 		row.setLayout(new BoxLayout(row, BoxLayout.Y_AXIS));
 		row.setName("holyEmpireGlobalRow:" + name);
 		HolyEmpireTheme.styleRow(row, HolyEmpireRankDisplay.isEmperor(name), false);
+		String altSubtitle = "";
+		for (String clan : members.getOrDefault(name, Collections.emptyList()))
+		{
+			WomDirectoryClient.ChapterMember member = findRank(name, clan);
+			if (member != null && member.alt)
+			{
+				String subtitle = member.altSubtitle();
+				// Prefer the main-name label from an attested chapter over
+				// an older cached roster that only provided an alt boolean.
+				if (altSubtitle.isEmpty() || ("Alt".equals(altSubtitle) &&
+						!"Alt".equals(subtitle)))
+				{
+					altSubtitle = subtitle;
+				}
+			}
+		}
 		JLabel rsn = SwingTextSafety.plainLabel(name);
 		rsn.setFont(rsn.getFont().deriveFont(Font.BOLD));
 		rsn.setForeground(HolyEmpireRankDisplay.isEmperor(name) ? HolyEmpireRankDisplay.GOLD
@@ -2513,9 +2673,15 @@ public class FederationPanel extends PluginPanel
 			rank.setFont(rank.getFont().deriveFont(11f));
 			row.add(rank);
 		}
+		if (!altSubtitle.isEmpty())
+		{
+			JLabel alt = altSubtitleLabel(altSubtitle, "holyEmpireGlobalAltOf:" + name);
+			row.add(alt);
+		}
 		row.setMaximumSize(new Dimension(
 			Integer.MAX_VALUE,
-			Math.max(49, 27 + members.getOrDefault(name, Collections.emptyList()).size() * 23)));
+			Math.max(49, 27 + members.getOrDefault(name, Collections.emptyList()).size() * 23
+				+ (altSubtitle.isEmpty() ? 0 : 17))));
 		addAligned(row);
 	}
 
@@ -2549,25 +2715,13 @@ public class FederationPanel extends PluginPanel
 			notice.setBorder(BorderFactory.createEmptyBorder(18, 7, 16, 7));
 			notice.setMaximumSize(new Dimension(Integer.MAX_VALUE, 120));
 			addAligned(notice);
-			// The ordinary navigation grid is hidden for unverified members.
-			// Expose only the Verify Discord onboarding entry point here, and
-			// never allow this button to reveal member or officer-only pages.
-			if (discordOnboardingCandidate && discordConnectAction != null)
-			{
-				JButton verify = HolyEmpireTheme.button("Verify Discord", true);
-				verify.setName("holyEmpireDiscordOnboarding");
-				verify.setToolTipText("Join and verify with Servo-Skull in one step.");
-				verify.setAlignmentX(LEFT_ALIGNMENT);
-				verify.setMaximumSize(new Dimension(Integer.MAX_VALUE, 36));
-				verify.addActionListener(e -> discordConnectAction.run());
-				addAligned(verify);
-				content.add(Box.createVerticalStrut(7));
-			}
-			JButton join = HolyEmpireTheme.button("Join The Empire Here", false);
+			// One Join button, shared behavior with the member navigation.
+			// Clan chat present: verify Discord. No clan chat: open the
+			// existing Discord invite; do not show duplicate instructions.
+			JButton join = HolyEmpireTheme.button("Join The Empire", false);
 			join.setName("holyEmpireJoinHere");
 			join.setToolTipText(JOIN_URL);
-			join.addActionListener(e -> net.runelite.client.util.LinkBrowser.browse(JOIN_URL));
-			// A full-width row allows the button to remain centered on narrow sidebars.
+			join.addActionListener(e -> joinTheEmpire());
 			JPanel joinRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
 			joinRow.setName("holyEmpireJoinButtonRow");
 			joinRow.setOpaque(false);
@@ -2575,21 +2729,6 @@ public class FederationPanel extends PluginPanel
 			joinRow.setMaximumSize(
 				new Dimension(Integer.MAX_VALUE, join.getPreferredSize().height + 6));
 			addAligned(joinRow);
-
-			JTextArea instructions = new JTextArea(JOIN_INSTRUCTIONS);
-			instructions.setName("holyEmpireJoinInstructions");
-			instructions.setEditable(false);
-			instructions.setFocusable(false);
-			instructions.setOpaque(false);
-			instructions.setLineWrap(true);
-			instructions.setWrapStyleWord(true);
-			instructions.setFont(instructions.getFont().deriveFont(12f));
-			instructions.setColumns(22);
-			instructions.setRows(12);
-			instructions.setBorder(BorderFactory.createEmptyBorder(12, 7, 8, 7));
-			instructions.setMaximumSize(new Dimension(Integer.MAX_VALUE, 260));
-			instructions.setToolTipText(JOIN_INSTRUCTIONS);
-			addAligned(instructions);
 			setStatus("", "");
 		}
 		else
@@ -2642,7 +2781,7 @@ public class FederationPanel extends PluginPanel
 		}
 		if (!query.isEmpty() && !members.isEmpty())
 		{
-			List<String> matches = HolyEmpireRosterIndex.search(members, query);
+			List<String> matches = HolyEmpireRosterIndex.searchLinked(members, chapters, query);
 			heading("Global results · " + matches.size(), 12);
 			for (int i = 0; i < Math.min(matches.size(), SEARCH_PREVIEW_LIMIT); i++)
 			{
@@ -2727,6 +2866,16 @@ public class FederationPanel extends PluginPanel
 								(cachedStale ? " · WOM cached" : "") + "</html>");
 	}
 
+	private static JLabel altSubtitleLabel(String label, String componentName)
+	{
+		JLabel alt = SwingTextSafety.plainLabel(label);
+		alt.setName(componentName);
+		alt.setForeground(HolyEmpireTheme.MUTED);
+		alt.setFont(alt.getFont().deriveFont(10f));
+		alt.setAlignmentX(LEFT_ALIGNMENT);
+		return alt;
+	}
+
 	private void addRankRow(WomDirectoryClient.ChapterMember member)
 	{
 		JPanel row = new JPanel(new BorderLayout(5, 1));
@@ -2741,9 +2890,18 @@ public class FederationPanel extends PluginPanel
 		rank.setIcon(HolyEmpireRankDisplay.icon(member));
 		rank.setIconTextGap(4);
 		rank.setForeground(HolyEmpireRankDisplay.titleColor(member));
+		// Keep the existing name and rank components directly on the row:
+		// accessibility and plugin UI consumers depend on that structure.
 		row.add(name, BorderLayout.WEST);
 		row.add(rank, BorderLayout.EAST);
-		row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 31));
+		if (member.alt)
+		{
+			JLabel alt = altSubtitleLabel(member.altSubtitle(),
+				"holyEmpireRosterAltOf:" + member.name);
+			alt.setBorder(BorderFactory.createEmptyBorder(0, 2, 1, 0));
+			row.add(alt, BorderLayout.SOUTH);
+		}
+		row.setMaximumSize(new Dimension(Integer.MAX_VALUE, member.alt ? 48 : 31));
 		addAligned(row);
 	}
 
@@ -2770,7 +2928,7 @@ public class FederationPanel extends PluginPanel
 		// Also reorder central/cached rosters that were produced before this override.
 		sorted.sort(Comparator.comparingInt(m -> HolyEmpireRankDisplay.isEmperor(m.name) ? 0 : 1));
 		List<WomDirectoryClient.ChapterMember> filtered =
-			HolyEmpireRosterIndex.searchChapter(sorted, chapterSearch.getText());
+			HolyEmpireRosterIndex.searchChapter(sorted, chapterSearch.getText(), members, chapters);
 		heading("Roster · " + filtered.size() + " / " + all.size(), 12);
 		if (filtered.isEmpty())
 		{
@@ -2906,8 +3064,14 @@ public class FederationPanel extends PluginPanel
 		historyButton.setMaximumSize(new Dimension(Integer.MAX_VALUE, 34));
 		historyButton.addActionListener(e -> {
 			showingEventHistory = !showingEventHistory;
-			if (showingEventHistory && attendanceHistoryLoader != null)
-				attendanceHistoryLoader.run();
+			if (showingEventHistory)
+			{
+				// The report index is authoritative, not the existence of a past
+				// Discord event. Clear old results while requesting fresh ones.
+				eventAttendanceNumbers = java.util.Collections.emptyMap();
+				if (attendanceHistoryLoader != null)
+					attendanceHistoryLoader.run();
+			}
 			refresh();
 		});
 		addAligned(historyButton);
@@ -3218,6 +3382,7 @@ public class FederationPanel extends PluginPanel
 		rsvpMark.setName("holyEmpireEventPersonalRsvp:" + event.id);
 		rsvpMark.setFont(rsvpMark.getFont().deriveFont(Font.BOLD, 18f));
 		stylePersonalEventRsvp(rsvpMark,
+			"empire".equals(event.scope) && historical ? "" :
 			"empire".equals(event.scope) && !"going".equals(event.myRsvp)
 				? "" : event.myRsvp);
 		rsvpMark.setVisible(initiallyCollapsed && !rsvpMark.getText().isEmpty());
@@ -3372,7 +3537,9 @@ public class FederationPanel extends PluginPanel
 			details.add(Box.createVerticalStrut(5));
 			details.add(countRow);
 		}
-		if (!event.url.isEmpty())
+		// Past Empire events are informational only: no RSVP link or bell.
+		// Chapter history retains its read-only View Discord Post shortcut.
+		if (!event.url.isEmpty() && (!historical || chapter))
 		{
 			JButton link = HolyEmpireTheme.button(
 				chapter ? "View Discord Post" : "Event Details / RSVP", false);
@@ -3543,7 +3710,7 @@ public class FederationPanel extends PluginPanel
 			(viewingAttendance() || viewingEventAttendance()))
 		{
 			Integer number = eventAttendanceNumbers.get(event.id);
-			if (number != null)
+			if (number != null && number > 0)
 			{
 				JLabel label = SwingTextSafety.plainLabel("Attendance #" + number);
 				label.setName("holyEmpireEventAttendanceNumber:" + event.id);
@@ -3555,9 +3722,24 @@ public class FederationPanel extends PluginPanel
 			JButton copyHistory = HolyEmpireTheme.button("Copy Event Attendance", false);
 			copyHistory.setName("holyEmpireEventCopyAttendance:" + event.id);
 			copyHistory.setAlignmentX(LEFT_ALIGNMENT);
-			copyHistory.addActionListener(e -> attendanceHistoryAction.copy(event.id));
+			boolean hasRecordedAttendance = number != null && number > 0;
+			copyHistory.setEnabled(hasRecordedAttendance);
+			if (!hasRecordedAttendance)
+				copyHistory.setToolTipText(
+					"No event attendance recorded, check manual attendance records.");
+			copyHistory.addActionListener(e -> {
+				if (hasRecordedAttendance)
+					attendanceHistoryAction.copy(event.id);
+			});
+			JPanel copyRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
+			copyRow.setName("holyEmpireEventCopyAttendanceRow:" + event.id);
+			copyRow.setOpaque(false);
+			copyRow.setAlignmentX(LEFT_ALIGNMENT);
+			copyRow.setMaximumSize(new Dimension(Integer.MAX_VALUE,
+				copyHistory.getPreferredSize().height + 2));
+			copyRow.add(copyHistory);
 			details.add(Box.createVerticalStrut(5));
-			details.add(copyHistory);
+			details.add(copyRow);
 		}
 		// Refit the cards when RuneLite's sidebar is resized.
 		final int[] lastTextWidth = {-1};
@@ -4144,7 +4326,50 @@ public class FederationPanel extends PluginPanel
 
 	private void showAttendanceControls()
 	{
-		heading("Event Attendance", 18);
+		heading("Manual Attendance", 18);
+		// The second argument to Theme.tab controls restricted styling, not
+		// selection. Both buttons belong to Admin Controls, and the chosen
+		// view must remain visibly pressed across each panel rebuild.
+		JToggleButton currentTab = HolyEmpireTheme.tab("Tracker", true);
+		JToggleButton historyTab = HolyEmpireTheme.tab("History", true);
+		currentTab.setName("holyEmpireManualAttendanceCurrent");
+		historyTab.setName("holyEmpireManualAttendanceHistory");
+		currentTab.setSelected(!showingManualAttendanceHistory);
+		historyTab.setSelected(showingManualAttendanceHistory);
+		currentTab.addActionListener(e -> {
+			showingManualAttendanceHistory = false;
+			refresh();
+		});
+		historyTab.addActionListener(e -> {
+			showingManualAttendanceHistory = true;
+			requestManualAttendanceHistory();
+		});
+		javax.swing.ButtonGroup attendanceViews = new javax.swing.ButtonGroup();
+		attendanceViews.add(currentTab);
+		attendanceViews.add(historyTab);
+		JPanel attendanceTabs = new JPanel(new java.awt.GridLayout(1, 2, 6, 0));
+		attendanceTabs.setName("holyEmpireManualAttendanceTabs");
+		attendanceTabs.setOpaque(false);
+		attendanceTabs.setMaximumSize(new Dimension(Integer.MAX_VALUE, 40));
+		attendanceTabs.add(currentTab);
+		attendanceTabs.add(historyTab);
+		addAligned(attendanceTabs);
+		if (showingManualAttendanceHistory)
+		{
+			showManualAttendanceHistory();
+			return;
+		}
+		if (lastManualReportNumber > 0)
+		{
+			JLabel saved = SwingTextSafety.plainLabel("Saved · Report #" + lastManualReportNumber);
+			saved.setName("holyEmpireManualAttendanceSavedId");
+			addAligned(saved);
+			final int number = lastManualReportNumber;
+			JButton copy = HolyEmpireTheme.button("Copy Report ID", false);
+			copy.setName("holyEmpireManualAttendanceSavedCopy");
+			copy.addActionListener(e -> copyAttendanceText(Integer.toString(number)));
+			addAligned(copy);
+		}
 		JTextArea note =
 			readableText("Manual proximity tracking · 15 tiles · all verified chapters");
 		note.setForeground(HolyEmpireTheme.MUTED);
@@ -4187,6 +4412,46 @@ public class FederationPanel extends PluginPanel
 			}
 		}
 		showAttendanceReport();
+	}
+
+	private void requestManualAttendanceHistory()
+	{
+		// A new account may share a Discord session with an alt. Never show
+		// cached history from the previous in-game account while loading.
+		manualAttendanceHistory = java.util.Collections.emptyList();
+		manualAttendanceHistoryStatus = "Loading saved manual attendance...";
+		if (manualAttendanceHistoryLoader != null)
+			manualAttendanceHistoryLoader.run();
+		else
+			manualAttendanceHistoryStatus = "Manual attendance history unavailable.";
+		refresh();
+	}
+
+	private void showManualAttendanceHistory()
+	{
+		if (manualAttendanceHistoryStatus != null)
+			addAligned(readableText(manualAttendanceHistoryStatus));
+		if (attendanceCopyStatus != null)
+			addAligned(readableText(attendanceCopyStatus));
+		if (manualAttendanceHistory.isEmpty() && manualAttendanceHistoryStatus == null)
+			addAligned(readableText("No attendance logged in history."));
+		for (HolyEmpireAttendanceReportClient.ManualEntry entry : manualAttendanceHistory)
+		{
+			heading("#" + entry.number + " · " + entry.title, 14);
+			String date = java.time.format.DateTimeFormatter.ofPattern("MMM d, uuuu HH:mm")
+				.withZone(java.time.ZoneId.systemDefault())
+				.format(java.time.Instant.ofEpochSecond(entry.endedAt));
+			addAligned(readableText("Taken by: " + entry.host + " · " + date));
+			JButton copyId = HolyEmpireTheme.button("Copy Report ID", false);
+			copyId.setName("holyEmpireManualAttendanceCopy:" + entry.number);
+			copyId.addActionListener(e -> copyAttendanceText(Integer.toString(entry.number)));
+			addAligned(copyId);
+			JButton copyReport = HolyEmpireTheme.button("Copy Attendance List", false);
+			copyReport.setEnabled(attendanceHistoryAction != null);
+			copyReport.addActionListener(e -> attendanceHistoryAction.copy(entry.eventId));
+			addAligned(copyReport);
+			content.add(Box.createVerticalStrut(7));
+		}
 	}
 
 	private void showAttendanceReport()
@@ -4641,6 +4906,26 @@ public class FederationPanel extends PluginPanel
 		final Point eventScrollPosition = attendanceArchiveScrollPosition != null && showingEvents
 			? new Point(attendanceArchiveScrollPosition)
 			: viewport == null ? null : viewport.getViewPosition();
+		// A new page must not inherit the scroll position of the preceding
+		// page. Subsequent feed redraws, however, should not yank a reader
+		// away from the announcement they were viewing.
+		final boolean announcementsOpenAtTop =
+			showingAnnouncements && announcementsNavigationResetPending;
+		announcementsNavigationResetPending = false;
+		final JViewport announcementsViewport = showingAnnouncements
+			? (JViewport)SwingUtilities.getAncestorOfClass(JViewport.class, this)
+			: null;
+		final Point announcementsScrollPosition = announcementsViewport == null
+			? null
+			: announcementsOpenAtTop ? new Point(0, 0)
+				: new Point(announcementsViewport.getViewPosition());
+		// Manual history can add dozens of rows in one refresh. Its tab action
+		// rebuilds the whole panel, so preserve the viewport just like Events:
+		// otherwise Swing focuses the replacement control and jumps to the end.
+		final JViewport manualViewport = showingAdmin && showingAdminAttendance
+			? (JViewport)SwingUtilities.getAncestorOfClass(JViewport.class, this) : null;
+		final Point manualScrollPosition = manualViewport == null ? null
+			: new Point(manualViewport.getViewPosition());
 		content.removeAll();
 		updateEmergencyTickerVisibility();
 		boolean unverified = !viewingMember();
@@ -4706,6 +4991,9 @@ public class FederationPanel extends PluginPanel
 		bansLayout.insets = new Insets(1, 2, 2, 0);
 		tabGrid.setConstraints(banListTab, bansLayout);
 		// The sole verification control is located below every navigation tab.
+		// WOM access is independent of Discord role approval. The member
+		// action connects private Discord features, never invites again.
+		discordVerifyButton.setText(unverified ? "Join The Empire" : "Verify Discord");
 		boolean showVerify = (!unverified || discordOnboardingCandidate) &&
 							 discordConnectAction != null &&
 							 (discordSessionReady == null || !discordSessionReady.getAsBoolean());
@@ -4797,6 +5085,37 @@ public class FederationPanel extends PluginPanel
 					Math.max(0, viewport.getViewSize().height - viewport.getExtentSize().height);
 				viewport.setViewPosition(new Point(Math.min(eventScrollPosition.x, maxX),
 												   Math.min(eventScrollPosition.y, maxY)));
+			});
+		}
+		if (announcementsScrollPosition != null)
+		{
+			SwingUtilities.invokeLater(() -> {
+				if (!showingAnnouncements || !isDescendingFromViewport(announcementsViewport))
+					return;
+				announcementsViewport.revalidate();
+				int maxX = Math.max(0, announcementsViewport.getViewSize().width
+					- announcementsViewport.getExtentSize().width);
+				int maxY = Math.max(0, announcementsViewport.getViewSize().height
+					- announcementsViewport.getExtentSize().height);
+				announcementsViewport.setViewPosition(new Point(
+					Math.max(0, Math.min(announcementsScrollPosition.x, maxX)),
+					Math.max(0, Math.min(announcementsScrollPosition.y, maxY))));
+			});
+		}
+		if (manualScrollPosition != null)
+		{
+			SwingUtilities.invokeLater(() -> {
+				if (!showingAdmin || !showingAdminAttendance ||
+					!isDescendingFromViewport(manualViewport))
+					return;
+				manualViewport.revalidate();
+				int maxX = Math.max(0, manualViewport.getViewSize().width -
+					manualViewport.getExtentSize().width);
+				int maxY = Math.max(0, manualViewport.getViewSize().height -
+					manualViewport.getExtentSize().height);
+				manualViewport.setViewPosition(new Point(
+					Math.max(0, Math.min(manualScrollPosition.x, maxX)),
+					Math.max(0, Math.min(manualScrollPosition.y, maxY))));
 			});
 		}
 	}

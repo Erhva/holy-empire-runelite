@@ -53,6 +53,7 @@ public class HolyEmpireUnifiedNavigationTest
 			view[0].update(
 				Collections.singletonMap("alpha", Collections.singletonList("Holy Empire")),
 				Collections.emptyMap());
+			view[0].setJoinEmpireContext(true,true);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() -> {
 				assertTrue(

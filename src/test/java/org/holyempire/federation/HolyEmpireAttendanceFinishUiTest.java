@@ -36,6 +36,16 @@ public class HolyEmpireAttendanceFinishUiTest
 		return null;
 	}
 
+	private static String tooltip(JButton button)
+	{
+		// HolyEmpireTheme wraps tooltips in RuneLite's HTML table markup.
+		// Check the exact readable wording rather than implementation HTML.
+		return button.getToolTipText()
+			.replace("<br>", " ")
+			.replaceAll("<[^>]*>", "")
+			.replaceAll("\\s+", " ").trim();
+	}
+
 	@Test public void announcementCounterLimitsInputAndKeepsControls() throws Exception
 	{
 		FederationPanel[] p = {null};
@@ -93,16 +103,54 @@ public class HolyEmpireAttendanceFinishUiTest
 			DiscordEventsClient.Event event = new DiscordEventsClient.Event(
 				"empire", "", eventId, "Past Event", "", "scheduled", "", ended.minusSeconds(3600),
 				ended, "https://discord.com/events/293070715706671104/" + eventId);
+			String emptyEventId = "1573933979667538012";
+			DiscordEventsClient.Event noAttendance = new DiscordEventsClient.Event(
+				"empire", "", emptyEventId, "Past Event Without Attendance", "", "scheduled", "",
+				ended.minusSeconds(4000), ended.minusSeconds(400),
+				"https://discord.com/events/293070715706671104/" + emptyEventId);
 			p[0].displayEvents(new DiscordEventsClient.Snapshot(System.currentTimeMillis(),
-																Collections.singletonList(event)),
-							   () -> true);
+				java.util.Arrays.asList(event, noAttendance)), () -> true);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() -> {
 				((JToggleButton)find(p[0], "holyEmpireEventsTab")).doClick();
 				((JButton)find(p[0], "holyEmpireEventsHistoryOpen")).doClick();
 				JButton copy = (JButton)find(p[0], "holyEmpireEventCopyAttendance:" + eventId);
 				Assert.assertNotNull(copy);
-				copy.doClick();
+				Assert.assertNull("Past Empire events must not offer RSVP",
+					find(p[0], "holyEmpireEventRSVP:" + eventId));
+				Assert.assertNull("Past Empire events must not display the Discord bell",
+					find(p[0], "holyEmpireEventDiscordBell:" + eventId));
+				Assert.assertNull("Past Empire events must not have an RSVP action row",
+					find(p[0], "holyEmpireEventDiscordActionRow:" + eventId));
+				Assert.assertEquals("Attendance button row must have a centered layout",
+					java.awt.FlowLayout.CENTER,
+					((java.awt.FlowLayout)((Container)find(p[0],
+						"holyEmpireEventCopyAttendanceRow:" + eventId)).getLayout()).getAlignment());
+				Assert.assertSame("Copy Attendance must be inside its centered row",
+					find(p[0], "holyEmpireEventCopyAttendanceRow:" + eventId),
+					copy.getParent());
+				Assert.assertFalse("No saved report is confirmed until the index loads", copy.isEnabled());
+				Assert.assertEquals(
+					"No event attendance recorded, check manual attendance records.",
+					tooltip(copy));
+				Assert.assertFalse(callback.get());
+			});
+			p[0].displayAttendanceHistoryNumbers(Collections.singletonMap(eventId, 27));
+			SwingUtilities.invokeAndWait(() -> {});
+			SwingUtilities.invokeAndWait(() -> {
+				JButton available = (JButton)find(p[0], "holyEmpireEventCopyAttendance:" + eventId);
+				JButton unavailable = (JButton)find(p[0], "holyEmpireEventCopyAttendance:" + emptyEventId);
+				Assert.assertNotNull(available);
+				Assert.assertNotNull(unavailable);
+				Assert.assertTrue("Recorded event attendance remains copyable", available.isEnabled());
+				Assert.assertFalse("Unrecorded attendance is disabled", unavailable.isEnabled());
+				Assert.assertEquals("No event attendance recorded, check manual attendance records.",
+					tooltip(unavailable));
+				Assert.assertNotNull(find(p[0], "holyEmpireEventAttendanceNumber:" + eventId));
+				Assert.assertNull(find(p[0], "holyEmpireEventAttendanceNumber:" + emptyEventId));
+				unavailable.doClick();
+				Assert.assertFalse("No report means no download", callback.get());
+				available.doClick();
 				Assert.assertTrue(callback.get());
 			});
 		}

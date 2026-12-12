@@ -5,12 +5,12 @@
 ## Features
 
 - **Recognize Holy Empire members:** See customizable minimap dots, overhead names, and chapter tags in right-click menus and chat. Identify which Holy Empire chapter someone belongs to, even if they're in a different clan chat. Custom identification indicators are disabled in PvP areas and PvP-type worlds.
-- **Explore the Empire's chapters:** Browse chapter rosters, search for players across the Empire, and see members' ranks and rank icons. Open Wise Old Man profiles and RuneScape hiscores from roster entries.
+- **Explore the Empire's chapters:** Browse chapter rosters, search for players across the Empire, and see members' ranks and rank icons. Verified linked alternate characters can be labeled **Alt of [Main]**. Searching a linked main or alternate RuneScape name also finds the other rostered linked characters. Open Wise Old Man profiles and RuneScape hiscores from roster entries.
 - **Keep up with clan events:** View upcoming, ongoing, and past Empire-wide and chapter events in the Events panel, including event images, descriptions, and locations. Times adjust to your local time zone, with countdowns for approaching events and a clear indicator when an event is happening now.
 - **Respond to Discord events:** Open the original Discord post or use the RSVP options available to verified chapter members, and see event interest totals without hunting through Discord channels.
 - **Read announcements and broadcasts:** Catch up on Holy Empire announcements, follow links to their Discord posts, and receive enabled clan broadcasts and event reminders in RuneLite.
 - **Spot Holy Empire house hosts:** Highlight Holy Empire player-owned house hosts and optionally move their listings to the top of the house advertisement board.
-- **Customization:** Adjust indicator colors, chapter highlights, display priority, event reminders, and broadcast preferences in the Holy Empire settings.
+- **Customization:** Adjust indicator colors, chapter highlights, display priority, event reminders, and broadcast preferences in the Holy Empire settings. Highlight priority uses the seven-row editor directly in Holy Empire's RuneLite plugin settings.
 
 ## Installation
 
@@ -20,11 +20,11 @@
 
 Anyone is welcome to install it, including guests and prospective recruits. The plugin recognizes members through the Holy Empire chapter rosters; clan-specific views and actions become available when your RuneScape account appears on a recognized chapter roster. Recent roster changes may take time to synchronize.
 
-If you're not a member yet, the sidebar provides a **Join The Empire Here** link. You can also visit [the Holy Empire Discord](https://discord.gg/w465) or [the Holy Empire ClanFinder page](https://osrsclanfinder.com/clans/holy-empire).
+If you're not a member yet, the sidebar provides a **Join The Empire** button. You can also visit [the Holy Empire Discord](https://discord.gg/w465) or [the Holy Empire ClanFinder page](https://osrsclanfinder.com/clans/holy-empire).
 
 ## Discord connection
 
-Installing the plugin **does not require connecting Discord**. For Discord-linked member features, such as chapter event RSVPs, use the **Verify** button in the Holy Empire panel to connect your eligible Discord account. This is separate from installing the plugin. Members with additional clan responsibilities may see extra controls based on their verified role.
+Installing the plugin **does not require connecting Discord**. For Discord-linked member features, such as chapter event RSVPs, use **Verify Discord** in the Holy Empire panel to connect your eligible Discord account. For a prospective recruit without a detected clan, **Join The Empire** opens the Discord invite instead. This is separate from installing the plugin. Members with additional clan responsibilities may see extra controls based on their verified role, including account-scoped manual attendance history and saved report IDs for authorized attendance officers.
 
 ## Privacy and external services
 

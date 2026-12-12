@@ -84,8 +84,7 @@ public class DiscordOnboardingPanelTest
         finally { panel.stopPrivateCacheTimer(); }
     }
 
-    @Test public void restrictedPrimaryClanMemberCanStartDiscordWithoutUnlockingNavigation()
-        throws Exception
+    @Test public void oneJoinButtonCanVerifyWhenNativeClanIsDetected() throws Exception
     {
         final FederationPanel[] holder=new FederationPanel[1];
         AtomicInteger actions=new AtomicInteger();
@@ -98,25 +97,101 @@ public class DiscordOnboardingPanelTest
         {
             panel.showNotVerified();
             SwingUtilities.invokeAndWait(() -> {});
-            assertNull("No unverified member may see Verify without detected active account",
-                named(panel,"holyEmpireDiscordOnboarding"));
-            panel.setDiscordOnboardingCandidate(true);
+            SwingUtilities.invokeAndWait(() -> {
+                JButton join=(JButton)named(panel,"holyEmpireJoinHere");
+                assertNotNull(join);
+                assertEquals("Join The Empire",join.getText());
+                assertNull(named(panel,"holyEmpireDiscordOnboarding"));
+                assertNull(named(panel,"holyEmpireJoinInstructions"));
+            });
+            panel.setJoinEmpireContext(true,true);
             SwingUtilities.invokeAndWait(() -> {});
             SwingUtilities.invokeAndWait(() -> {
-                JButton verify=(JButton)named(panel,"holyEmpireDiscordOnboarding");
-                assertNotNull(verify);
-                assertTrue(verify.isVisible());
+                JButton join=(JButton)named(panel,"holyEmpireJoinHere");
+                assertNotNull(join);
+                assertTrue(join.isVisible());
                 JPanel navigation=(JPanel)named(panel,"holyEmpireNavigationTabs");
-                assertNotNull(navigation);
                 assertFalse("Member and admin navigation stays hidden",navigation.isVisible());
-                verify.doClick();
+                join.doClick();
                 assertEquals(1,actions.get());
+                assertNull("No second Verify Discord button",
+                    named(panel,"holyEmpireDiscordOnboarding"));
             });
-            panel.setDiscordOnboardingCandidate(false);
-            SwingUtilities.invokeAndWait(() -> {});
-            assertNull("Losing the active-account onboarding candidate hides Verify",
-                named(panel,"holyEmpireDiscordOnboarding"));
         }
         finally { panel.stopPrivateCacheTimer(); }
     }
+
+    @Test public void womMemberSeesVerifyDiscordAndCanConnectWithoutNativeClan() throws Exception
+    {
+        FederationPanel panel=new FederationPanel();
+        AtomicInteger calls=new AtomicInteger();
+        try
+        {
+            panel.setDiscordConnector(calls::incrementAndGet);
+            panel.setDiscordAuthorization(() -> false);
+            panel.setJoinEmpireContext(true,false);
+            panel.update(java.util.Collections.emptyMap(),java.util.Collections.emptyMap());
+            SwingUtilities.invokeAndWait(() -> {});
+            SwingUtilities.invokeAndWait(() -> {
+                JButton button=(JButton)named(panel,"holyEmpireDiscordVerify");
+                assertNotNull(button);
+                assertEquals("Verify Discord",button.getText());
+                assertTrue(button.isVisible());
+                button.doClick();
+                assertEquals(1,calls.get());
+            });
+        }
+        finally { panel.stopPrivateCacheTimer(); }
+    }
+
+    @Test public void verifiedSessionClearsStaleOnboardingStatusWithoutErasingRsvp() throws Exception
+    {
+        FederationPanel panel=new FederationPanel();
+        try
+        {
+            panel.setChapterRsvpHandler((id, choice) -> {}, () -> true);
+            panel.setDiscordAuthorization(() -> false);
+            panel.update(java.util.Collections.emptyMap(), java.util.Collections.emptyMap());
+            SwingUtilities.invokeAndWait(() -> {});
+            panel.setChapterEventsScope("Holy Empire");
+            SwingUtilities.invokeAndWait(() -> {});
+            SwingUtilities.invokeAndWait(() ->
+                ((javax.swing.JToggleButton)named(panel, "holyEmpireEventsTab")).doClick());
+            panel.rsvpResult("Complete Discord server onboarding and choose your chapter.",
+                () -> true);
+            SwingUtilities.invokeAndWait(() -> {});
+            SwingUtilities.invokeAndWait(() ->
+                assertNotNull("Pending status shown inline",
+                    named(panel, "holyEmpireRsvpStatus")));
+
+            // Simulate the verified success response while the old status is present.
+            panel.setDiscordAuthorization(() -> true);
+            panel.chapterEventsConnected(() -> true);
+            SwingUtilities.invokeAndWait(() -> {});
+            SwingUtilities.invokeAndWait(() ->
+                assertNull("Verified session clears the old pending message",
+                    named(panel, "holyEmpireRsvpStatus")));
+
+            panel.rsvpResult("Your RSVP was saved.", () -> true);
+            SwingUtilities.invokeAndWait(() -> {});
+            panel.chapterEventsConnected(() -> true, true);
+            SwingUtilities.invokeAndWait(() -> {});
+            SwingUtilities.invokeAndWait(() ->
+                assertNotNull("Preserve unrelated RSVP confirmations",
+                    named(panel, "holyEmpireRsvpStatus")));
+        }
+        finally
+        {
+            panel.stopPrivateCacheTimer();
+        }
+    }
+
+    @Test public void noClanMustRouteToDiscordJoinInsteadOfOAuth()
+    {
+        assertFalse(FederationPanel.shouldAttemptDiscordVerification(true,false));
+        assertFalse(FederationPanel.shouldAttemptDiscordVerification(false,true));
+        assertFalse(FederationPanel.shouldAttemptDiscordVerification(false,false));
+        assertTrue(FederationPanel.shouldAttemptDiscordVerification(true,true));
+    }
+
 }

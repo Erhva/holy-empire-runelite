@@ -63,24 +63,15 @@ public class HolyEmpireMemberExperienceTest
 						 denied.getText());
 			JButton join = (JButton)named(ref[0], "holyEmpireJoinHere");
 			assertNotNull(join);
-			assertEquals("Join The Empire Here", join.getText());
+			assertEquals("Join The Empire", join.getText());
 			assertEquals(SwingTextSafety.boxedTooltip("https://discord.gg/w465"), join.getToolTipText());
 			JPanel buttonRow = (JPanel)named(ref[0], "holyEmpireJoinButtonRow");
 			assertNotNull("Join button must be inside a centering row", buttonRow);
 			buttonRow.setSize(300, join.getPreferredSize().height + 6);
 			buttonRow.doLayout();
 			assertEquals((300 - join.getWidth()) / 2, join.getX());
-			JTextArea details = (JTextArea)named(ref[0], "holyEmpireJoinInstructions");
-			assertNotNull("Discord instructions missing beneath Join button", details);
-			assertEquals(
-				"The link above takes you to our discord. Follow the steps and create a ticket "
-					+
-					"to join one of our chapters. Access requires membership in your in-game clan "
-					+ "and the matching WOM roster. WOM sync may take 6 hours or more.",
-				details.getText());
-			assertTrue(details.getLineWrap());
-			assertTrue(details.getWrapStyleWord());
-			assertEquals(SwingTextSafety.boxedTooltip(details.getText()), details.getToolTipText());
+			assertNull("The Discord server onboarding already supplies chapter selection",
+				named(ref[0], "holyEmpireJoinInstructions"));
 			JLabel footer =
 				(JLabel)((BorderLayout)ref[0].getLayout()).getLayoutComponent(BorderLayout.SOUTH);
 			assertFalse("Unverified footer must not show Membership required", footer.isVisible());

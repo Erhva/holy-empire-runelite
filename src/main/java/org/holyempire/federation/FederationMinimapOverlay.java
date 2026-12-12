@@ -19,6 +19,7 @@ import net.runelite.api.Player;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.party.PartyService;
+import net.runelite.client.plugins.PluginManager;
 import net.runelite.client.plugins.playerindicators.PlayerIndicatorsConfig;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayLayer;
@@ -31,6 +32,7 @@ public class FederationMinimapOverlay extends Overlay
 	private final FederationConfig config;
 	private final PlayerIndicatorsConfig indicators;
 	private final PartyService party;
+	@Inject private PluginManager pluginManager;
 
 	@Inject
 	public FederationMinimapOverlay(Client client, FederationPlugin plugin, FederationConfig config,
@@ -60,6 +62,7 @@ public class FederationMinimapOverlay extends Overlay
 		int localTeam = local == null ? 0 : local.getTeam();
 		boolean inPvp = client.getVarbitValue(VarbitID.INSIDE_WILDERNESS) == 1 ||
 						client.getVarbitValue(VarbitID.PVP_AREA_CLIENT) == 1;
+		boolean indicatorsRunning = EmpireHighlightPriority.playerIndicatorsRunning(pluginManager);
 		List<String> localChapters =
 			local == null ? Collections.emptyList()
 						  : lookup.getOrDefault(WomDirectoryClient.normalize(local.getName()),
@@ -86,7 +89,7 @@ public class FederationMinimapOverlay extends Overlay
 			boolean inParty =
 				party.isInParty() && party.getMemberByDisplayName(player.getName()) != null;
 			if (!EmpireHighlightPriority.canHighlight(priority, player, localTeam, inParty,
-													  indicators, inPvp))
+													  indicators, inPvp, indicatorsRunning))
 			{
 				continue;
 			}

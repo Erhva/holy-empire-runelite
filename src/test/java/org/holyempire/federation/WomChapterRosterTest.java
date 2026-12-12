@@ -60,6 +60,59 @@ public class WomChapterRosterTest
 		assertEquals("Bronze", ordered.get(1).readableRank());
 	}
 
+	@Test public void markedAltPreservesNativeWomBronzeRank() throws Exception
+	{
+		JsonObject group = new JsonObject();
+		group.addProperty("id", 26050);
+		JsonArray roster = new JsonArray();
+		JsonObject harohad = member("Harohad", "bronze");
+		harohad.addProperty("alt", true);
+		harohad.addProperty("altOf", "Erhva");
+		roster.add(harohad);
+		roster.add(member("Other Member", "bronze"));
+		group.add("memberships", roster);
+		Map<String, Set<String>> merged = new HashMap<>();
+		Map<String, List<WomDirectoryClient.ChapterMember>> chapters = new HashMap<>();
+		WomDirectoryClient.mergeGroup(group, 1, merged, chapters);
+		List<WomDirectoryClient.ChapterMember> result = chapters.get("Holy Chaos");
+		assertEquals(2, result.size());
+		assertEquals("Harohad", result.get(0).name);
+		assertTrue(result.get(0).alt);
+		assertEquals("Erhva", result.get(0).altOf);
+		assertEquals("Alt of Erhva", result.get(0).altSubtitle());
+		assertEquals("Bronze", result.get(0).readableRank());
+		assertFalse(result.get(1).alt);
+	}
+
+	@Test public void legacyAltMarkerWithoutMainGetsNeutralSubtitle() throws Exception
+	{
+		JsonObject group = new JsonObject();
+		group.addProperty("id", 26050);
+		JsonArray roster = new JsonArray();
+		JsonObject legacy = member("Legacy Alt", "bronze");
+		legacy.addProperty("alt", true);
+		roster.add(legacy);
+		group.add("memberships", roster);
+		Map<String, Set<String>> members = new HashMap<>();
+		Map<String, List<WomDirectoryClient.ChapterMember>> chapters = new HashMap<>();
+		WomDirectoryClient.mergeGroup(group, 1, members, chapters);
+		assertEquals("Alt", chapters.get("Holy Chaos").get(0).altSubtitle());
+	}
+
+	@Test(expected=java.io.IOException.class)
+	public void altMainCannotContainMarkup() throws Exception
+	{
+		JsonObject group = new JsonObject();
+		group.addProperty("id", 26050);
+		JsonArray roster = new JsonArray();
+		JsonObject invalid = member("Harohad", "bronze");
+		invalid.addProperty("alt", true);
+		invalid.addProperty("altOf", "<script>");
+		roster.add(invalid);
+		group.add("memberships", roster);
+		WomDirectoryClient.mergeGroup(group, 1, new HashMap<>(), new HashMap<>());
+	}
+
 	@Test public void nullRankIsStillVisible()
 	{
 		assertEquals("Unranked",

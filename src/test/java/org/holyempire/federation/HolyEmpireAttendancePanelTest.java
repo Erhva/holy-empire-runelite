@@ -42,6 +42,54 @@ public class HolyEmpireAttendancePanelTest
 		return null;
 	}
 
+	private static boolean containsText(Component root, String value)
+	{
+		if (root instanceof JTextArea && value.equals(((JTextArea)root).getText()))
+			return true;
+		if (root instanceof Container)
+			for (Component child : ((Container)root).getComponents())
+				if (containsText(child, value)) return true;
+		return false;
+	}
+
+	@Test public void switchingManualHistoryPreservesScrollInsteadOfJumpingToBottom() throws Exception
+	{
+		FederationPanel panel = new FederationPanel();
+		final javax.swing.JScrollPane[] holder = {null};
+		try
+		{
+			panel.update(Collections.emptyMap(), Collections.emptyMap());
+			panel.setAttendanceEligible(true);
+			panel.setManualAttendanceHistoryLoader(() -> {});
+			SwingUtilities.invokeAndWait(() -> {});
+			SwingUtilities.invokeAndWait(() -> {
+				javax.swing.JScrollPane scroller = new javax.swing.JScrollPane(panel);
+				panel.setPreferredSize(new java.awt.Dimension(280, 1600));
+				scroller.setSize(310, 240);
+				scroller.doLayout();
+				holder[0] = scroller;
+				((JToggleButton)find(panel, "holyEmpireAdminControlsTab")).doClick();
+				((JToggleButton)find(panel, "holyEmpireAdminAttendanceSubtab")).doClick();
+				holder[0].getViewport().setViewPosition(new java.awt.Point(0, 275));
+				Assert.assertEquals(275, holder[0].getViewport().getViewPosition().y);
+				((JToggleButton)find(panel, "holyEmpireManualAttendanceHistory")).doClick();
+			});
+			SwingUtilities.invokeAndWait(() -> {});
+			SwingUtilities.invokeAndWait(() ->
+				Assert.assertEquals("Manual History should stay near selected tab",
+					275, holder[0].getViewport().getViewPosition().y));
+			panel.displayManualAttendanceHistory(Collections.emptyList());
+			SwingUtilities.invokeAndWait(() -> {});
+			SwingUtilities.invokeAndWait(() ->
+				Assert.assertEquals("History loading should retain the viewport",
+					275, holder[0].getViewport().getViewPosition().y));
+		}
+		finally
+		{
+			panel.stopPrivateCacheTimer();
+		}
+	}
+
 	@Test public void chapterAdminSeesManualAttendanceAndEventAction() throws Exception
 	{
 		FederationPanel[] panel = {null};
@@ -188,4 +236,88 @@ public class HolyEmpireAttendancePanelTest
 			panel[0].stopPrivateCacheTimer();
 		}
 	}
+	@Test public void manualReportIdSurvivesResetAndHistoryLoads() throws Exception
+	{
+		FederationPanel panel = new FederationPanel();
+		try
+		{
+			panel.update(Collections.emptyMap(), Collections.emptyMap());
+			panel.setAttendanceEligible(true);
+			AtomicInteger loads = new AtomicInteger();
+			panel.setManualAttendanceHistoryLoader(loads::incrementAndGet);
+			SwingUtilities.invokeAndWait(() -> {});
+			SwingUtilities.invokeAndWait(() -> {
+				((JToggleButton)find(panel, "holyEmpireAdminControlsTab")).doClick();
+				((JToggleButton)find(panel, "holyEmpireAdminAttendanceSubtab")).doClick();
+				Assert.assertNull(find(panel, "holyEmpireManualAttendanceSavedId"));
+			});
+			panel.attendanceArchivedAndReset(false, 22);
+			SwingUtilities.invokeAndWait(() -> {
+				javax.swing.JLabel saved = (javax.swing.JLabel)find(panel, "holyEmpireManualAttendanceSavedId");
+				Assert.assertNotNull(saved);
+				Assert.assertTrue(saved.getText().contains("#22"));
+				Assert.assertNotNull(find(panel, "holyEmpireManualAttendanceSavedCopy"));
+				Assert.assertNotNull(find(panel, "holyEmpireManualAttendanceTabs"));
+				JToggleButton tracker = (JToggleButton)find(panel, "holyEmpireManualAttendanceCurrent");
+				JToggleButton history = (JToggleButton)find(panel, "holyEmpireManualAttendanceHistory");
+				Assert.assertEquals("Tracker", tracker.getText());
+				Assert.assertEquals("History", history.getText());
+				Assert.assertTrue("Tracker starts selected", tracker.isSelected());
+				Assert.assertFalse("History starts unselected", history.isSelected());
+				Assert.assertEquals("restricted", tracker.getClientProperty("holyEmpireThemeRole"));
+				Assert.assertEquals("restricted", history.getClientProperty("holyEmpireThemeRole"));
+				history.doClick();
+				Assert.assertTrue("History must remain selected after rebuilding",
+					((JToggleButton)find(panel, "holyEmpireManualAttendanceHistory")).isSelected());
+				Assert.assertFalse("Tracker must deselect when History opens",
+					((JToggleButton)find(panel, "holyEmpireManualAttendanceCurrent")).isSelected());
+				Assert.assertNull("History hides the entire tracking pane",
+					find(panel, "holyEmpireAttendanceStartManual"));
+				Assert.assertNull(find(panel, "holyEmpireManualAttendanceSavedId"));
+				Assert.assertEquals(1, loads.get());
+				Assert.assertNull("History refresh is handled by the History tab",
+					find(panel, "holyEmpireManualAttendanceRefresh"));
+				((JToggleButton)find(panel, "holyEmpireManualAttendanceHistory")).doClick();
+				Assert.assertEquals("Clicking History again requests a fresh list", 2, loads.get());
+				Assert.assertTrue(((JToggleButton)find(panel, "holyEmpireManualAttendanceHistory")).isSelected());
+			});
+			panel.displayManualAttendanceHistory(Collections.singletonList(
+				new HolyEmpireAttendanceReportClient.ManualEntry(
+					"manual:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+					"Soul Vs Cadia", "toddybear", 22, 1796515513L)));
+			SwingUtilities.invokeAndWait(() -> {
+				Assert.assertNotNull(find(panel, "holyEmpireManualAttendanceCopy:22"));
+				Assert.assertNull(find(panel, "holyEmpireAttendanceStartManual"));
+				JToggleButton active = (JToggleButton)find(panel, "holyEmpireManualAttendanceCurrent");
+				Assert.assertEquals("Tracker", active.getText());
+				Assert.assertFalse(active.isSelected());
+				Assert.assertTrue(((JToggleButton)find(panel, "holyEmpireManualAttendanceHistory")).isSelected());
+				active.doClick();
+				Assert.assertTrue("Tracker stays selected after rebuilding",
+					((JToggleButton)find(panel, "holyEmpireManualAttendanceCurrent")).isSelected());
+				Assert.assertFalse("History is deselected when Tracker opens",
+					((JToggleButton)find(panel, "holyEmpireManualAttendanceHistory")).isSelected());
+				Assert.assertNull("Active hides the history entries",
+					find(panel, "holyEmpireManualAttendanceCopy:22"));
+				Assert.assertNotNull(find(panel, "holyEmpireAttendanceStartManual"));
+			});
+			SwingUtilities.invokeAndWait(() ->
+				((JToggleButton)find(panel, "holyEmpireManualAttendanceHistory")).doClick());
+			panel.displayManualAttendanceHistory(Collections.emptyList());
+			SwingUtilities.invokeAndWait(() -> {
+				Assert.assertNull(find(panel, "holyEmpireAttendanceStartManual"));
+				Assert.assertTrue("History stays selected after loading",
+					((JToggleButton)find(panel, "holyEmpireManualAttendanceHistory")).isSelected());
+				Assert.assertFalse(((JToggleButton)find(panel, "holyEmpireManualAttendanceCurrent")).isSelected());
+				Assert.assertTrue("No history must use the requested exact text",
+					containsText(panel, "No attendance logged in history."));
+			});
+			panel.setAttendanceEligible(false);
+			SwingUtilities.invokeAndWait(() -> {
+				Assert.assertNull(find(panel, "holyEmpireManualAttendanceSavedId"));
+			});
+		}
+		finally { panel.stopPrivateCacheTimer(); }
+	}
+
 }

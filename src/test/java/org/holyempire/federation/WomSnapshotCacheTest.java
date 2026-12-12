@@ -103,6 +103,57 @@ public class WomSnapshotCacheTest
 				: "missing");
 	}
 
+	@Test public void linkedMainAndAltAttributionSurviveCacheRestart() throws Exception
+	{
+		Filepath path = Filepath.Unchecked.getRooted(folder.getRoot().toPath())
+			.joinSegment("alt-roster.json");
+		long now = 1_800_000_000_000L;
+		WomDirectoryClient.Snapshot original = fullSnapshot();
+		Map<String, List<WomDirectoryClient.ChapterMember>> chapters =
+			new HashMap<>(original.chapters);
+		chapters.put("Holy Chaos", java.util.Arrays.asList(
+			new WomDirectoryClient.ChapterMember("Erhva", "deputy_owner"),
+			new WomDirectoryClient.ChapterMember("Harohad", "bronze", true, "Erhva")));
+		WomDirectoryClient.Snapshot withAlt = new WomDirectoryClient.Snapshot(
+			original.members, chapters, now);
+		new WomSnapshotCache().get(now, path, () -> withAlt);
+		com.google.gson.JsonObject disk = new com.google.gson.JsonParser()
+			.parse(new String(java.nio.file.Files.readAllBytes(folder.getRoot().toPath().resolve("alt-roster.json")), java.nio.charset.StandardCharsets.UTF_8))
+			.getAsJsonObject();
+		assertEquals(3, disk.get("schema").getAsInt());
+		WomSnapshotCache.Result restored =
+			new WomSnapshotCache().get(now + 3000, path, () -> {
+				throw new IOException("New network request not required");
+			});
+		List<WomDirectoryClient.ChapterMember> roster = restored.snapshot.chapters.get("Holy Chaos");
+		assertEquals(2, roster.size());
+		assertFalse(roster.get(0).alt);
+		assertEquals("", roster.get(0).altSubtitle());
+		assertTrue(roster.get(1).alt);
+		assertEquals("Erhva", roster.get(1).altOf);
+		assertEquals("Alt of Erhva", roster.get(1).altSubtitle());
+	}
+
+	@Test public void legacyCacheWithoutAltMetadataRequiresCdnRefresh() throws Exception
+	{
+		Filepath path = Filepath.Unchecked.getRooted(folder.getRoot().toPath())
+			.joinSegment("legacy-roster.json");
+		long now = 1_800_000_000_000L;
+		new WomSnapshotCache().get(now, path, this::fullSnapshot);
+		String disk = new String(java.nio.file.Files.readAllBytes(folder.getRoot().toPath().resolve("legacy-roster.json")), java.nio.charset.StandardCharsets.UTF_8);
+		assertTrue(disk.contains("\"schema\":3"));
+		path.write(disk.replace("\"schema\":3", "\"schema\":2")
+			.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+		AtomicInteger cdnCalls = new AtomicInteger();
+		WomSnapshotCache.Result refreshed = new WomSnapshotCache().get(
+			now + 2000, path, () -> {
+				cdnCalls.incrementAndGet();
+				return fullSnapshot();
+			});
+		assertEquals("Old caches missing alt metadata must be rejected", 1, cdnCalls.get());
+		assertFalse(refreshed.stale);
+	}
+
 	@Test public void cachedNonmemberWarningHashesSurviveRestart() throws Exception
 	{
 		Filepath path = Filepath.Unchecked.getRooted(folder.getRoot().toPath())

@@ -18,6 +18,56 @@ import org.junit.Test;
 
 public class HolyEmpireAttendanceArchiveClientTest
 {
+	@Test public void consolidatedCopyListsEveryAttendanceTakerWithPipes() throws Exception
+	{
+		JsonObject combined = new JsonObject();
+		combined.addProperty("title", "Empire Event");
+		combined.addProperty("host", "combined");
+		com.google.gson.JsonArray hosts = new com.google.gson.JsonArray();
+		hosts.add("Erhva");
+		hosts.add("Harohad");
+		hosts.add("Officer Two");
+		combined.add("hosts", hosts);
+		combined.add("attendees", new com.google.gson.JsonArray());
+		String copy = HolyEmpireAttendanceReportClient.formatStored(combined, 44);
+		Assert.assertTrue(copy.contains(
+			"Taken by: Erhva | Harohad | Officer Two\n"));
+		Assert.assertTrue(copy.contains("Total: 0 | Present: 0 | Below: 0"));
+
+		JsonObject older = combined.deepCopy();
+		older.remove("hosts");
+		Assert.assertTrue("Legacy combined archives remain readable",
+			HolyEmpireAttendanceReportClient.formatStored(older, 44)
+				.contains("Taken by: combined\n"));
+
+		JsonObject single = combined.deepCopy();
+		single.addProperty("host", "Erhva");
+		single.remove("hosts");
+		Assert.assertTrue(HolyEmpireAttendanceReportClient.formatStored(single, 44)
+			.contains("Taken by: Erhva\n"));
+	}
+
+	@Test public void invalidConsolidatedTakerListIsRejected() throws Exception
+	{
+		JsonObject report = new JsonObject();
+		report.addProperty("title", "Empire Event");
+		report.addProperty("host", "combined");
+		report.add("attendees", new com.google.gson.JsonArray());
+		com.google.gson.JsonArray hosts = new com.google.gson.JsonArray();
+		hosts.add("Erhva");
+		hosts.add("erhva"); // no duplicates hidden by alternate capitalization
+		report.add("hosts", hosts);
+		try
+		{
+			HolyEmpireAttendanceReportClient.formatStored(report, 44);
+			Assert.fail("Expected invalid duplicate observer error");
+		}
+		catch (java.io.IOException expected)
+		{
+			Assert.assertTrue(expected.getMessage().contains("taker"));
+		}
+	}
+
 	@Test public void encodesObserverReportedChapterBreakdownAndStableReportId()
 	{
 		Map<String, List<String>> roster = new LinkedHashMap<>();

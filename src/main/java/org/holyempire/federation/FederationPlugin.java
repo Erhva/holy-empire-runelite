@@ -114,6 +114,43 @@ public class FederationPlugin extends Plugin
 	private final java.util.concurrent.atomic.AtomicBoolean discordVerificationInProgress =
 		new java.util.concurrent.atomic.AtomicBoolean(false);
 	private volatile java.util.concurrent.ScheduledFuture<?> discordPollFuture;
+	// Closing the browser must not invalidate an outstanding OAuth ticket.
+	// Keep the authorization URL in memory only for same-character retry.
+	private volatile DiscordOAuthWindow discordOAuthWindow;
+
+	static final class DiscordOAuthWindow
+	{
+		final String account;
+		final String chapter;
+		final long generation;
+		final boolean admin;
+		final ChapterEventsClient.OAuthAttempt request;
+		// The Discord OAuth state is one-time; NEVER reopen its URL after the
+		// backend accepted it, even when chapter onboarding is still pending.
+		volatile String completedStatus = "";
+		final java.util.concurrent.atomic.AtomicBoolean retryCheckInProgress =
+			new java.util.concurrent.atomic.AtomicBoolean(false);
+
+		DiscordOAuthWindow(String account, String chapter, long generation,
+			boolean admin, ChapterEventsClient.OAuthAttempt request)
+		{
+			this.account = account;
+			this.chapter = chapter;
+			this.generation = generation;
+			this.admin = admin;
+			this.request = request;
+		}
+
+		boolean mayReopen(String currentAccount, String currentChapter,
+			long currentGeneration, boolean requireAdminRole, long now)
+		{
+			return completedStatus.isEmpty() &&
+				account.equals(currentAccount) && chapter.equals(currentChapter) &&
+				generation == currentGeneration && admin == requireAdminRole &&
+				request != null && request.browserUrl != null &&
+				!request.browserUrl.isEmpty() && request.expiresAt > now + 5L;
+		}
+	}
 	private final FederationSession session = new FederationSession();
 	private final EmpireEventLoginRefreshGate eventLoginRefresh =
 		new EmpireEventLoginRefreshGate();
@@ -217,16 +254,21 @@ public class FederationPlugin extends Plugin
 		panel.setChapterEventsHandlers(this::redeemChapterEventCode,
 									   this::loadPrivateChapterEvents);
 		panel.setChapterRsvpHandler(this::submitChapterRsvp, this::chapterRsvpAuthorized);
-		panel.setDiscordConnector(
-			() -> beginDiscordOAuth(message -> {
+		panel.setDiscordConnector(() -> {
+			final String account = session.account();
+			final long generation = session.generation();
+			beginDiscordOAuth(message -> {
 				if (panel == null || message == null || message.isEmpty() ||
 					message.startsWith("Authorize Holy Empire in Discord") ||
 					message.startsWith("Discord verified") ||
 					message.startsWith("Empire Owner verified") ||
 					(message.startsWith("Discord role ") && message.contains(" verified for ")))
 					return;
-				panel.showDiscordVerificationError(message, session::isEligible);
-			}));
+				panel.showDiscordVerificationError(message,
+					() -> !account.isEmpty() && account.equals(session.account()) &&
+						session.generation() == generation);
+			});
+		});
 		panel.setDiscordAuthorization(this::chapterRsvpAuthorized);
 		panel.setAdminPublishing(this::publishEmpireNotice, this::announcementSessionReady,
 								 this::broadcastSessionReady, this::beginOwnerVerification);
@@ -238,6 +280,7 @@ public class FederationPlugin extends Plugin
 								   this::saveAttendance, this::pauseAttendance);
 		panel.setAttendanceHistoryAction(this::copyArchivedAttendance);
 		panel.setAttendanceHistoryLoader(this::loadArchivedAttendanceNumbers);
+		panel.setManualAttendanceHistoryLoader(this::loadManualAttendanceHistory);
 
 		inGameBanSyncButton = new FederationInGameBanSyncButton(this::syncBanListFromGame);
 		java.awt.image.BufferedImage sourceIcon;
@@ -478,6 +521,35 @@ public class FederationPlugin extends Plugin
 				if (session.eligibleFor(account, generation) && panel != null)
 					panel.setAttendanceHistoryStatus(
 						"Attendance report numbers unavailable. Use Refresh to retry.");
+			}
+		});
+	}
+
+	private void loadManualAttendanceHistory()
+	{
+		final ChapterEventsClient.MemberSession member = chapterEventMemberSession;
+		if (!session.isEligible() || !attendanceAuthority() || scheduler == null ||
+			scheduler.isShutdown() || member == null || !member.valid(member.chapter))
+		{
+			if (panel != null) panel.setManualAttendanceHistoryStatus("Verify Discord and retry.");
+			return;
+		}
+		final String account = session.account();
+		final long generation = session.generation();
+		scheduler.execute(() -> {
+			try
+			{
+				java.util.List<HolyEmpireAttendanceReportClient.ManualEntry> reports =
+					HolyEmpireAttendanceReportClient.fetchManualHistory(member, httpClient, account);
+				if (session.eligibleFor(account, generation) && attendanceAuthority() &&
+					chapterEventMemberSession == member && panel != null)
+					panel.displayManualAttendanceHistory(reports);
+			}
+			catch (Exception error)
+			{
+				if (session.eligibleFor(account, generation) && attendanceAuthority() &&
+					chapterEventMemberSession == member && panel != null)
+					panel.setManualAttendanceHistoryStatus("Manual attendance history unavailable. Refresh to retry.");
 			}
 		});
 	}
@@ -1100,6 +1172,7 @@ public class FederationPlugin extends Plugin
 		{
 			pending.cancel(false);
 		}
+		discordOAuthWindow = null;
 		discordVerificationInProgress.set(false);
 	}
 
@@ -1247,6 +1320,10 @@ public class FederationPlugin extends Plugin
 		java.util.concurrent.atomic.AtomicReference<String> lastStatus =
 			new java.util.concurrent.atomic.AtomicReference<>();
 		discordPollFuture = scheduler.scheduleWithFixedDelay(() -> {
+			// Stale polls must not complete or expire a subsequent attempt.
+			if (discordOAuthWindow == null ||
+				discordOAuthWindow.request != request)
+				return;
 			if (!current.getAsBoolean() ||
 				java.time.Instant.now().getEpochSecond() >= request.expiresAt)
 			{
@@ -1256,7 +1333,7 @@ public class FederationPlugin extends Plugin
 				if (current.getAsBoolean())
 				{
 					discordVerificationMessage(
-						"Discord verification expired. Use Verify Discord to try again.",
+						"Discord authorization expired. Click Join The Empire to try again.",
 						current, resultSink);
 				}
 				return;
@@ -1267,41 +1344,47 @@ public class FederationPlugin extends Plugin
 					return;
 				ChapterEventsClient.OAuthResult status =
 					ChapterEventsClient.pollOAuth(request, chapter, httpClient);
+				if (discordOAuthWindow == null ||
+					discordOAuthWindow.request != request)
+					return;
 				if ("pending".equals(status.status))
 				{
 					failures.set(0);
 					return;
 				}
-				if ("screening".equals(status.status) ||
+				if ("onboarding".equals(status.status) ||
+					"screening".equals(status.status) ||
+					"join-instructions".equals(status.status) ||
 					"awaiting-ownership".equals(status.status) ||
 					"awaiting-approval".equals(status.status))
 				{
+					// OAuth completed; only the role/approval poll remains.
+					// Do not allow the old authorization URL to be opened again.
+					discordOAuthWindow.completedStatus = status.status;
 					failures.set(0);
 					nextPollAt.set(System.currentTimeMillis() + 15_000L);
 					if (status.status.equals(lastStatus.getAndSet(status.status)))
 						return;
-					String note = "screening".equals(status.status)
-						? "Complete Discord screening; Servo-Skull will continue."
+					String note = ("onboarding".equals(status.status) ||
+						"screening".equals(status.status) ||
+						"join-instructions".equals(status.status))
+						? "Complete Discord server onboarding and choose your chapter."
 						: "awaiting-ownership".equals(status.status)
-						? "Discord joined. Character ownership awaits verification."
-						: "Discord joined. Your chapter approval is pending.";
+						? "Discord connected. Character ownership awaits verification."
+						: "Discord connected. Your chapter approval is pending.";
 					discordVerificationMessage(note, current, resultSink);
-					return;
-				}
-				if ("join-instructions".equals(status.status))
-				{
-					stopDiscordVerification();
-					if (pendingDiscord != null)
-						pendingDiscord.clear(account);
-					discordVerificationMessage(
-						"Discord joined. Read the joining instructions at " +
-						"https://discord.com/channels/736564064834289774/1535826747436830810",
-						current, resultSink);
 					return;
 				}
 				stopDiscordVerification();
 				if (pendingDiscord != null)
 					pendingDiscord.clear(account);
+				if ("cancelled".equals(status.status))
+				{
+					discordVerificationMessage(
+						"Discord authorization canceled. Click Join The Empire to try again.",
+						current,resultSink);
+					return;
+				}
 				if ("verified".equals(status.status) && status.member != null &&
 					current.getAsBoolean())
 				{
@@ -1361,6 +1444,9 @@ public class FederationPlugin extends Plugin
 			}
 			catch (Exception error)
 			{
+				if (discordOAuthWindow == null ||
+					discordOAuthWindow.request != request)
+					return;
 				if (failures.incrementAndGet() == 3)
 					discordVerificationMessage(
 						"Discord temporarily unavailable. Your pending request is saved.",
@@ -1392,6 +1478,10 @@ public class FederationPlugin extends Plugin
 			stopDiscordVerification();
 			return;
 		}
+		// A restored ticket has only its poll claim, not the browser URL.
+		// The user's next click starts a replacement authorization.
+		discordOAuthWindow = new DiscordOAuthWindow(
+			account, chapter, generation, false, pending);
 		scheduleDiscordOnboardingPoll(pending, chapter, account, current, false, null);
 	}
 
@@ -1437,10 +1527,133 @@ public class FederationPlugin extends Plugin
 					msg, () -> current.getAsBoolean() && officerAuthorized);
 			}
 		} : feedback;
+		if (discordVerificationInProgress.get())
+		{
+			DiscordOAuthWindow existing = discordOAuthWindow;
+			if (existing != null && !existing.completedStatus.isEmpty())
+			{
+				String note = "awaiting-approval".equals(existing.completedStatus)
+					? "Your chapter selection is awaiting officer approval. No new Discord authorization is needed."
+					: "Discord is connected. Finish server onboarding and select your chapter. No new authorization is needed.";
+				discordVerificationMessage(note,current,resultSink);
+				return;
+			}
+			if (existing != null &&
+				existing.mayReopen(account, chapter, generation, requireAdminRole,
+					java.time.Instant.now().getEpochSecond()))
+			{
+				// The callback may have already consumed the one-time state
+				// between two clicks. Check the server before reopening its URL.
+				if (!existing.retryCheckInProgress.compareAndSet(false,true))
+					return;
+				scheduler.execute(() -> {
+					try
+					{
+						ChapterEventsClient.OAuthResult status =
+							ChapterEventsClient.pollOAuth(existing.request,chapter,httpClient);
+						if (discordOAuthWindow != existing || !current.getAsBoolean())
+							return;
+						if ("pending".equals(status.status) &&
+							existing.mayReopen(account,chapter,generation,requireAdminRole,
+								java.time.Instant.now().getEpochSecond()))
+						{
+							javax.swing.SwingUtilities.invokeLater(() -> {
+								if (current.getAsBoolean() && discordOAuthWindow == existing)
+									net.runelite.client.util.LinkBrowser.browse(
+										existing.request.browserUrl);
+							});
+						}
+						else if ("onboarding".equals(status.status) ||
+								"awaiting-approval".equals(status.status))
+						{
+							existing.completedStatus = status.status;
+							discordVerificationMessage(
+								"Discord already connected. Finish Discord chapter selection or await officer approval.",
+								current,resultSink);
+						}
+						else if ("cancelled".equals(status.status) ||
+								"denied".equals(status.status) ||
+								"expired".equals(status.status))
+						{
+							stopDiscordVerification();
+							if (pendingDiscord != null)
+								pendingDiscord.clear(account);
+							beginDiscordOAuth(feedback);
+						}
+					}
+					catch (Exception error)
+					{
+						discordVerificationMessage(
+							"Discord verification status is temporarily unavailable; retry shortly.",
+							current,resultSink);
+					}
+					finally
+					{
+						existing.retryCheckInProgress.set(false);
+					}
+				});
+				return;
+			}
+			if (existing == null)
+			{
+				// A start request is in flight; its first response will open
+				// the browser. Avoid creating duplicate pending tickets.
+				discordVerificationMessage(
+					"Opening Discord authorization; retry shortly.",
+					current, resultSink);
+				return;
+			}
+			if (existing.request.browserUrl.isEmpty() &&
+				existing.request.expiresAt > java.time.Instant.now().getEpochSecond())
+			{
+				// A restored ticket may already have completed OAuth before the
+				// RuneLite process was restarted. Check server status before retry.
+				scheduler.execute(() -> {
+					try
+					{
+						ChapterEventsClient.OAuthResult result =
+							ChapterEventsClient.pollOAuth(existing.request,chapter,httpClient);
+						if (discordOAuthWindow != existing || !current.getAsBoolean())
+							return;
+						if ("onboarding".equals(result.status) ||
+							"awaiting-approval".equals(result.status) ||
+							"screening".equals(result.status))
+						{
+							existing.completedStatus = result.status;
+							discordVerificationMessage(
+								"Discord is already connected. Complete server chapter selection or await officer approval.",
+								current,resultSink);
+							return;
+						}
+						if ("pending".equals(result.status) ||
+							"denied".equals(result.status) ||
+							"cancelled".equals(result.status) ||
+							"expired".equals(result.status))
+						{
+							stopDiscordVerification();
+							if (pendingDiscord != null)
+								pendingDiscord.clear(account);
+							beginDiscordOAuth(feedback);
+						}
+					}
+					catch (Exception ignored)
+					{
+						discordVerificationMessage(
+							"Discord verification status unavailable; try again shortly.",
+							current,resultSink);
+					}
+				});
+				return;
+			}
+			// Expired tickets may be safely replaced by a fresh authorization.
+			stopDiscordVerification();
+			if (!requireAdminRole && pendingDiscord != null)
+				pendingDiscord.clear(account);
+		}
 		if (!discordVerificationInProgress.compareAndSet(false, true))
 		{
-			discordVerificationMessage("Discord verification is already in progress.", current,
-									   resultSink);
+			discordVerificationMessage("Opening Discord authorization; retry shortly.",
+				current, resultSink);
 			return;
 		}
 		scheduler.execute(() -> {
@@ -1456,6 +1669,8 @@ public class FederationPlugin extends Plugin
 					stopDiscordVerification();
 					return;
 				}
+				discordOAuthWindow = new DiscordOAuthWindow(
+					account, chapter, generation, requireAdminRole, request);
 				javax.swing.SwingUtilities.invokeLater(() -> {
 					if (current.getAsBoolean())
 					{
@@ -1475,7 +1690,7 @@ public class FederationPlugin extends Plugin
 					error.getMessage() != null && error.getMessage().contains("HTTP 404")
 						? "Discord verification unavailable (HTTP 404): production verification "
 							  + "endpoint is not enabled."
-						: "Discord verification unavailable. Use Verify Discord to retry.",
+						: "Discord authorization unavailable. Click Join The Empire to retry.",
 					current, resultSink);
 			}
 		});
@@ -1972,7 +2187,7 @@ public class FederationPlugin extends Plugin
 								attendanceTracker.clear();
 								attendanceSaved = false;
 								if (panel != null)
-									panel.attendanceArchivedAndReset(eventStarted);
+									panel.attendanceArchivedAndReset(eventStarted, confirmation.number);
 							}
 						});
 						showFirstAttendanceArchiveHelp(confirmation.number);
@@ -2189,7 +2404,7 @@ public class FederationPlugin extends Plugin
 				else
 				{
 					if (panel != null)
-						panel.failChapterEvents("Verify Discord to view private chapter events.",
+						panel.failChapterEvents("Join The Empire to connect Discord for private chapter events.",
 												current);
 					return;
 				}
@@ -2445,9 +2660,10 @@ public class FederationPlugin extends Plugin
 			// native in-game rank and the server credential remain independent gates.
 			panel.setMembershipConfirmed(client.getGameState() == GameState.LOGGED_IN &&
 				(session.isEligible() || provisionalDiscordMember()));
-			panel.setDiscordOnboardingCandidate(
+			panel.setJoinEmpireContext(
 				client.getGameState() == GameState.LOGGED_IN &&
-				!session.account().isEmpty());
+				!session.account().isEmpty(),
+				client.getClanSettings() != null);
 			panel.setAdminEligible(announcementSessionReady());
 			panel.setBroadcastEligible(broadcastSessionReady());
 			panel.setAttendanceEligible(attendanceAuthority());

@@ -121,6 +121,91 @@ final class HolyEmpireAttendanceReportClient
 	static java.util.Map<String, Integer> fetchIndex(ChapterEventsClient.MemberSession member,
 													 OkHttpClient http) throws IOException
 	{
+		try
+		{
+			java.util.Map<String, Integer> result = new LinkedHashMap<>();
+			for (JsonElement item : requestIndex(member, http, "{}"))
+			{
+				JsonObject entry = item.getAsJsonObject();
+				String id = entry.get("event_id").getAsString();
+				int num = entry.get("number").getAsInt();
+				if (!id.matches("(?:[0-9]{15,22}|[0-9a-f]{32})") || num < 1 ||
+					result.putIfAbsent(id, num) != null)
+					throw new IOException("Invalid attendance history number");
+			}
+			return result;
+		}
+		catch (RuntimeException error)
+		{
+			throw new IOException("Invalid attendance index", error);
+		}
+	}
+
+	static final class ManualEntry
+	{
+		final String eventId, title, host;
+		final int number;
+		final long endedAt;
+		ManualEntry(String eventId, String title, String host, int number, long endedAt)
+		{
+			this.eventId = eventId;
+			this.title = title;
+			this.host = host;
+			this.number = number;
+			this.endedAt = endedAt;
+		}
+	}
+
+	static String manualHistoryRequest(String account) throws IOException
+	{
+		String rsn = WomDirectoryClient.normalize(account);
+		if (rsn == null || !rsn.matches("[a-z0-9 _-]{1,12}"))
+			throw new IOException("RuneScape account required for manual attendance history");
+		JsonObject body = new JsonObject();
+		body.addProperty("scope", "manual");
+		body.addProperty("rsn", rsn);
+		return body.toString();
+	}
+
+	static List<ManualEntry> fetchManualHistory(ChapterEventsClient.MemberSession member,
+		OkHttpClient http, String account) throws IOException
+	{
+		return parseManualHistory(requestIndex(member, http, manualHistoryRequest(account)));
+	}
+
+	static List<ManualEntry> parseManualHistory(JsonArray items) throws IOException
+	{
+		List<ManualEntry> result = new java.util.ArrayList<>();
+		java.util.Set<String> seen = new java.util.HashSet<>();
+		try
+		{
+			if (items == null || items.size() > 100)
+				throw new IOException("Invalid manual attendance history");
+			for (JsonElement item : items)
+			{
+				JsonObject entry = item.getAsJsonObject();
+				String id = entry.get("event_id").getAsString();
+				String title = entry.get("title").getAsString();
+				String host = entry.get("host").getAsString();
+				int num = entry.get("number").getAsInt();
+				long ended = entry.get("ended_at").getAsLong();
+				if (!id.matches("manual:[0-9a-f-]{36}") || num < 1 || ended <= 0 ||
+					ended > 253402300799L || title.length() > 100 || host.length() > 80 ||
+					!seen.add(id))
+					throw new IOException("Invalid manual attendance history");
+				result.add(new ManualEntry(id, title, host, num, ended));
+			}
+		}
+		catch (RuntimeException error)
+		{
+			throw new IOException("Invalid manual attendance history", error);
+		}
+		return result;
+	}
+
+	private static JsonArray requestIndex(ChapterEventsClient.MemberSession member,
+		OkHttpClient http, String requestJson) throws IOException
+	{
 		if (member == null || !member.valid(member.chapter))
 			throw new IOException("Discord verification is refreshing");
 		String origin = ChapterEventsClient.origin();
@@ -137,19 +222,19 @@ final class HolyEmpireAttendanceReportClient
 							  .header("Authorization", "Bearer " + member.token)
 							  .header("Accept", "application/json")
 							  .post(RequestBody.create(MediaType.parse("application/json"),
-													   "{}".getBytes(StandardCharsets.UTF_8)))
+													   requestJson.getBytes(StandardCharsets.UTF_8)))
 							  .build();
 		try (Response response = bounded.newCall(request).execute())
 		{
 			ResponseBody body = response.body();
-			if (body == null || body.contentLength() > 24000)
+			if (body == null || body.contentLength() > 128000)
 				throw new IOException("Attendance index unavailable");
 			byte[] raw;
 			try (InputStream stream = body.byteStream())
 			{
-				raw = stream.readNBytes(24001);
+				raw = stream.readNBytes(128001);
 			}
-			if (raw.length > 24000)
+			if (raw.length > 128000)
 				throw new IOException("Attendance index too large");
 			try
 			{
@@ -161,17 +246,7 @@ final class HolyEmpireAttendanceReportClient
 				JsonArray items = doc.getAsJsonArray("reports");
 				if (items == null || items.size() > 100)
 					throw new IOException("Invalid attendance index");
-				java.util.Map<String, Integer> result = new LinkedHashMap<>();
-				for (JsonElement item : items)
-				{
-					JsonObject entry = item.getAsJsonObject();
-					String id = entry.get("event_id").getAsString();
-					int num = entry.get("number").getAsInt();
-					if (!id.matches("(?:[0-9]{15,22}|[0-9a-f]{32})") || num < 1 ||
-						result.putIfAbsent(id, num) != null)
-						throw new IOException("Invalid attendance history number");
-				}
-				return result;
+				return items;
 			}
 			catch (IOException error)
 			{
@@ -243,6 +318,33 @@ final class HolyEmpireAttendanceReportClient
 		}
 	}
 
+	/** Source names for a combined event report; never infer them from attendees. */
+	private static String reportTakers(JsonObject report) throws IOException
+	{
+		String host = report.get("host").getAsString();
+		if (!"combined".equals(host))
+			return host;
+		JsonArray takers = report.getAsJsonArray("hosts");
+		// Older consolidated reports contain no contributor list.
+		if (takers == null)
+			return host;
+		if (takers.size() < 1 || takers.size() > 100)
+			throw new IOException("Invalid consolidated attendance takers");
+		java.util.List<String> names = new java.util.ArrayList<>();
+		java.util.Set<String> seen = new java.util.HashSet<>();
+		for (JsonElement taker : takers)
+		{
+			String name = taker.getAsString();
+			String normalized = WomDirectoryClient.normalize(name);
+			if (!name.matches("[A-Za-z0-9 _-]{1,12}") ||
+				!normalized.matches("[a-z0-9 _-]{1,12}") ||
+				!seen.add(normalized))
+				throw new IOException("Invalid consolidated attendance taker");
+			names.add(name);
+		}
+		return String.join(" | ", names);
+	}
+
 	private static String formatReport(String title, String host,
 		List<AttendanceLine> rows, int minimumMinutes)
 	{
@@ -285,7 +387,7 @@ final class HolyEmpireAttendanceReportClient
 			}
 			// Legacy archives do not retain a minimum. They use the
 			// standard 10-minute reporting threshold.
-			return formatReport(title, host, rows, DEFAULT_MINIMUM_MINUTES);
+			return formatReport(title, reportTakers(report), rows, DEFAULT_MINIMUM_MINUTES);
 		}
 		catch (IOException problem)
 		{

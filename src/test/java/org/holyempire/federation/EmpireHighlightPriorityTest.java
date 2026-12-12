@@ -22,7 +22,7 @@ public class EmpireHighlightPriorityTest
 	{
 		EmpireHighlightPriority[] slots = EmpireHighlightPriority.values();
 		assertEquals(7, slots.length);
-		for (int i = 0; i < slots.length; ++i)
+		for (int i = 0; i < slots.length - 1; ++i)
 		{
 			int cutoff = 6 - i;
 			for (int piCategory = 1; piCategory <= 6; ++piCategory)
@@ -38,6 +38,8 @@ public class EmpireHighlightPriorityTest
 	{
 		for (EmpireHighlightPriority priority : EmpireHighlightPriority.values())
 		{
+			if (priority == EmpireHighlightPriority.BELOW_OTHERS)
+				continue; // legacy stored enum, not a valid ordering slot
 			String[] order = priority.order();
 			assertEquals(7, order.length);
 			assertEquals("Holy Empire", order[priority.ordinal()]);
@@ -47,7 +49,7 @@ public class EmpireHighlightPriorityTest
 			{
 				assertEquals(priority, priority.moveUp().moveDown());
 			}
-			if (priority != EmpireHighlightPriority.BELOW_OTHERS)
+			if (priority != EmpireHighlightPriority.BELOW_CLAN)
 			{
 				assertEquals(priority, priority.moveDown().moveUp());
 			}
@@ -79,8 +81,23 @@ public class EmpireHighlightPriorityTest
 																	 false, false));
 		assertTrue(
 			EmpireHighlightPriority.ABOVE_ALL.mayHighlight(true, true, true, true, true, true));
-		assertFalse(EmpireHighlightPriority.BELOW_OTHERS.mayHighlight(false, false, false, false,
-																	  false, true));
+		assertTrue("Legacy below-others settings are clamped above Others",
+			EmpireHighlightPriority.BELOW_OTHERS.mayHighlight(
+				false, false, false, false, false, true));
+	}
+
+	@Test public void bottomPositionIsAboveOthersIncludingOldPreferences()
+	{
+		assertSame(EmpireHighlightPriority.BELOW_CLAN,
+			EmpireHighlightPriority.BELOW_CLAN.moveDown());
+		assertSame(EmpireHighlightPriority.BELOW_CLAN,
+			EmpireHighlightPriority.selected(EmpireHighlightPriority.BELOW_OTHERS));
+		assertSame(EmpireHighlightPriority.BELOW_CLAN,
+			EmpireHighlightPriority.BELOW_OTHERS.moveDown());
+		assertEquals(6, EmpireHighlightPriority.BELOW_OTHERS.position());
+		assertEquals("Holy Empire", EmpireHighlightPriority.BELOW_OTHERS.order()[5]);
+		assertEquals("Others", EmpireHighlightPriority.BELOW_OTHERS.order()[6]);
+		assertEquals("6 of 7", EmpireHighlightPriority.BELOW_OTHERS.positionLabel());
 	}
 
 	@Test public void defaultMaintainsExistingOverheadAndDotPrecedence() throws Exception

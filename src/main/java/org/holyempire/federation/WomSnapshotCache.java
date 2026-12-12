@@ -155,7 +155,10 @@ final class WomSnapshotCache
 			}
 			JsonObject document =
 				new JsonParser().parse(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
-			if (document.get("schema").getAsInt() != 2)
+			// Schema 2 silently discarded verified alt/altOf fields when
+			// persisted. Reject it so old caches cannot lose main-account
+			// attribution after restart; refresh from the public CDN only.
+			if (document.get("schema").getAsInt() != 3)
 			{
 				return;
 			}
@@ -237,7 +240,7 @@ final class WomSnapshotCache
 		throws IOException
 	{
 		JsonObject document = new JsonObject();
-		document.addProperty("schema", 2);
+		document.addProperty("schema", 3);
 		document.add("directory", snapshot.directory.toJson());
 		document.addProperty("fetchedAt", now);
 		JsonArray groups = new JsonArray();
@@ -262,6 +265,14 @@ final class WomSnapshotCache
 				player.addProperty("displayName", member.name);
 				item.add("player", player);
 				item.addProperty("role", member.rank);
+				if (member.alt)
+				{
+					item.addProperty("alt", true);
+					if (!member.altOf.isEmpty())
+					{
+						item.addProperty("altOf", member.altOf);
+					}
+				}
 				memberships.add(item);
 			}
 			group.add("memberships", memberships);

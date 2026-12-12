@@ -19,9 +19,8 @@ import javax.swing.JPanel;
 import net.runelite.client.ui.ColorScheme;
 
 /**
- * The native ConfigPanel doesn't offer custom item types. This reorderable
- * editor is inserted directly into Holy Empire's own settings row, moving
- * only the Holy Empire row; other categories retain RuneLite's native order.
+ * Seven-row reorderable editor for Holy Empire's named settings row.
+ * Highlight position is still saved through the regular RuneLite ConfigManager.
  */
 final class EmpireHighlightOrderDialog
 {
@@ -118,7 +117,7 @@ final class EmpireHighlightOrderDialog
 					JButton down = HolyEmpireMoveArrow.button(false);
 					down.setName("holyEmpirePriorityMoveDown");
 					down.setToolTipText("Move Holy Empire below the next highlight");
-					down.setEnabled(selected[0] != EmpireHighlightPriority.BELOW_OTHERS);
+					down.setEnabled(selected[0] != EmpireHighlightPriority.BELOW_CLAN);
 					down.addActionListener(e -> {
 						selected[0] = selected[0].moveDown();
 						save.accept(selected[0]);
