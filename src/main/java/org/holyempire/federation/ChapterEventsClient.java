@@ -442,7 +442,17 @@ final class ChapterEventsClient
 		JsonObject result = connectPost("resume", input, http);
 		if (!result.has("status") || !"verified".equals(result.get("status").getAsString()))
 			throw new IOException("Discord session cannot be restored");
-		return verifiedOAuthResult(result, nativeChapter);
+		// The server validates the exact originally approved Discord chapter
+		// against live Discord roles on every resume. A RuneScape character may
+		// legitimately be in another chapter on the same multi-chapter account.
+		// Do not reject a rotated remember token merely because the native CC
+		// differs from the chapter that was previously authorized.
+		return verifiedRememberedResult(result);
+	}
+
+	static OAuthResult verifiedRememberedResult(JsonObject result) throws IOException
+	{
+		return verifiedOAuthResult(result, "");
 	}
 
 	static MemberSession redeem(String code, String nativeChapter, OkHttpClient http)

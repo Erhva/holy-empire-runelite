@@ -45,6 +45,27 @@ public class FederationOfficerCredentialStoreTest
 		assertEquals("", store.read("Erhva"));
 	}
 
+	@Test public void rotatedRememberedTokenIsNeverOverwrittenByStaleRefresh()
+		throws Exception
+	{
+		Path root = tmp.getRoot().toPath().resolve("discord-remembered");
+		FederationOfficerCredentialStore store =
+			new FederationOfficerCredentialStore(Filepath.Unchecked.getRooted(root));
+		String first = "A".repeat(64);
+		String rotated = "B".repeat(64);
+		String newerOAuth = "C".repeat(64);
+		store.save("Erhva", first.toCharArray());
+		assertTrue(store.replaceIfUnchanged("Erhva", first, rotated.toCharArray()));
+		assertEquals(rotated, store.read("ERHVA"));
+		store.save("Erhva", newerOAuth.toCharArray());
+		assertFalse(store.replaceIfUnchanged("Erhva", first, rotated.toCharArray()));
+		assertEquals(newerOAuth, store.read("Erhva"));
+		// The originally bound character key is still safe to update while
+		// another RuneScape character is active on the same client profile.
+		assertTrue(store.replaceIfUnchanged("Erhva", newerOAuth, first.toCharArray()));
+		assertEquals(first, store.read("Erhva"));
+	}
+
 	@Test public void invalidTokensCannotBeSaved() throws Exception
 	{
 		Path dir = tmp.getRoot().toPath().resolve("officer-private");

@@ -1223,13 +1223,19 @@ public class FederationPlugin extends Plugin
 				return;
 			ChapterEventsClient.OAuthResult connected =
 				ChapterEventsClient.resume(saved, chapter, httpClient);
+			if (connected.member == null || connected.remembered.isEmpty())
+				throw new java.io.IOException("Missing rotated Discord credential");
+			// The server rotates the remembered token BEFORE sending this result.
+			// Persist it before checking the current RuneScape generation: a
+			// world hop, login transition or account switch must not discard the
+			// only usable token. Do not overwrite a newer manual OAuth login.
+			if (!rememberedDiscord.replaceIfUnchanged(account, saved,
+				connected.remembered.toCharArray()))
+				return;
 			if (!account.equals(session.account()) || session.generation() != generation ||
 				(!chapter.isEmpty() && !chapter.equals(rsvpChapter())) ||
 				discordVerificationInProgress.get())
 				return;
-			if (connected.member == null || connected.remembered.isEmpty())
-				throw new java.io.IOException("Missing rotated Discord credential");
-			rememberedDiscord.save(account, connected.remembered.toCharArray());
 			restored = true;
 			ChapterEventsClient.MemberSession priorMember = chapterEventMemberSession;
 			boolean sameAuthority = sameRenewedDiscordAuthority(priorMember, connected.member);
