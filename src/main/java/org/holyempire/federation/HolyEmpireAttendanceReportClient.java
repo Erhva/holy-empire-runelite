@@ -385,9 +385,18 @@ final class HolyEmpireAttendanceReportClient
 					throw new IOException("Invalid attendance entry");
 				rows.add(new AttendanceLine(name, chapter, ticks));
 			}
-			// Legacy archives do not retain a minimum. They use the
-			// standard 10-minute reporting threshold.
-			return formatReport(title, reportTakers(report), rows, DEFAULT_MINIMUM_MINUTES);
+			// Legacy archives did not retain a minimum. New reports do.
+			int minutes = DEFAULT_MINIMUM_MINUTES;
+			if (report.has("minimum_minutes"))
+			{
+				com.google.gson.JsonElement value = report.get("minimum_minutes");
+				if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber())
+					throw new IOException("Invalid attendance minimum");
+				minutes = value.getAsBigDecimal().intValueExact();
+				if (minutes < 0 || minutes > 120)
+					throw new IOException("Invalid attendance minimum");
+			}
+			return formatReport(title, reportTakers(report), rows, minutes);
 		}
 		catch (IOException problem)
 		{
@@ -401,7 +410,7 @@ final class HolyEmpireAttendanceReportClient
 
 	static String formatLocal(HolyEmpireAttendanceTracker.Report report, int number)
 	{
-		return formatLocal(report, number, DEFAULT_MINIMUM_MINUTES);
+		return report == null ? "" : formatLocal(report, number, report.minimumMinutes);
 	}
 
 	static String formatLocal(HolyEmpireAttendanceTracker.Report report, int number,

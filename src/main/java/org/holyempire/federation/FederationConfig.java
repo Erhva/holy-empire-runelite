@@ -112,6 +112,24 @@ public interface FederationConfig extends Config {
 		return true;
 	}
 
+	@ConfigItem(keyName = "showClanBannerCounts", name = "Show nearby Clan Banner counts",
+			description = "Count visible clan vexilla held by Empire members versus "
+				+ "everyone else. Distinct heraldry cannot be read reliably.",
+			position = 9, section = minimapDotSection)
+	default boolean showClanBannerCounts()
+	{
+		return false;
+	}
+
+	@Range(min = 5, max = 64)
+	@ConfigItem(keyName = "bannerCountRadius", name = "Banner count radius (tiles)",
+			description = "Nearby area used for Clan Banner counts.",
+			position = 10, section = minimapDotSection)
+	default int bannerCountRadius()
+	{
+		return 16;
+	}
+
 	@ConfigSection(name = "Event Settings",
 				   description = "Red chat reminders and green event-start messages by default. "
 								 + "Customize to use RuneLite notification options.",
@@ -250,6 +268,45 @@ public interface FederationConfig extends Config {
 	eventHistoryDays()
 	{
 		return 30;
+	}
+
+	@ConfigSection(
+		name = "Party",
+		description = "Customize Party message infoboxes and notification sounds.",
+		position = 6, closedByDefault = true)
+	String partySettingsSection = "partySettingsSection";
+
+	@ConfigItem(
+		keyName = "showPartyMessageInfobox",
+		name = "Show party message infobox",
+		description = "Show an infobox counter when unread party chat messages arrive while the Party panel is hidden.",
+		position = 0, section = partySettingsSection)
+	default boolean
+	showPartyMessageInfobox()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "partyMessageSound",
+		name = "Party message notification sound",
+		description = "Play a notification sound when a new party chat message arrives.",
+		position = 1, section = partySettingsSection)
+	default boolean
+	partyMessageSound()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "partyMessageSoundFile",
+		name = "Party notification sound file",
+		description = "Optional path to a custom WAV sound file (leave blank for the default chime).",
+		position = 2, section = partySettingsSection)
+	default String
+	partyMessageSoundFile()
+	{
+		return "";
 	}
 
 	@ConfigSection(name = "Chapter Indicators",

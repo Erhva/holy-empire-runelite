@@ -37,6 +37,7 @@ final class HolyEmpireAttendanceTracker
 	private long startedAt;
 	private long endedAt;
 	private long observedTicks;
+	private int minimumMinutes = 10;
 	private boolean running;
 	private boolean paused;
 
@@ -82,6 +83,7 @@ final class HolyEmpireAttendanceTracker
 		final long endedAt;
 		final boolean running;
 		final boolean paused;
+		final int minimumMinutes;
 		final List<Entry> entries;
 
 		Report(HolyEmpireAttendanceTracker session)
@@ -96,6 +98,7 @@ final class HolyEmpireAttendanceTracker
 			endedAt = session.running ? 0 : session.endedAt;
 			running = session.running;
 			paused = session.running && session.paused;
+			minimumMinutes = session.minimumMinutes;
 			List<Entry> sorted = new ArrayList<>();
 			for (Row row : session.attendees.values())
 			{
@@ -173,6 +176,14 @@ final class HolyEmpireAttendanceTracker
 	synchronized void start(String eventId, String scope, String chapter, String title, String host,
 							Map<String, List<String>> verifiedRoster, long now)
 	{
+		start(eventId, scope, chapter, title, host, verifiedRoster, now, 10);
+	}
+
+	synchronized void start(String eventId, String scope, String chapter, String title, String host,
+		Map<String, List<String>> verifiedRoster, long now, int minimum)
+	{
+		if (minimum < 0 || minimum > 120)
+			throw new IllegalArgumentException("Attendance minimum must be 0–120 minutes");
 		if (running)
 		{
 			throw new IllegalStateException("An attendance session is already running");
@@ -217,6 +228,7 @@ final class HolyEmpireAttendanceTracker
 		this.title = title.trim();
 		this.host = account;
 		this.startedAt = now;
+		this.minimumMinutes = minimum;
 		this.endedAt = 0;
 		this.observedTicks = 0;
 		this.attendees.clear();
@@ -272,6 +284,15 @@ final class HolyEmpireAttendanceTracker
 			row.ticks++;
 			row.lastSeen = now;
 		}
+	}
+
+	synchronized Report updateMinimum(int minimum)
+	{
+		if (minimum < 0 || minimum > 120)
+			throw new IllegalArgumentException("Attendance minimum must be 0–120 minutes");
+		if (!running) return null;
+		minimumMinutes = minimum;
+		return new Report(this);
 	}
 
 	synchronized Report finish(long now)

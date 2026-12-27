@@ -62,6 +62,7 @@ final class HolyEmpireAttendanceArchiveClient
 		result.addProperty("started_at", report.startedAt / 1000);
 		result.addProperty("ended_at", endedAt / 1000);
 		result.addProperty("range_tiles", HolyEmpireAttendanceTracker.RADIUS_TILES);
+		result.addProperty("minimum_minutes", report.minimumMinutes);
 		JsonArray entries = new JsonArray();
 		for (HolyEmpireAttendanceTracker.Entry row : report.entries)
 		{

@@ -68,6 +68,26 @@ public class HolyEmpireAttendanceArchiveClientTest
 		}
 	}
 
+	@Test public void configuredMinimumPersistsInCheckpointAndArchiveAndCopy() throws Exception
+	{
+		Map<String, List<String>> roster = new LinkedHashMap<>();
+		roster.put("host", Collections.singletonList("Holy Empire"));
+		roster.put("alice", Collections.singletonList("Holy Chaos"));
+		HolyEmpireAttendanceTracker tracker = new HolyEmpireAttendanceTracker();
+		tracker.start("123456789012345678", "empire", "", "Event", "host", roster, 1000000, 25);
+		tracker.observe(Collections.singleton("Alice"), 1000600);
+		Assert.assertEquals(25, HolyEmpireAttendanceArchiveClient.encodeCheckpoint(tracker.report(), 1000600).get("minimum_minutes").getAsInt());
+		tracker.updateMinimum(0);
+		HolyEmpireAttendanceTracker.Report finished = tracker.finish(1001300);
+		JsonObject doc = HolyEmpireAttendanceArchiveClient.encode(finished);
+		Assert.assertEquals(0, doc.get("minimum_minutes").getAsInt());
+		Assert.assertTrue(HolyEmpireAttendanceReportClient.formatStored(doc, 44).contains("Present: 1 | Below: 0"));
+		Assert.assertTrue(HolyEmpireAttendanceReportClient.formatLocal(finished, 44).contains("00:00 Minimum"));
+		Assert.assertNull(tracker.updateMinimum(30));
+		doc.remove("minimum_minutes");
+		Assert.assertTrue(HolyEmpireAttendanceReportClient.formatStored(doc, 44).contains("10:00 Minimum"));
+	}
+
 	@Test public void encodesObserverReportedChapterBreakdownAndStableReportId()
 	{
 		Map<String, List<String>> roster = new LinkedHashMap<>();

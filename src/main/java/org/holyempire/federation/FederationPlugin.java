@@ -61,7 +61,417 @@ public class FederationPlugin extends Plugin
 	@Inject private ChatIconManager chatIconManager;
 	@Inject private Notifier notifier;
 	@Inject private net.runelite.client.chat.ChatMessageManager chatMessageManager;
+	@Inject private net.runelite.client.ui.overlay.infobox.InfoBoxManager inviteBoxes;
+	@Inject private net.runelite.client.game.SpriteManager partySprites;
+	@Inject private net.runelite.client.game.ItemManager partyItems;
+	@Inject private net.runelite.client.audio.AudioPlayer audioPlayer;
+	private net.runelite.client.ui.overlay.infobox.InfoBox inviteBox;
+	private final Set<String> seenInvites=new HashSet<>();
+	private int displayedInvites=0;
+	private volatile boolean partySharing;
+	private boolean minigameIconsLoaded;
+	private volatile com.google.gson.JsonObject partyState;
+	private final java.util.Set<String> watchedLfgActivities = java.util.concurrent.ConcurrentHashMap.newKeySet();
+	private final java.util.Map<String, Integer> lastLfgCounts = new java.util.concurrent.ConcurrentHashMap<>();
+	private final java.util.Set<String> lastMineLfg = java.util.concurrent.ConcurrentHashMap.newKeySet();
+	private volatile String currentLoggedInRsn = "";
+	private volatile String lastSentPartyStateJson = "";
+	private volatile long lastPartyPollMs = 0L;
+
+	private void toggleLfgWatch(String activityId)
+	{
+		if (activityId == null || activityId.isEmpty()) return;
+		if (!watchedLfgActivities.remove(activityId))
+		{
+			watchedLfgActivities.add(activityId);
+		}
+		if (panel != null)
+		{
+			panel.setWatchedLfgActivities(new java.util.HashSet<>(watchedLfgActivities));
+		}
+	}
+
+	private void checkWatchedActivityCounts(com.google.gson.JsonObject counts, java.util.Set<String> mine)
+	{
+		if (counts == null) return;
+		for (java.util.Map.Entry<String, com.google.gson.JsonElement> entry : counts.entrySet())
+		{
+			String id = entry.getKey();
+			int count = entry.getValue().getAsInt();
+			Integer prev = lastLfgCounts.put(id, count);
+			boolean wasMine = lastMineLfg.contains(id);
+			boolean isMine = mine != null && mine.contains(id);
+			if (isMine) lastMineLfg.add(id); else lastMineLfg.remove(id);
+			int selfDelta = (!wasMine && isMine) ? 1 : 0;
+			if (prev != null && (count - prev - selfDelta) > 0 && watchedLfgActivities.contains(id))
+			{
+				HolyEmpireLfgClient.Activity act = HolyEmpireLfgClient.activity(id);
+				String title = act != null ? act.title : id;
+				String msg = "New user in " + title + " LFG";
+				if (notifier != null) notifier.notify(msg);
+				clientThread.invoke(() -> chatMessageManager.queue(EmpireChatText.coloredGameMessage(msg, new java.awt.Color(0x800020))));
+			}
+		}
+	}
+
+	private net.runelite.client.ui.overlay.infobox.InfoBox partyChatBox;
+	private long lastSeenPartyChatId = -1L;
+	private int unreadPartyChatCount = 0;
+
+	private String displayRsn(String account)
+	{
+		String raw = currentLoggedInRsn;
+		if (raw != null && !raw.isEmpty() && (account == null || account.isEmpty() || raw.equalsIgnoreCase(account)))
+		{
+			return raw;
+		}
+		return account == null ? "" : account;
+	}
+
+	private static volatile byte[] cachedPartyChatWav;
+
+	private static byte[] buildPartyChatWav()
+	{
+		if (cachedPartyChatWav != null) return cachedPartyChatWav;
+		int sampleRate = 44100;
+		int ms = 220;
+		int numSamples = (sampleRate * ms) / 1000;
+		int dataSize = numSamples * 2;
+		byte[] wav = new byte[44 + dataSize];
+		// RIFF/WAVE header (16-bit signed PCM mono 44.1 kHz)
+		wav[0] = 'R'; wav[1] = 'I'; wav[2] = 'F'; wav[3] = 'F';
+		int chunkSize = 36 + dataSize;
+		wav[4] = (byte) (chunkSize & 0xFF); wav[5] = (byte) ((chunkSize >> 8) & 0xFF);
+		wav[6] = (byte) ((chunkSize >> 16) & 0xFF); wav[7] = (byte) ((chunkSize >> 24) & 0xFF);
+		wav[8] = 'W'; wav[9] = 'A'; wav[10] = 'V'; wav[11] = 'E';
+		wav[12] = 'f'; wav[13] = 'm'; wav[14] = 't'; wav[15] = ' ';
+		wav[16] = 16; wav[20] = 1; wav[22] = 1;
+		wav[24] = (byte) (sampleRate & 0xFF); wav[25] = (byte) ((sampleRate >> 8) & 0xFF);
+		wav[26] = (byte) ((sampleRate >> 16) & 0xFF); wav[27] = (byte) ((sampleRate >> 24) & 0xFF);
+		int byteRate = sampleRate * 2;
+		wav[28] = (byte) (byteRate & 0xFF); wav[29] = (byte) ((byteRate >> 8) & 0xFF);
+		wav[30] = (byte) ((byteRate >> 16) & 0xFF); wav[31] = (byte) ((byteRate >> 24) & 0xFF);
+		wav[32] = 2; wav[34] = 16;
+		wav[36] = 'd'; wav[37] = 'a'; wav[38] = 't'; wav[39] = 'a';
+		wav[40] = (byte) (dataSize & 0xFF); wav[41] = (byte) ((dataSize >> 8) & 0xFF);
+		wav[42] = (byte) ((dataSize >> 16) & 0xFF); wav[43] = (byte) ((dataSize >> 24) & 0xFF);
+		int half = numSamples / 2;
+		for (int i = 0; i < numSamples; i++)
+		{
+			int local = i < half ? i : (i - half);
+			double env = Math.sin(Math.PI * local / half);
+			double freq = i < half ? 880.0 : 1174.66;
+			short sample = (short) (Math.sin(2.0 * Math.PI * freq * i / sampleRate) * 14000.0 * env);
+			wav[44 + i * 2] = (byte) (sample & 0xFF);
+			wav[44 + i * 2 + 1] = (byte) ((sample >> 8) & 0xFF);
+		}
+		cachedPartyChatWav = wav;
+		return wav;
+	}
+
+	static java.io.File resolvePartySoundFile(String rawPath)
+	{
+		if (rawPath == null) return null;
+		String trimmed = rawPath.trim();
+		if (trimmed.isEmpty()) return null;
+		if (trimmed.length() >= 2 && ((trimmed.charAt(0) == '"' && trimmed.charAt(trimmed.length() - 1) == '"')
+			|| (trimmed.charAt(0) == '\'' && trimmed.charAt(trimmed.length() - 1) == '\'')))
+		{
+			trimmed = trimmed.substring(1, trimmed.length() - 1).trim();
+		}
+		if (trimmed.isEmpty()) return null;
+		if (trimmed.startsWith("~/") || trimmed.startsWith("~\\"))
+		{
+			String home = System.getProperty("user.home", "");
+			if (!home.isEmpty())
+			{
+				trimmed = home + trimmed.substring(1);
+			}
+		}
+		java.io.File file = new java.io.File(trimmed);
+		if (!file.isFile() || !file.canRead()) return null;
+		long len = file.length();
+		if (len <= 0L || len > 10L * 1024L * 1024L) return null;
+		return file;
+	}
+
+	private void playPartyChatChime(java.io.File customFile)
+	{
+		final byte[] wav = buildPartyChatWav();
+		Thread t = new Thread(() -> {
+			if (customFile != null)
+			{
+				try
+				{
+					if (audioPlayer != null)
+					{
+						audioPlayer.play(customFile, 0.0f);
+						return;
+					}
+				}
+				catch (Exception ignored) {}
+				try (javax.sound.sampled.AudioInputStream ais =
+						 javax.sound.sampled.AudioSystem.getAudioInputStream(customFile))
+				{
+					javax.sound.sampled.Clip clip = javax.sound.sampled.AudioSystem.getClip();
+					clip.open(ais);
+					clip.start();
+					long waitMs = Math.min(5000L, Math.max(250L, clip.getMicrosecondLength() / 1000L + 50L));
+					Thread.sleep(waitMs);
+					clip.close();
+					return;
+				}
+				catch (Exception ignored) {}
+			}
+			try
+			{
+				if (audioPlayer != null)
+				{
+					audioPlayer.play(new java.io.ByteArrayInputStream(wav), 0.0f);
+					return;
+				}
+			}
+			catch (Exception ignored) {}
+			try (javax.sound.sampled.AudioInputStream ais =
+					 javax.sound.sampled.AudioSystem.getAudioInputStream(new java.io.ByteArrayInputStream(wav)))
+			{
+				javax.sound.sampled.Clip clip = javax.sound.sampled.AudioSystem.getClip();
+				clip.open(ais);
+				clip.start();
+				Thread.sleep(260);
+				clip.close();
+			}
+			catch (Exception ignored)
+			{
+				try { java.awt.Toolkit.getDefaultToolkit().beep(); } catch (Exception ignored2) {}
+			}
+		}, "holy-empire-chat-sound");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	private void clearPartyChatNotice()
+	{
+		unreadPartyChatCount = 0;
+		clientThread.invoke(() -> {
+			if (partyChatBox != null)
+			{
+				inviteBoxes.removeInfoBox(partyChatBox);
+				partyChatBox = null;
+			}
+		});
+	}
+
+	private void partyChatNotice(HolyEmpirePartyClient.Snapshot result)
+	{
+		if (!result.inParty())
+		{
+			lastSeenPartyChatId = -1L;
+			clearPartyChatNotice();
+			return;
+		}
+		long maxId = lastSeenPartyChatId;
+		int newlyReceived = 0;
+		for (HolyEmpirePartyClient.ChatLine line : result.chatLines)
+		{
+			if (line.id > maxId)
+			{
+				if (lastSeenPartyChatId >= 0L && !line.mine)
+				{
+					newlyReceived++;
+				}
+				maxId = line.id;
+			}
+		}
+		lastSeenPartyChatId = maxId;
+		if (newlyReceived <= 0) return;
+		boolean soundEnabled = config == null || config.partyMessageSound();
+		if (soundEnabled)
+		{
+			java.io.File customSound = config == null ? null : resolvePartySoundFile(config.partyMessageSoundFile());
+			playPartyChatChime(customSound);
+			if (customSound == null)
+			{
+				clientThread.invoke(() -> {
+					if (client.getGameState() == GameState.LOGGED_IN)
+					{
+						client.playSoundEffect(net.runelite.api.SoundEffectID.UI_BOOP);
+					}
+				});
+			}
+		}
+		boolean infoboxEnabled = config == null || config.showPartyMessageInfobox();
+		boolean visible = panel != null && panel.isPartyChatVisible();
+		if (visible || !infoboxEnabled)
+		{
+			clearPartyChatNotice();
+			return;
+		}
+		unreadPartyChatCount += newlyReceived;
+		final int count = unreadPartyChatCount;
+		clientThread.invoke(() -> {
+			if (partyChatBox != null)
+			{
+				inviteBoxes.removeInfoBox(partyChatBox);
+				partyChatBox = null;
+			}
+			java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(32, 32, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+			java.awt.Graphics2D g = img.createGraphics();
+			g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+			g.setColor(new java.awt.Color(42, 66, 98));
+			g.fillRoundRect(3, 5, 26, 18, 6, 6);
+			g.setColor(HolyEmpireTheme.GOLD);
+			g.drawRoundRect(3, 5, 25, 17, 6, 6);
+			g.fillPolygon(new int[]{9, 15, 8}, new int[]{22, 22, 29}, 3);
+			g.setColor(java.awt.Color.WHITE);
+			g.fillRect(8, 10, 15, 2);
+			g.fillRect(8, 15, 11, 2);
+			g.dispose();
+			partyChatBox = new net.runelite.client.ui.overlay.infobox.InfoBox(img, this)
+			{
+				@Override public String getText() { return Integer.toString(count); }
+				@Override public java.awt.Color getTextColor() { return HolyEmpireTheme.GOLD; }
+			};
+			partyChatBox.setTooltip("Holy Empire: " + count + " unread party chat message(s)");
+			inviteBoxes.addInfoBox(partyChatBox);
+		});
+	}
+
+	private void invitationNotice(HolyEmpirePartyClient.Snapshot result)
+	{
+		clientThread.invoke(()->{
+			for(HolyEmpirePartyClient.Person i:result.invites)if(seenInvites.add("inv:"+i.id))
+			{
+				String forAct=(i.activity!=null&&!i.activity.isEmpty())?" for "+i.activity:"";
+				chatMessageManager.queue(EmpireChatText.coloredGameMessage("Party invitation from "+i.name+forAct+". Open the Holy Empire plugin to respond.",java.awt.Color.RED));
+			}
+			for(HolyEmpirePartyClient.Person r:result.joinRequests)if(seenInvites.add("req:"+r.id))
+			{
+				String forAct=(r.activity!=null&&!r.activity.isEmpty())?" for "+r.activity:"";
+				chatMessageManager.queue(EmpireChatText.coloredGameMessage("Party join request from "+r.name+forAct+". Open the Holy Empire plugin to respond.",java.awt.Color.RED));
+			}
+			int totalPending=result.totalPendingCount();
+			if(displayedInvites==totalPending)return;
+			displayedInvites=totalPending;
+			if(inviteBox!=null){inviteBoxes.removeInfoBox(inviteBox);inviteBox=null;}
+			if(totalPending>0)
+			{
+				java.awt.image.BufferedImage img=new java.awt.image.BufferedImage(32,32,java.awt.image.BufferedImage.TYPE_INT_ARGB);
+				java.awt.Graphics2D g=img.createGraphics();
+				g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+				g.setColor(new java.awt.Color(42, 66, 98));
+				g.fillRoundRect(3, 7, 26, 18, 4, 4);
+				g.setColor(HolyEmpireTheme.GOLD);
+				g.drawRoundRect(3, 7, 25, 17, 4, 4);
+				g.setColor(java.awt.Color.WHITE);
+				g.setStroke(new java.awt.BasicStroke(1.6f));
+				g.drawLine(5, 9, 16, 17);
+				g.drawLine(27, 9, 16, 17);
+				g.setColor(new java.awt.Color(210, 220, 235));
+				g.setStroke(new java.awt.BasicStroke(1.1f));
+				g.drawLine(5, 23, 12, 16);
+				g.drawLine(27, 23, 20, 16);
+				g.dispose();
+				int count=totalPending;
+				inviteBox=new net.runelite.client.ui.overlay.infobox.InfoBox(img,this){
+					@Override public String getText(){return "";}
+					@Override public java.awt.Color getTextColor(){return HolyEmpireTheme.GOLD;}
+				};
+				inviteBox.setTooltip("Holy Empire: "+count+" pending party invitation(s)");
+				inviteBoxes.addInfoBox(inviteBox);
+			}
+		});
+	}
+	private void capturePartyState()
+	{
+		if(!partySharing||client.getGameState()!=GameState.LOGGED_IN){partyState=null;return;}
+		com.google.gson.JsonObject state=new com.google.gson.JsonObject();
+		state.addProperty("world",client.getWorld());
+		for(net.runelite.api.InventoryID id:new net.runelite.api.InventoryID[]{net.runelite.api.InventoryID.INVENTORY,net.runelite.api.InventoryID.EQUIPMENT}){
+			com.google.gson.JsonArray slots=new com.google.gson.JsonArray();
+			net.runelite.api.ItemContainer container=client.getItemContainer(id);
+			if(container!=null)
+			{
+				net.runelite.api.Item[] items=container.getItems();
+				int limit=id==net.runelite.api.InventoryID.INVENTORY?28:14;
+				for(int j=0;j<Math.min(limit,items.length);j++){net.runelite.api.Item item=items[j];com.google.gson.JsonArray pair=new com.google.gson.JsonArray();pair.add(item==null?-1:item.getId());pair.add(item==null?0:Math.max(0,item.getQuantity()));slots.add(pair);}
+			}
+			state.add(id==net.runelite.api.InventoryID.INVENTORY?"inventory":"equipment",slots);
+		}
+		com.google.gson.JsonArray prayers=new com.google.gson.JsonArray();
+		for(net.runelite.api.Prayer prayer:net.runelite.api.Prayer.values())if(client.isPrayerActive(prayer))prayers.add(prayer.name());
+		state.add("prayers",prayers);
+		com.google.gson.JsonObject skills=new com.google.gson.JsonObject();
+		for(net.runelite.api.Skill skill:net.runelite.api.Skill.values())
+		{
+			if("OVERALL".equals(skill.name()))continue;
+			com.google.gson.JsonArray pair=new com.google.gson.JsonArray();pair.add(client.getRealSkillLevel(skill));pair.add(client.getBoostedSkillLevel(skill));skills.add(skill.name(),pair);
+		}
+		state.add("skills",skills);
+		int specPct=Math.max(0,Math.min(100,client.getVarpValue(net.runelite.api.VarPlayer.SPECIAL_ATTACK_PERCENT)/10));
+		int rawEnergy=client.getEnergy();
+		int rawRunPct=Math.max(0,Math.min(100,rawEnergy>100?rawEnergy/100:rawEnergy));
+		int runPct=(rawRunPct/10)*10;
+		int spellbook=Math.max(0,Math.min(3,client.getVarbitValue(net.runelite.api.Varbits.SPELLBOOK)));
+		state.addProperty("spec",specPct);
+		state.addProperty("run",runPct);
+		state.addProperty("spellbook",spellbook);
+		Player localP = client.getLocalPlayer();
+		if (localP != null && localP.getCombatLevel() > 0)
+		{
+			state.addProperty("combat", localP.getCombatLevel());
+		}
+		int prayerLvl = client.getRealSkillLevel(net.runelite.api.Skill.PRAYER);
+		int defLvl = client.getRealSkillLevel(net.runelite.api.Skill.DEFENCE);
+		boolean knightWaves = client.getVarbitValue(net.runelite.api.gameval.VarbitID.KR_KNIGHTWAVES_STATE) >= 8;
+		boolean preserveUnlocked = client.getVarbitValue(net.runelite.api.gameval.VarbitID.PRAYER_PRESERVE_UNLOCKED) == 1;
+		boolean rigourUnlocked = client.getVarbitValue(net.runelite.api.gameval.VarbitID.PRAYER_RIGOUR_UNLOCKED) == 1;
+		boolean auguryUnlocked = client.getVarbitValue(net.runelite.api.gameval.VarbitID.PRAYER_AUGURY_UNLOCKED) == 1;
+		boolean deadeyeUnlocked = client.getVarbitValue(net.runelite.api.gameval.VarbitID.PRAYER_DEADEYE_UNLOCKED) == 1;
+		boolean vigourUnlocked = client.getVarbitValue(net.runelite.api.gameval.VarbitID.PRAYER_MYSTIC_VIGOUR_UNLOCKED) == 1;
+		com.google.gson.JsonArray unlocked = new com.google.gson.JsonArray();
+		Object[][] reqs = {
+			{"THICK_SKIN", 1}, {"BURST_OF_STRENGTH", 4}, {"CLARITY_OF_THOUGHT", 7},
+			{"SHARP_EYE", 8}, {"MYSTIC_WILL", 9}, {"ROCK_SKIN", 10},
+			{"SUPERHUMAN_STRENGTH", 13}, {"IMPROVED_REFLEXES", 16}, {"RAPID_RESTORE", 19},
+			{"RAPID_HEAL", 22}, {"PROTECT_ITEM", 25}, {"HAWK_EYE", 26},
+			{"MYSTIC_LORE", 27}, {"STEEL_SKIN", 28}, {"ULTIMATE_STRENGTH", 31},
+			{"INCREDIBLE_REFLEXES", 34}, {"PROTECT_FROM_MAGIC", 37}, {"PROTECT_FROM_MISSILES", 40},
+			{"PROTECT_FROM_MELEE", 43}, {"EAGLE_EYE", 44}, {"MYSTIC_MIGHT", 45},
+			{"RETRIBUTION", 46}, {"REDEMPTION", 49}, {"SMITE", 52}
+		};
+		for (Object[] r : reqs)
+		{
+			if (prayerLvl >= (Integer) r[1]) unlocked.add((String) r[0]);
+		}
+		if (prayerLvl >= 55 && preserveUnlocked) unlocked.add("PRESERVE");
+		if (prayerLvl >= 60 && defLvl >= 65 && knightWaves) unlocked.add("CHIVALRY");
+		if (prayerLvl >= 62 && deadeyeUnlocked) unlocked.add("DEADEYE");
+		if (prayerLvl >= 63 && vigourUnlocked) unlocked.add("MYSTIC_VIGOUR");
+		if (prayerLvl >= 70 && defLvl >= 70 && knightWaves) unlocked.add("PIETY");
+		if (prayerLvl >= 74 && defLvl >= 70 && rigourUnlocked) unlocked.add("RIGOUR");
+		if (prayerLvl >= 77 && defLvl >= 70 && auguryUnlocked) unlocked.add("AUGURY");
+		state.add("unlocked_prayers", unlocked);
+		partyState=state;
+		String serialized = state.toString();
+		long nowMs = System.currentTimeMillis();
+		if (partySharing && !serialized.equals(lastSentPartyStateJson) && (nowMs - lastPartyPollMs) >= 1200L)
+		{
+			String account = partyAccount;
+			java.util.concurrent.ScheduledExecutorService worker = lfgWorker;
+			if (account != null && !account.isEmpty() && worker != null && !worker.isShutdown())
+			{
+				lastPartyPollMs = nowMs;
+				lastSentPartyStateJson = serialized;
+				long gen = session.generation();
+				boolean isMember = session.eligibleFor(account, gen);
+				worker.execute(() -> performParty("poll", "", "", account, gen, false, isMember, null));
+			}
+		}
+	}
 	@Inject private ClientThread clientThread;
+	@Inject private net.runelite.client.hiscore.HiscoreClient lfgHiscores;
+	private final HolyEmpireLfgRaidCounts lfgRaidCounts = new HolyEmpireLfgRaidCounts();
 	private final EmpireEventReminders eventReminders = new EmpireEventReminders();
 	private final EmpireCommunicationsInbox communicationsInbox = new EmpireCommunicationsInbox();
 	private final HolyEmpireAttendanceTracker attendanceTracker = new HolyEmpireAttendanceTracker();
@@ -98,6 +508,8 @@ public class FederationPlugin extends Plugin
 	@Inject private HolyEmpireNamesOverlay namesOverlay;
 	@Inject private FederationApplicantOverlay applicantOverlay;
 	@Inject private HolyEmpireHouseAdvertisementOverlay houseAdvertisementOverlay;
+	@Inject private HolyEmpireBannerCountOverlay bannerCountOverlay;
+	private volatile java.util.Set<String> enemyClanMembers = java.util.Collections.emptySet();
 	@Inject private FederationConfig config;
 	@Inject private ConfigManager configManager;
 	@Inject private OkHttpClient httpClient;
@@ -185,6 +597,27 @@ public class FederationPlugin extends Plugin
 		new FederationApplicantOneTimeBypass();
 	private final ClanVexillumEquipTrigger vexillumRefreshTrigger = new ClanVexillumEquipTrigger();
 	private boolean pendingVexillumBanRefresh;
+	// LFG is tied to the RuneLite login and synchronized WOM roster, not Discord.
+	// This per-client random key is kept in memory and never persisted.
+	private final String lfgClientKey = generateLfgClientKey();
+	private final java.util.Set<String> lfgJoinedActivities =
+		java.util.concurrent.ConcurrentHashMap.newKeySet();
+	private volatile String lfgQueuedAccount = "";
+	private volatile String partyAccount = "";
+	private java.util.concurrent.ScheduledExecutorService lfgWorker;
+
+	private static String generateLfgClientKey()
+	{
+		byte[] random = new byte[32];
+		new java.security.SecureRandom().nextBytes(random);
+		StringBuilder result = new StringBuilder(64);
+		for (byte b : random)
+		{
+			result.append(Character.forDigit((b >>> 4) & 15, 16));
+			result.append(Character.forDigit(b & 15, 16));
+		}
+		return result.toString();
+	}
 
 	@Provides FederationConfig provideConfig(net.runelite.client.config.ConfigManager c)
 	{
@@ -229,6 +662,7 @@ public class FederationPlugin extends Plugin
 		overlayManager.add(namesOverlay);
 		overlayManager.add(applicantOverlay);
 		overlayManager.add(houseAdvertisementOverlay);
+		overlayManager.add(bannerCountOverlay);
 		panel = new FederationPanel();
 		panel.setEventCollapsePersistence(
 			configManager.getConfiguration("holyEmpireFederation", "collapsedEventIds"),
@@ -253,6 +687,12 @@ public class FederationPlugin extends Plugin
 		panel.setEventsLoader(this::loadDiscordEvents);
 		panel.setChapterEventsHandlers(this::redeemChapterEventCode,
 									   this::loadPrivateChapterEvents);
+		panel.setLfgAction(this::submitLfg, this::lfgConnected);
+		panel.setPartyAction(this::submitParty);
+		panel.setLfgWatchAction(this::toggleLfgWatch);
+		panel.setGuestPartyReady(() -> !currentLoggedInRsn.isEmpty() || !partyAccount.isEmpty());
+		panel.setPartyChatViewedAction(this::clearPartyChatNotice);
+		panel.setPartyAssets(partySprites,partyItems,clientThread);
 		panel.setChapterRsvpHandler(this::submitChapterRsvp, this::chapterRsvpAuthorized);
 		panel.setDiscordConnector(() -> {
 			final String account = session.account();
@@ -278,6 +718,13 @@ public class FederationPlugin extends Plugin
 		panel.setEmergencyActions(this::manageEmpireEmergency);
 		panel.setAttendanceActions(this::startAttendance, this::stopAttendance,
 								   this::saveAttendance, this::pauseAttendance);
+		panel.setChapterConfigHandlers(this::loadChapterConfig, this::saveChapterPointsConfig,
+			this::saveChapterRecruitmentConfig, this::saveChapterAttendanceConfig);
+		panel.setPointsHandlers(this::loadPointsOverview, this::adjustMemberPoints, this::awardAttendancePoints);
+		panel.setAttendanceMinimumAction(minutes -> {
+			HolyEmpireAttendanceTracker.Report updated = attendanceTracker.updateMinimum(minutes);
+			if (updated != null) checkpointAttendanceOnWorker(updated);
+		});
 		panel.setAttendanceHistoryAction(this::copyArchivedAttendance);
 		panel.setAttendanceHistoryLoader(this::loadArchivedAttendanceNumbers);
 		panel.setManualAttendanceHistoryLoader(this::loadManualAttendanceHistory);
@@ -318,6 +765,8 @@ public class FederationPlugin extends Plugin
 		// The persistent thirty-minute WOM cache ensures login events never repeat a
 		// full download while a fresh snapshot exists.
 		scheduler.scheduleWithFixedDelay(this::sync, 0, 15, TimeUnit.MINUTES);
+		// One public WOM group request per refresh, never per visible player.
+		scheduler.scheduleWithFixedDelay(this::refreshEnemyDirectory, 1, 15, TimeUnit.MINUTES);
 		// Poll the authorized feeds independently of whether Events is open.
 		// Local one-minute checks give precise reminders without minute-by-minute
 		// network calls; polls are paced to limit backend usage.
@@ -347,6 +796,16 @@ public class FederationPlugin extends Plugin
 		// Recheck successful connections approximately every 15 minutes;
 		// transient Discord outages are retried automatically within a minute.
 		scheduler.scheduleWithFixedDelay(this::restoreRememberedDiscord, 1, 1, TimeUnit.MINUTES);
+		lfgWorker = Executors.newSingleThreadScheduledExecutor(task -> {
+			Thread thread = new Thread(task, "holy-empire-lfg");
+			thread.setDaemon(true);
+			return thread;
+		});
+		// There is no maximum queue age while RuneLite stays open: the server
+		// only removes entries if shutdown/Leave is sent or heartbeats stop.
+		lfgWorker.scheduleWithFixedDelay(this::heartbeatLfg, 15, 15, TimeUnit.SECONDS);
+		lfgWorker.scheduleWithFixedDelay(this::pollParty, 10, 10, TimeUnit.SECONDS);
+		lfgWorker.scheduleWithFixedDelay(this::fastPartyPoll, 2, 2, TimeUnit.SECONDS);
 	}
 
 	private EmpireEventReminders.Slot[] configuredReminders()
@@ -604,13 +1063,6 @@ public class FederationPlugin extends Plugin
 		return rank != null && rank.getRank() == net.runelite.api.clan.ClanRank.OWNER.getRank();
 	}
 
-	private boolean empireOwnerSessionReady()
-	{
-		ChapterEventsClient.MemberSession member = chapterEventMemberSession;
-		return ownerPageAllowed() && member != null && member.empireOwner &&
-			member.valid(member.chapter);
-	}
-
 	private boolean liveAdminCapability(String capability)
 	{
 		ChapterEventsClient.MemberSession member = chapterEventMemberSession;
@@ -650,6 +1102,270 @@ public class FederationPlugin extends Plugin
 	private boolean globalBanSearchSessionReady()
 	{
 		return liveAdminCapability("bans.search.global");
+	}
+
+	private boolean chapterConfigSessionReady()
+	{
+		return liveAdminCapability("bans.sync") || announcementSessionReady();
+	}
+
+	private void loadChapterConfig()
+	{
+		final ChapterEventsClient.MemberSession member = chapterEventMemberSession;
+		if (!session.isEligible() || !chapterConfigSessionReady() || scheduler == null ||
+			scheduler.isShutdown() || member == null || !member.valid(member.chapter))
+		{
+			if (panel != null) panel.failChapterConfig("Verify Discord as a Key Member first.");
+			return;
+		}
+		final String account = session.account();
+		final long generation = session.generation();
+		scheduler.execute(() -> {
+			try
+			{
+				HolyEmpireChapterConfigClient.Config cfg = HolyEmpireChapterConfigClient.fetch(member, httpClient);
+				if (session.eligibleFor(account, generation) && panel != null)
+				{
+					panel.displayChapterConfig(cfg, null);
+				}
+			}
+			catch (Exception error)
+			{
+				if (session.eligibleFor(account, generation) && panel != null)
+				{
+					panel.failChapterConfig(error.getMessage() == null ? "Failed to load chapter configuration." : error.getMessage());
+				}
+			}
+		});
+	}
+
+	private void saveChapterPointsConfig(boolean optedIn, String defaultRank, String discordJoinRank,
+		java.util.List<HolyEmpireChapterConfigClient.RankThreshold> progression)
+	{
+		final ChapterEventsClient.MemberSession member = chapterEventMemberSession;
+		if (!session.isEligible() || !chapterConfigSessionReady() || scheduler == null ||
+			scheduler.isShutdown() || member == null || !member.valid(member.chapter))
+		{
+			if (panel != null) panel.failChapterConfig("Verify Discord as a Key Member first.");
+			return;
+		}
+		final String account = session.account();
+		final long generation = session.generation();
+		scheduler.execute(() -> {
+			try
+			{
+				HolyEmpireChapterConfigClient.Config cfg = HolyEmpireChapterConfigClient.savePoints(
+					member, optedIn, defaultRank, discordJoinRank, progression, httpClient);
+				if (session.eligibleFor(account, generation) && panel != null)
+				{
+					panel.displayChapterConfig(cfg, "Points System settings saved.");
+				}
+			}
+			catch (Exception error)
+			{
+				if (session.eligibleFor(account, generation) && panel != null)
+				{
+					panel.failChapterConfig(error.getMessage() == null ? "Failed to save Points System settings." : error.getMessage());
+				}
+			}
+		});
+	}
+
+	private void saveChapterRecruitmentConfig(String channelId)
+	{
+		final ChapterEventsClient.MemberSession member = chapterEventMemberSession;
+		if (!session.isEligible() || !chapterConfigSessionReady() || scheduler == null ||
+			scheduler.isShutdown() || member == null || !member.valid(member.chapter))
+		{
+			if (panel != null) panel.failChapterConfig("Verify Discord as a Key Member first.");
+			return;
+		}
+		final String account = session.account();
+		final long generation = session.generation();
+		scheduler.execute(() -> {
+			try
+			{
+				HolyEmpireChapterConfigClient.Config cfg = HolyEmpireChapterConfigClient.saveRecruitment(
+					member, channelId, httpClient);
+				if (session.eligibleFor(account, generation) && panel != null)
+				{
+					panel.displayChapterConfig(cfg, "Recruitment channel saved.");
+				}
+			}
+			catch (Exception error)
+			{
+				if (session.eligibleFor(account, generation) && panel != null)
+				{
+					panel.failChapterConfig(error.getMessage() == null ? "Failed to save recruitment channel." : error.getMessage());
+				}
+			}
+		});
+	}
+
+	private void saveChapterAttendanceConfig(String channelId)
+	{
+		final ChapterEventsClient.MemberSession member = chapterEventMemberSession;
+		if (!session.isEligible() || !chapterConfigSessionReady() || scheduler == null ||
+			scheduler.isShutdown() || member == null || !member.valid(member.chapter))
+		{
+			if (panel != null) panel.failChapterConfig("Verify Discord as a Key Member first.");
+			return;
+		}
+		final String account = session.account();
+		final long generation = session.generation();
+		scheduler.execute(() -> {
+			try
+			{
+				HolyEmpireChapterConfigClient.Config cfg = HolyEmpireChapterConfigClient.saveAttendance(
+					member, channelId, httpClient);
+				if (session.eligibleFor(account, generation) && panel != null)
+				{
+					panel.displayChapterConfig(cfg, "Attendance report channel saved.");
+				}
+			}
+			catch (Exception error)
+			{
+				if (session.eligibleFor(account, generation) && panel != null)
+				{
+					panel.failChapterConfig(error.getMessage() == null ? "Failed to save attendance channel." : error.getMessage());
+				}
+			}
+		});
+	}
+
+	private volatile String lastPointsProbeToken = "";
+	private volatile long lastPointsProbeAtMs;
+
+	private void probePointsEligibility()
+	{
+		final ChapterEventsClient.MemberSession member = chapterEventMemberSession;
+		if (!session.isEligible() || !attendanceAuthority())
+		{
+			lastPointsProbeToken = "";
+			lastPointsProbeAtMs = 0L;
+			if (panel != null) panel.setPointsEligible(false);
+			return;
+		}
+		if (scheduler == null || scheduler.isShutdown() || member == null || !member.valid(member.chapter))
+		{
+			return;
+		}
+		long now = System.currentTimeMillis();
+		if (member.token != null && member.token.equals(lastPointsProbeToken) && (now - lastPointsProbeAtMs) < 120_000L)
+		{
+			return;
+		}
+		lastPointsProbeToken = member.token == null ? "" : member.token;
+		lastPointsProbeAtMs = now;
+		final String account = session.account();
+		final long generation = session.generation();
+		scheduler.execute(() -> {
+			try
+			{
+				HolyEmpirePointsClient.Overview ov = HolyEmpirePointsClient.fetchOverview(member, "", httpClient);
+				if (session.eligibleFor(account, generation) && panel != null)
+				{
+					panel.setPointsEligible(ov.enabled);
+					if (ov.enabled) panel.displayPointsOverview(ov);
+				}
+			}
+			catch (Exception ignored)
+			{
+				// Allow retry on next cycle without hiding an already-enabled Points tab
+				lastPointsProbeAtMs = 0L;
+			}
+		});
+	}
+
+	private void loadPointsOverview(String query)
+	{
+		final ChapterEventsClient.MemberSession member = chapterEventMemberSession;
+		if (!session.isEligible() || !attendanceAuthority() || scheduler == null ||
+			scheduler.isShutdown() || member == null || !member.valid(member.chapter))
+		{
+			if (panel != null) panel.failPointsOverview("Verify Discord as a chapter admin first.");
+			return;
+		}
+		final String account = session.account();
+		final long generation = session.generation();
+		scheduler.execute(() -> {
+			try
+			{
+				HolyEmpirePointsClient.Overview ov = HolyEmpirePointsClient.fetchOverview(member, query, httpClient);
+				if (session.eligibleFor(account, generation) && panel != null)
+				{
+					panel.setPointsEligible(ov.enabled);
+					panel.displayPointsOverview(ov);
+				}
+			}
+			catch (Exception error)
+			{
+				if (session.eligibleFor(account, generation) && panel != null)
+				{
+					panel.failPointsOverview(error.getMessage() == null ? "Failed to load chapter points." : error.getMessage());
+				}
+			}
+		});
+	}
+
+	private void adjustMemberPoints(String action, String rsn, int amount, String query)
+	{
+		final ChapterEventsClient.MemberSession member = chapterEventMemberSession;
+		if (!session.isEligible() || !attendanceAuthority() || scheduler == null ||
+			scheduler.isShutdown() || member == null || !member.valid(member.chapter))
+		{
+			if (panel != null) panel.failPointsOverview("Verify Discord as a chapter admin first.");
+			return;
+		}
+		final String account = session.account();
+		final long generation = session.generation();
+		scheduler.execute(() -> {
+			try
+			{
+				HolyEmpirePointsClient.Overview ov = HolyEmpirePointsClient.adjustPoints(member, action, rsn, amount, query, httpClient);
+				if (session.eligibleFor(account, generation) && panel != null)
+				{
+					panel.displayPointsOverview(ov);
+				}
+			}
+			catch (Exception error)
+			{
+				if (session.eligibleFor(account, generation) && panel != null)
+				{
+					panel.failPointsOverview(error.getMessage() == null ? "Failed to update points." : error.getMessage());
+				}
+			}
+		});
+	}
+
+	private void awardAttendancePoints(String reportNumber, int amount, String query)
+	{
+		final ChapterEventsClient.MemberSession member = chapterEventMemberSession;
+		if (!session.isEligible() || !attendanceAuthority() || scheduler == null ||
+			scheduler.isShutdown() || member == null || !member.valid(member.chapter))
+		{
+			if (panel != null) panel.failPointsOverview("Verify Discord as a chapter admin first.");
+			return;
+		}
+		final String account = session.account();
+		final long generation = session.generation();
+		scheduler.execute(() -> {
+			try
+			{
+				HolyEmpirePointsClient.Overview ov = HolyEmpirePointsClient.awardAttendance(member, reportNumber, amount, query, httpClient);
+				if (session.eligibleFor(account, generation) && panel != null)
+				{
+					panel.displayPointsOverview(ov);
+				}
+			}
+			catch (Exception error)
+			{
+				if (session.eligibleFor(account, generation) && panel != null)
+				{
+					panel.failPointsOverview(error.getMessage() == null ? "Failed to award attendance points." : error.getMessage());
+				}
+			}
+		});
 	}
 
 	private void beginOwnerVerification()
@@ -948,6 +1664,8 @@ public class FederationPlugin extends Plugin
 						panel.setBroadcastEligible(broadcastSessionReady());
 						panel.setAttendanceEligible(attendanceAuthority());
 						panel.setGlobalBanSearchEligible(globalBanSearchSessionReady());
+						panel.setChapterConfigEligible(chapterConfigSessionReady());
+						probePointsEligibility();
 					}
 				});
 			}
@@ -1009,6 +1727,8 @@ public class FederationPlugin extends Plugin
 							panel.setBroadcastEligible(false);
 							panel.setAttendanceEligible(false);
 							panel.setGlobalBanSearchEligible(false);
+							panel.setChapterConfigEligible(false);
+							lastPointsProbeToken = ""; lastPointsProbeAtMs = 0L; panel.setPointsEligible(false);
 						}
 					});
 				}
@@ -1752,9 +2472,10 @@ public class FederationPlugin extends Plugin
 								 ". Stop it first.");
 			return;
 		}
+		final int minimum = panel == null ? 10 : panel.attendanceMinimum();
 		if ("manual".equals(scope))
 		{
-			clientThread.invoke(() -> beginLocalAttendance(eventId, scope, chapter, title, false));
+			clientThread.invoke(() -> beginLocalAttendance(eventId, scope, chapter, title, false, minimum));
 			return;
 		}
 		if (scheduler == null || scheduler.isShutdown() ||
@@ -1782,7 +2503,7 @@ public class FederationPlugin extends Plugin
 					throw new java.io.IOException(
 						"RuneScape session changed during attendance authorization");
 				clientThread.invoke(
-					() -> beginLocalAttendance(eventId, scope, chapter, title, true));
+					() -> beginLocalAttendance(eventId, scope, chapter, title, true, minimum));
 				accepted = false; // Local client-thread callback now owns cleanup.
 			}
 			catch (Exception error)
@@ -1810,7 +2531,7 @@ public class FederationPlugin extends Plugin
 	}
 
 	private void beginLocalAttendance(String eventId, String scope, String chapter, String title,
-									  boolean serverClaimed)
+									  boolean serverClaimed, int minimum)
 	{
 		try
 		{
@@ -1846,7 +2567,7 @@ public class FederationPlugin extends Plugin
 			if (previous != null)
 				attendanceTracker.clear();
 			attendanceTracker.start(eventId, scope, chapter, title, account,
-									session.rosterFor(account), System.currentTimeMillis());
+									session.rosterFor(account), System.currentTimeMillis(), minimum);
 			attendanceSaved = false;
 			try
 			{
@@ -2303,6 +3024,434 @@ public class FederationPlugin extends Plugin
 			member.valid(chapter);
 	}
 
+	private boolean lfgConnected()
+	{
+		return session.isEligible();
+	}
+
+	private void submitLfg(String action, String activityId)
+	{
+		final HolyEmpireLfgClient.Activity activity = HolyEmpireLfgClient.activity(activityId);
+		final String account = session.account();
+		final long generation = session.generation();
+		final String nativeChapter = session.nativeChapter();
+		if ((activity == null && !"summary".equals(action)) || lfgWorker == null || lfgWorker.isShutdown() ||
+			!session.eligibleFor(account, generation))
+		{
+			if (panel != null)
+			{
+				panel.failLfg("Log in with a roster-synchronized Empire account to use LFG.");
+			}
+			return;
+		}
+		partyAccount=account;
+		if("summary".equals(action)){lfgWorker.execute(()->performParty("poll","","",account,generation,true));return;}
+		if ("join".equals(action))
+		{
+			final String manualGang = panel == null ? "" : panel.selectedQuestGang();
+			// RuneLite skill and local-player data must be obtained on the
+			// client thread, never on the Swing or network worker thread.
+			clientThread.invoke(() -> {
+				Player local = client.getLocalPlayer();
+				String rsn = local == null ? null : local.getName();
+				if (client.getGameState() != GameState.LOGGED_IN || rsn == null ||
+					!account.equals(WomDirectoryClient.normalize(rsn)) ||
+					!session.eligibleFor(account, generation))
+				{
+					if (panel != null) panel.failLfg("Your active RuneScape account changed.");
+					return;
+				}
+				java.util.List<String> missingReqs = HolyEmpireLfgRequirements.missingRequirements(client, activity.id);
+				String reqMsg = HolyEmpireLfgRequirements.formatMissing(missingReqs);
+				if (panel != null) panel.setActivityRequirementBlock(activity.id, reqMsg);
+				if (!reqMsg.isEmpty())
+				{
+					if (panel != null) panel.failLfg(reqMsg);
+					return;
+				}
+				String detectedGang = detectQuestGang();
+				if (panel != null) panel.setDetectedQuestGang(detectedGang);
+				String gangToSend = null;
+				if (activity.isQuest())
+				{
+					gangToSend = !detectedGang.isEmpty() ? detectedGang : manualGang;
+					if (gangToSend == null || gangToSend.isEmpty())
+					{
+						if (panel != null) panel.failLfg("Select Black Arm Gang or Phoenix Gang before listing.");
+						return;
+					}
+				}
+				Map<String, Integer> skills = HolyEmpireLfgClient.skillLevels(client, activity);
+				Integer combatLevel = activity.combat ? local.getCombatLevel() : null;
+				HolyEmpireLfgRaidCounts.Count count = activity.raid ?
+					lfgRaidCounts.cached(account, activity.raidBase()) : null;
+				final String finalGang = gangToSend;
+				java.util.concurrent.ScheduledExecutorService worker = lfgWorker;
+				if (worker != null && !worker.isShutdown())
+				{
+					worker.execute(() -> performLfg(action, activity, rsn, skills,
+						nativeChapter, account, generation, combatLevel, count, finalGang));
+				}
+			});
+		}
+		else if ("list".equals(action) || "leave".equals(action))
+		{
+			if ("list".equals(action))
+			{
+				clientThread.invoke(() -> {
+					if (client.getGameState() == GameState.LOGGED_IN && panel != null)
+					{
+						String reqMsg = HolyEmpireLfgRequirements.formatMissing(
+							HolyEmpireLfgRequirements.missingRequirements(client, activity.id));
+						panel.setActivityRequirementBlock(activity.id, reqMsg);
+						if (activity.isQuest())
+						{
+							panel.setDetectedQuestGang(detectQuestGang());
+						}
+					}
+				});
+			}
+			lfgWorker.execute(() -> performLfg(action, activity, displayRsn(account), null,
+				nativeChapter, account, generation, null, null, null));
+		}
+	}
+
+	private String detectQuestGang()
+	{
+		if (client == null || client.getGameState() != GameState.LOGGED_IN)
+		{
+			return "";
+		}
+		int phoenix = client.getVarpValue(net.runelite.api.gameval.VarPlayerID.PHOENIXGANG);
+		int blackArm = client.getVarpValue(net.runelite.api.gameval.VarPlayerID.BLACKARMGANG);
+		if (phoenix >= 4)
+		{
+			return "Phoenix Gang";
+		}
+		if (blackArm >= 1)
+		{
+			return "Black Arm Gang";
+		}
+		return "";
+	}
+
+	private void performLfg(String action, HolyEmpireLfgClient.Activity activity,
+		String rsn, Map<String, Integer> skills, String nativeChapter,
+		String account, long generation, Integer combatLevel, HolyEmpireLfgRaidCounts.Count count, String gang)
+	{
+		if (!session.eligibleFor(account, generation))
+		{
+			return;
+		}
+		try
+		{
+			if ("join".equals(action) && activity.raid && (count == null || count.modes.size() < activity.modes().size()))
+			{
+				HolyEmpireLfgRaidCounts.Count fallback=HolyEmpireLfgRaidCounts.hiscores(lfgHiscores,rsn,activity.raidBase());
+				if(count==null)count=fallback;
+				else if(fallback!=null)
+				{
+					Map<String,Integer> merged=new HashMap<>(fallback.modes);
+					merged.putAll(count.modes);
+					int total=merged.values().stream().mapToInt(Integer::intValue).sum();
+					count=new HolyEmpireLfgRaidCounts.Count(Math.max(total,count.value),count.source,merged);
+				}
+			}
+			if (!session.eligibleFor(account, generation)) return;
+			HolyEmpireLfgClient.Snapshot listing = HolyEmpireLfgClient.request(
+				activity, action, rsn, skills, nativeChapter, lfgClientKey, combatLevel,
+				count == null ? null : count.value, count == null ? null : count.source,
+				count == null ? null : count.modes, gang, httpClient);
+			if (session.eligibleFor(account, generation))
+			{
+				if(listing.joinedIds!=null)
+				{
+					lfgJoinedActivities.clear();lfgJoinedActivities.addAll(listing.joinedIds);lfgQueuedAccount=lfgJoinedActivities.isEmpty()?"":account;
+				}
+				else if ("join".equals(action) || listing.joined())
+				{
+					lfgJoinedActivities.add(activity.id);
+					lfgQueuedAccount = account;
+				}
+				else
+				{
+					lfgJoinedActivities.remove(activity.id);
+					if (lfgJoinedActivities.isEmpty()) lfgQueuedAccount = "";
+				}
+				if (panel != null) panel.displayLfg(listing);
+				performParty("poll","","",account,generation,false);
+			}
+			else if ("join".equals(action))
+			{
+				// A logout raced an in-flight request: ensure the newly
+				// created entry is removed even after session generation changed.
+				try
+				{
+					HolyEmpireLfgClient.lifecycle("leave_all", account, lfgClientKey, httpClient);
+				}
+				catch (java.io.IOException unavailable)
+				{
+					// The server's lost-heartbeat cleanup is the fallback.
+				}
+			}
+		}
+		catch (Exception error)
+		{
+			if (session.eligibleFor(account, generation) && panel != null)
+			{
+				String message = error.getMessage();
+				panel.failLfg(message != null && message.length() < 140
+					? message : "LFG is temporarily unavailable. Try Refresh.");
+			}
+		}
+	}
+
+	private boolean isGuestAllowedAction(String action)
+	{
+		return "join".equals(action) || "poll".equals(action) || "leave".equals(action)
+			|| "disconnect".equals(action) || "party_chat".equals(action)
+			|| "block".equals(action) || "message".equals(action);
+	}
+
+	private void submitParty(String action,String value,String text)
+	{
+		String memberAccount = session.account();
+		long generation = session.generation();
+		boolean isMember = session.eligibleFor(memberAccount, generation);
+		String account = isMember ? memberAccount : (!currentLoggedInRsn.isEmpty() ? currentLoggedInRsn : partyAccount);
+		java.util.concurrent.ScheduledExecutorService worker = lfgWorker;
+		if (worker == null || worker.isShutdown() || account.isEmpty() || (!isMember && !isGuestAllowedAction(action)))
+		{
+			if (panel != null) panel.failParty(isMember ? "Party service unavailable." : "Log in to join a party by code.");
+			return;
+		}
+		partyAccount = account;
+		if (("invite".equals(action) || "request_join".equals(action)) && text != null && !text.isEmpty())
+		{
+			HolyEmpireLfgClient.Activity act = HolyEmpireLfgClient.activity(text);
+			if (act != null)
+			{
+				clientThread.invoke(() -> {
+					if ("invite".equals(action))
+					{
+						if (client.getGameState() != GameState.LOGGED_IN)
+						{
+							if (panel != null) panel.failLfg("Log in to invite players for this activity.");
+							return;
+						}
+						String reqMsg = HolyEmpireLfgRequirements.formatMissing(
+							HolyEmpireLfgRequirements.missingRequirements(client, act.id));
+						if (panel != null) panel.setActivityRequirementBlock(act.id, reqMsg);
+						if (!reqMsg.isEmpty())
+						{
+							if (panel != null) panel.failLfg(reqMsg);
+							return;
+						}
+					}
+					Map<String, Integer> skills = client.getGameState() == GameState.LOGGED_IN
+						? HolyEmpireLfgClient.skillLevels(client, act)
+						: java.util.Collections.emptyMap();
+					Player lp = client.getLocalPlayer();
+					int cb = (client.getGameState() == GameState.LOGGED_IN && lp != null) ? lp.getCombatLevel() : 0;
+					worker.execute(() -> performParty(action, value, act.title, account, generation, true, isMember, skills, cb));
+				});
+				return;
+			}
+		}
+		worker.execute(() -> performParty(action, value, text, account, generation, true, isMember, null, 0));
+	}
+
+	private void fastPartyPoll()
+	{
+		if (!partySharing) return;
+		String account = partyAccount;
+		if (account == null || account.isEmpty()) return;
+		long nowMs = System.currentTimeMillis();
+		if ((nowMs - lastPartyPollMs) < 1800L) return;
+		lastPartyPollMs = nowMs;
+		if (partyState != null) lastSentPartyStateJson = partyState.toString();
+		long generation = session.generation();
+		boolean isMember = session.eligibleFor(account, generation);
+		performParty("poll", "", "", account, generation, false, isMember, null);
+	}
+
+	private void pollParty()
+	{
+		String account = partyAccount;
+		if (account.isEmpty()) return;
+		long generation = session.generation();
+		boolean isMember = session.eligibleFor(account, generation);
+		if (isMember || partySharing)
+		{
+			performParty("poll", "", "", account, generation, false, isMember);
+			if (isMember)
+			{
+				String selected = panel == null ? "" : panel.visibleQueue();
+				HolyEmpireLfgClient.Activity activity = HolyEmpireLfgClient.activity(selected);
+				if (activity != null && session.eligibleFor(account, generation))
+				{
+					try
+					{
+						HolyEmpireLfgClient.Snapshot listing = HolyEmpireLfgClient.request(activity, "list", displayRsn(account), null, "", lfgClientKey, null, null, null, null, httpClient);
+						if (panel != null && session.eligibleFor(account, generation)) panel.displayLfg(listing);
+					}
+					catch (java.io.IOException unavailable) {}
+				}
+			}
+		}
+	}
+
+	private void performParty(String action,String value,String text,String account,long generation,boolean explicit)
+	{
+		performParty(action, value, text, account, generation, explicit, session.eligibleFor(account, generation));
+	}
+
+	private void performParty(String action,String value,String text,String account,long generation,boolean explicit,boolean isMember)
+	{
+		performParty(action, value, text, account, generation, explicit, isMember, null, 0);
+	}
+
+	private void performParty(String action,String value,String text,String account,long generation,boolean explicit,boolean isMember,Map<String,Integer> inviteSkills)
+	{
+		performParty(action, value, text, account, generation, explicit, isMember, inviteSkills, 0);
+	}
+
+	private void performParty(String action,String value,String text,String account,long generation,boolean explicit,boolean isMember,Map<String,Integer> inviteSkills,int combatLevel)
+	{
+		if (account.isEmpty() || (!isMember && !account.equals(partyAccount))) return;
+		try
+		{
+			com.google.gson.JsonObject stateToSend = (partySharing && client.getGameState() == GameState.LOGGED_IN) ? partyState : null;
+			HolyEmpirePartyClient.Snapshot result = HolyEmpirePartyClient.call(action, value, text, displayRsn(account), lfgClientKey, httpClient, stateToSend, inviteSkills, combatLevel);
+			if (account.equals(partyAccount))
+			{
+				partySharing = result.inParty();
+				if (!partySharing) partyState = null;
+				partyChatNotice(result);
+				if (isMember)
+				{
+					lfgJoinedActivities.clear();
+					lfgJoinedActivities.addAll(result.joined);
+					lfgQueuedAccount = result.joined.isEmpty() ? "" : account;
+					checkWatchedActivityCounts(result.counts, result.joined);
+					invitationNotice(result);
+				}
+			}
+			if (panel != null)
+			{
+				panel.displayParty(result, explicit ? action : "", () -> account.equals(partyAccount) || session.eligibleFor(account, generation));
+			}
+		} catch (Exception error)
+		{
+			if (explicit && panel != null && (account.equals(partyAccount) || session.eligibleFor(account, generation)))
+			{
+				String msg = error.getMessage() == null ? "Party request failed." : error.getMessage();
+				if ("invite".equals(action) || "request_join".equals(action))
+				{
+					panel.failLfg(msg);
+				}
+				else
+				{
+					panel.failParty(msg);
+				}
+			}
+		}
+	}
+
+	private void disconnectParty(String account)
+	{
+		if(!account.equals(partyAccount)||account.isEmpty()) return;
+		partyAccount="";partySharing=false;partyState=null;
+		clientThread.invoke(()->{seenInvites.clear();displayedInvites=0;if(inviteBox!=null){inviteBoxes.removeInfoBox(inviteBox);inviteBox=null;}if(partyChatBox!=null){inviteBoxes.removeInfoBox(partyChatBox);partyChatBox=null;}unreadPartyChatCount=0;lastSeenPartyChatId=-1L;});
+		if(panel!=null)panel.clearParty();
+		if(lfgWorker!=null&&!lfgWorker.isShutdown())
+			lfgWorker.execute(() -> {
+				try {HolyEmpirePartyClient.call("disconnect","","",account,lfgClientKey,httpClient);}
+				catch(Exception unavailable) {}
+			});
+	}
+
+	private void heartbeatLfg()
+	{
+		String account = lfgQueuedAccount;
+		if (account.isEmpty() || lfgJoinedActivities.isEmpty() ||
+			!session.isEligible() || !account.equals(session.account()))
+		{
+			return;
+		}
+		try
+		{
+			HolyEmpireLfgClient.lifecycle("heartbeat", account, lfgClientKey, httpClient);
+		}
+		catch (java.io.IOException unavailable)
+		{
+			// Continue heartbeats without extending a disconnected queue
+			// indefinitely. The server cleans up after five missed minutes.
+		}
+	}
+
+	private void leaveLfgOnCharacterChange(String oldAccount, String newAccount)
+	{
+		if (oldAccount != null && newAccount != null && !newAccount.isEmpty() && !oldAccount.equals(newAccount))
+		{
+			disconnectParty(oldAccount);
+		}
+		if (lfgWorker == null || lfgWorker.isShutdown() ||
+			oldAccount == null || oldAccount.isEmpty() ||
+			!oldAccount.equals(lfgQueuedAccount))
+		{
+			return;
+		}
+		lfgJoinedActivities.clear();
+		lfgQueuedAccount = "";
+		lfgWorker.execute(() -> {
+			try
+			{
+				HolyEmpireLfgClient.lifecycle("leave_all", oldAccount, lfgClientKey, httpClient);
+			}
+			catch (java.io.IOException unavailable)
+			{
+				// Eventual cleanup after missing heartbeats.
+			}
+		});
+	}
+
+	private void stopLfgWorker()
+	{
+		if (lfgWorker == null) return;
+		disconnectParty(partyAccount);
+		String account = lfgQueuedAccount;
+		if (!account.isEmpty() && !lfgJoinedActivities.isEmpty())
+		{
+			lfgWorker.execute(() -> {
+				try
+				{
+					HolyEmpireLfgClient.lifecycle("leave_all", account, lfgClientKey, httpClient);
+				}
+				catch (java.io.IOException unavailable)
+				{
+					// Unexpected network loss expires after missed heartbeats.
+				}
+			});
+		}
+		lfgWorker.shutdown();
+		try
+		{
+			if (!lfgWorker.awaitTermination(5000, TimeUnit.MILLISECONDS))
+			{
+				lfgWorker.shutdownNow();
+			}
+		}
+		catch (InterruptedException interrupted)
+		{
+			Thread.currentThread().interrupt();
+			lfgWorker.shutdownNow();
+		}
+		lfgWorker = null;
+		lfgJoinedActivities.clear();
+		lfgQueuedAccount = "";
+	}
+
 	private void submitChapterRsvp(String eventId, String response)
 	{
 		if (scheduler == null || scheduler.isShutdown() || !chapterRsvpAuthorized())
@@ -2446,6 +3595,7 @@ public class FederationPlugin extends Plugin
 
 	@Override protected void shutDown()
 	{
+		stopLfgWorker();
 		if (attendanceRecovery != null)
 		{
 			try
@@ -2481,6 +3631,8 @@ public class FederationPlugin extends Plugin
 		overlayManager.remove(namesOverlay);
 		overlayManager.remove(applicantOverlay);
 		overlayManager.remove(houseAdvertisementOverlay);
+		overlayManager.remove(bannerCountOverlay);
+		enemyClanMembers = java.util.Collections.emptySet();
 		if (button != null)
 		{
 			toolbar.removeNavigation(button);
@@ -2525,6 +3677,8 @@ public class FederationPlugin extends Plugin
 			panel.setBroadcastEligible(false);
 			panel.setAttendanceEligible(false);
 			panel.setGlobalBanSearchEligible(false);
+							panel.setChapterConfigEligible(false);
+							lastPointsProbeToken = ""; lastPointsProbeAtMs = 0L; panel.setPointsEligible(false);
 			panel.stopPrivateCacheTimer();
 		}
 		customRankIconIds.clear();
@@ -2559,22 +3713,57 @@ public class FederationPlugin extends Plugin
 		{
 			panel.setEventHistoryDays(config.eventHistoryDays());
 		}
+		if ("holyEmpireFederation".equals(event.getGroup()) &&
+			"showPartyMessageInfobox".equals(event.getKey()) &&
+			!config.showPartyMessageInfobox())
+		{
+			clearPartyChatNotice();
+		}
 	}
 
 	@Subscribe public void onGameTick(GameTick event)
 	{
 		Player local = client.getLocalPlayer();
-		String name = client.getGameState() == GameState.LOGGED_IN && local != null
-						  ? WomDirectoryClient.normalize(local.getName())
+		String rawName = client.getGameState() == GameState.LOGGED_IN && local != null && local.getName() != null
+						  ? local.getName().trim()
 						  : "";
+		if (!rawName.isEmpty())
+		{
+			if (!currentLoggedInRsn.isEmpty() && !currentLoggedInRsn.equalsIgnoreCase(rawName) && !partyAccount.isEmpty() && !partyAccount.equalsIgnoreCase(rawName))
+			{
+				disconnectParty(partyAccount);
+			}
+			currentLoggedInRsn = rawName;
+		}
+		String name = !rawName.isEmpty() ? WomDirectoryClient.normalize(rawName) : "";
+		lfgRaidCounts.observe(client, name);
+		capturePartyState();
+		if(panel!=null&&!name.isEmpty()&&!minigameIconsLoaded)
+		{
+			try
+			{
+				Object[] ba=client.getDBTableField(net.runelite.api.gameval.DBTableID.MinigameTeleport.Row.MINIGAME_BARBARIAN_ASSAULT, net.runelite.api.gameval.DBTableID.MinigameTeleport.COL_MINIGAME_ICON,0);
+				Object[] pc=client.getDBTableField(net.runelite.api.gameval.DBTableID.MinigameTeleport.Row.MINIGAME_PEST_CONTROL, net.runelite.api.gameval.DBTableID.MinigameTeleport.COL_MINIGAME_ICON,0);
+				if(ba.length>0&&pc.length>0&&ba[0] instanceof Number&&pc[0] instanceof Number)
+				{
+					panel.setMinigameIcons(((Number)ba[0]).intValue(),((Number)pc[0]).intValue());
+					minigameIconsLoaded=true;
+				}
+			} catch(RuntimeException unavailable){}
+		}
 		String nativeChapter =
 			name.isEmpty() ? "" : InGameClanVerifier.chapterFor(client.getClanSettings(), name);
 		// The native clan settings may be briefly null during a world hop.
 		if (!name.isEmpty() && name.equals(session.account()) && nativeChapter.isEmpty() &&
 			client.getClanSettings() == null)
 			nativeChapter = session.nativeChapter();
+		final String priorLfgAccount = session.account();
 		if (session.observe(name, nativeChapter))
 		{
+			if (!priorLfgAccount.equals(name))
+			{
+				leaveLfgOnCharacterChange(priorLfgAccount, name);
+			}
 			banResyncReminder.reset();
 			banLoginReminder.reset();
 			if (!name.isEmpty())
@@ -2680,6 +3869,8 @@ public class FederationPlugin extends Plugin
 			panel.setOfficerSettingsEligible(permitted && liveAdminCapability("bans.sync") &&
 									 liveAdminCapability("bans.directory.view"));
 			panel.setGlobalBanSearchEligible(globalBanSearchSessionReady());
+						panel.setChapterConfigEligible(chapterConfigSessionReady());
+						probePointsEligibility();
 			if (wasOfficer && !permitted)
 			{
 				panel.clearOfficerEvidence();
@@ -2750,6 +3941,7 @@ public class FederationPlugin extends Plugin
 			chapterEventMemberSession = null;
 			banResyncReminder.reset();
 			banLoginReminder.reset();
+			leaveLfgOnCharacterChange(session.account(), "");
 			session.observe("", "");
 			eventReminders.clearFeeds();
 			officerAuthorized = false;
@@ -2842,8 +4034,59 @@ public class FederationPlugin extends Plugin
 			EmpireChatText.coloredGameMessage(message, java.awt.Color.RED));
 	}
 
+	/** Native OSRS clan invite announcements carry both recruiter and recruit. */
+	private void observeClanRecruitment(String raw)
+	{
+		if (client.getGameState()!=GameState.LOGGED_IN || !session.isEligible() ||
+			client.getClanSettings()==null || scheduler==null || scheduler.isShutdown())
+			return;
+		HolyEmpireRecruitmentSignal signal = HolyEmpireRecruitmentSignal.parse(raw);
+		if (signal==null)
+			return;
+		org.slf4j.LoggerFactory.getLogger(FederationPlugin.class)
+			.info("Holy Empire recruitment: native invitation announcement detected");
+		String chapter=InGameClanVerifier.recognizedChapter(client.getClanSettings().getName());
+		if (chapter.isEmpty() || !chapter.equals(session.nativeChapter()))
+			return;
+		final ChapterEventsClient.MemberSession authorized=chapterEventMemberSession;
+		if (authorized==null || !authorized.valid(chapter))
+		{
+			org.slf4j.LoggerFactory.getLogger(FederationPlugin.class)
+				.warn("Holy Empire recruitment: report not sent; verify Discord for the active chapter");
+			return;
+		}
+		// Every native invitation may be meaningful (including rapid reinvites).
+		// Server-side chapter/WOM identity and observer upserts safely deduplicate
+		// repeated reports, without losing fresh invitations or failed retries.
+		final String account=session.account();
+		final long generation=session.generation();
+		scheduler.execute(() -> {
+			if (authorized!=chapterEventMemberSession ||
+				!session.eligibleFor(account,generation))
+				return;
+			try
+			{
+				boolean accepted=HolyEmpireRecruitmentClient.observe(
+					chapter,signal,authorized,httpClient);
+				org.slf4j.LoggerFactory.getLogger(FederationPlugin.class)
+					.info(accepted
+						? "Holy Empire recruitment: report accepted by server; awaiting WOM validation"
+						: "Holy Empire recruitment: report not accepted (session or backend status)");
+			}
+			catch (java.io.IOException error)
+			{
+				// No character names, credentials or full URL in diagnostics.
+				org.slf4j.LoggerFactory.getLogger(FederationPlugin.class)
+					.warn("Holy Empire recruitment: server connection failed ({})",
+						error.getClass().getSimpleName());
+			}
+		});
+	}
+
 	@Subscribe public void onChatMessage(net.runelite.api.events.ChatMessage event)
 	{
+		if (event.getType()==net.runelite.api.ChatMessageType.CLAN_MESSAGE)
+			observeClanRecruitment(event.getMessage());
 		if ((event.getType()!=net.runelite.api.ChatMessageType.GAMEMESSAGE &&
 			event.getType()!=net.runelite.api.ChatMessageType.ENGINE) ||
 			client.getGameState()!=GameState.LOGGED_IN || !session.isEligible() ||
@@ -3719,6 +4962,19 @@ public class FederationPlugin extends Plugin
 		}
 	}
 
+	private void refreshEnemyDirectory()
+	{
+		try
+		{
+			enemyClanMembers = EnemyClanDirectory.fetch(httpClient);
+		}
+		catch (java.io.IOException unavailable)
+		{
+			// Never use stale names as evidence of enemy-clan membership.
+			enemyClanMembers = java.util.Collections.emptySet();
+		}
+	}
+
 	// Player Indicators decorates menus at default priority. Apply the CC tag last.
 	@Subscribe(priority = -1.0f) public void onClientTick(ClientTick e)
 	{
@@ -3731,29 +4987,34 @@ public class FederationPlugin extends Plugin
 		{
 			return;
 		}
-		// A matching banned player gets a visible warning in the native Recruit
-		// menu itself, before the click. Private details never reach non-officers.
+		// Warn on EVERY world-player right-click, including when no Clan
+		// Vexillum is equipped and the native Recruit option is absent.
+		// Public ban warnings intentionally exclude current Empire roster
+		// members. Only a live, authorized key holder may see their private
+		// ban matches, and no chapter/reason is leaked to non-keys.
 		FederationBanDirectoryClient.Snapshot recruitBans =
 			officerAuthorized && panel != null ? panel.freshRecruitmentBanDirectory() : null;
 		for (MenuEntry menu : client.getMenu().getMenuEntries())
 		{
 			Player candidate = menu.getPlayer();
-			String name = FederationRecruitmentGuard.recruitmentTarget(
-				menu.getOption(), candidate == null ? null : candidate.getName(), menu.getTarget());
+			if (candidate == null || candidate.getName() == null)
+			{
+				continue;
+			}
+			String name = FederationBanRegistry.validName(candidate.getName());
 			if (name == null)
 			{
 				continue;
 			}
-			boolean privateMatch =
+			boolean privateMatch = officerAuthorized && recruitBans != null &&
 				!FederationRecruitmentGuard.matchingChapters(recruitBans, name).isEmpty();
-			if (!privateMatch && !session.publicBanWarningMatch(currentAccount(), name))
+			boolean publicMatch = session.publicBanWarningMatch(currentAccount(), name);
+			boolean enemyMatch = EnemyClanDirectory.contains(enemyClanMembers, name);
+			String updated = HolyEmpirePlayerWarnings.append(menu.getTarget(),
+				privateMatch || publicMatch, enemyMatch);
+			if (updated != null && !updated.equals(menu.getTarget()))
 			{
-				continue;
-			}
-			String target = menu.getTarget();
-			if (target != null && !target.contains("[BAN-LIST WARNING]"))
-			{
-				menu.setTarget(target + " <col=ff5555>[BAN-LIST WARNING]</col>");
+				menu.setTarget(updated);
 			}
 		}
 		// Suppress custom chapter tags and rank markers in all PvP areas.
