@@ -31,6 +31,7 @@ import javax.swing.text.SimpleAttributeSet;
 import javax.swing.text.StyleConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
+import static java.lang.System.nanoTime;
 
 /**
  * Small animated card showing a single Empire achievement at a time.
@@ -133,10 +134,10 @@ final class WomAchievementRotator extends JPanel
 		add(Box.createVerticalStrut(2));
 		add(footer);
 
-		timer = new Timer(TICK_MILLIS, event -> tick(System.nanoTime()));
+		timer = new Timer(TICK_MILLIS, event -> tick(nanoTime()));
 		timer.setCoalesce(true);
 		timer.setRepeats(true);
-		phaseStartNanos = System.nanoTime();
+		phaseStartNanos = nanoTime();
 		showEmpty("Loading collective WOM achievements...");
 	}
 
@@ -194,7 +195,7 @@ final class WomAchievementRotator extends JPanel
 		}
 		phase = Phase.HOLD;
 		opacity = 1f;
-		phaseStartNanos = System.nanoTime();
+		phaseStartNanos = nanoTime();
 		if (unmountedAtNanos != 0)
 			unmountedAtNanos = phaseStartNanos;
 		adjustTimer();
@@ -365,7 +366,7 @@ final class WomAchievementRotator extends JPanel
 		super.addNotify();
 		if (unmountedAtNanos != 0)
 		{
-			phaseStartNanos += Math.max(0, System.nanoTime() - unmountedAtNanos);
+			phaseStartNanos += Math.max(0, nanoTime() - unmountedAtNanos);
 			unmountedAtNanos = 0;
 		}
 		adjustTimer();
@@ -375,7 +376,7 @@ final class WomAchievementRotator extends JPanel
 	{
 		timer.stop();
 		if (unmountedAtNanos == 0)
-			unmountedAtNanos = System.nanoTime();
+			unmountedAtNanos = nanoTime();
 		super.removeNotify();
 	}
 

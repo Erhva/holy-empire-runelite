@@ -8,16 +8,15 @@ package org.holyempire.federation;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
+import static org.holyempire.federation.ValidationChecks.rejectIf;
 
 /**
  * Read-only enemy identification. Group 12431 is NOT added to the Empire
@@ -34,34 +33,22 @@ final class EnemyClanDirectory
 	static Set<String> parse(JsonObject document) throws IOException
 	{
 		long now = System.currentTimeMillis() / 1000L;
-		if (document == null || !document.has("schema_version") ||
+		rejectIf(document == null || !document.has("schema_version") ||
 			document.get("schema_version").getAsInt() != 1 ||
 			!document.has("group_id") ||
 			document.get("group_id").getAsInt() != WOM_GROUP_ID ||
 			!document.has("generated_at") ||
 			document.get("generated_at").getAsLong() > now ||
 			now - document.get("generated_at").getAsLong() > 3 * 3600L ||
-			!document.has("members") || !document.get("members").isJsonArray())
-		{
-			throw new IOException("Enemy clan directory is unavailable or stale");
-		}
+			!document.has("members") || !document.get("members").isJsonArray(), "Enemy clan directory is unavailable or stale");
 		JsonArray memberships = document.getAsJsonArray("members");
-		if (memberships.size() > 10000)
-		{
-			throw new IOException("Enemy clan directory too large");
-		}
+		rejectIf(memberships.size() > 10000, "Enemy clan directory too large");
 		Set<String> result = new HashSet<>();
 		for (JsonElement item : memberships)
 		{
-			if (!item.isJsonPrimitive())
-			{
-				throw new IOException("Invalid enemy clan name");
-			}
+			rejectIf(!item.isJsonPrimitive(), "Invalid enemy clan name");
 			String name = item.getAsString();
-			if (FederationBanRegistry.validName(name) == null)
-			{
-				throw new IOException("Invalid enemy clan name");
-			}
+			rejectIf(FederationBanRegistry.validName(name) == null, "Invalid enemy clan name");
 			result.add(WomDirectoryClient.normalize(name));
 		}
 		return Collections.unmodifiableSet(result);
@@ -74,23 +61,13 @@ final class EnemyClanDirectory
 			.header("User-Agent", "HolyEmpire-EnemyDirectory/1.0").build();
 		try (Response response = http.newCall(request).execute())
 		{
-			if (!response.isSuccessful() || response.body() == null)
-			{
-				throw new IOException("Enemy directory unavailable");
-			}
-			if (response.body().contentLength() > 196608)
-			{
-				throw new IOException("Enemy clan directory too large");
-			}
+			rejectIf(!response.isSuccessful() || response.body() == null, "Enemy directory unavailable");
+			rejectIf(response.body().contentLength() > 196608, "Enemy clan directory too large");
 			try (InputStream stream = response.body().byteStream())
 			{
 				byte[] bytes = stream.readNBytes(196609);
-				if (bytes.length > 196608)
-				{
-					throw new IOException("Enemy clan directory too large");
-				}
-				return parse(new JsonParser().parse(
-					new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject());
+				rejectIf(bytes.length > 196608, "Enemy clan directory too large");
+				return parse(JsonFields.parseObject(bytes));
 			}
 			catch (RuntimeException invalid)
 			{

@@ -9,7 +9,6 @@ package org.holyempire.federation;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.util.LinkedHashSet;
-import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
@@ -20,6 +19,7 @@ import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import static javax.swing.Box.createVerticalStrut;
 
 /** Centered post-sync workflow. Neither storing nor posting occurs on form creation. */
 final class FederationBanReasonDialog
@@ -70,16 +70,16 @@ final class FederationBanReasonDialog
 			panel.setName("holyEmpireBanReasonForm");
 			panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
 			panel.add(SwingTextSafety.plainLabel(receipt.message));
-			panel.add(Box.createVerticalStrut(8));
+			panel.add(createVerticalStrut(8));
 			panel.add(SwingTextSafety.plainLabel(
 				"Add a staff-only ban reason for any synced user (new bans first)."));
-			panel.add(Box.createVerticalStrut(7));
+			panel.add(createVerticalStrut(7));
 			panel.add(SwingTextSafety.plainLabel("Banned RuneScape username"));
 			panel.add(player);
-			panel.add(Box.createVerticalStrut(6));
+			panel.add(createVerticalStrut(6));
 			panel.add(SwingTextSafety.plainLabel("Category"));
 			panel.add(category);
-			panel.add(Box.createVerticalStrut(6));
+			panel.add(createVerticalStrut(6));
 			panel.add(SwingTextSafety.plainLabel("Reason (optional)"));
 			reason.setLineWrap(true);
 			reason.setWrapStyleWord(true);
@@ -94,7 +94,7 @@ final class FederationBanReasonDialog
 				@Override public void removeUpdate(DocumentEvent e) { update(); }
 				@Override public void changedUpdate(DocumentEvent e) { update(); }
 			});
-			panel.add(Box.createVerticalStrut(9));
+			panel.add(createVerticalStrut(9));
 			panel.add(publish);
 			panel.add(SwingTextSafety.plainLabel(
 				"Posting is optional and requires your explicit confirmation."));

@@ -14,6 +14,7 @@ import java.util.Set;
 import java.util.Collections;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import static com.google.common.base.Strings.isNullOrEmpty;
 
 /** Render selected blue CC tags after Player Indicators preserves player-name styling. */
 final class FederationMenuTags
@@ -41,7 +42,7 @@ final class FederationMenuTags
 			return target;
 		}
 		String canonical = String.join(", ", clans).replaceAll("[<>\\r\\n]", "");
-		String display = displayName == null || displayName.isEmpty() ? canonical : displayName;
+		String display = isNullOrEmpty(displayName) ? canonical : displayName;
 		if (canonical.isEmpty())
 		{
 			return target;

@@ -9,7 +9,6 @@ package org.holyempire.federation;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -20,6 +19,8 @@ import java.util.Set;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
+import static org.holyempire.federation.ValidationChecks.rejectIf;
+import static org.holyempire.federation.JsonFields.requiredString;
 
 /**
  * Fetches an identity-free public snapshot from our roster host, NEVER from
@@ -182,15 +183,9 @@ final class DiscordEventsClient
 		Request request = builder.build();
 		try (Response response = bounded.newCall(request).execute())
 		{
-			if (response.code() != 200)
-			{
-				throw new IOException("Events server returned HTTP " + response.code());
-			}
+			BoundedHttp.requireOk(response, "Events server returned HTTP ", "");
 			String type = response.header("Content-Type", "");
-			if (!type.toLowerCase(java.util.Locale.ROOT).startsWith("application/json"))
-			{
-				throw new IOException("Events response was not JSON");
-			}
+			rejectIf(!type.toLowerCase(java.util.Locale.ROOT).startsWith("application/json"), "Events response was not JSON");
 			byte[] payload = BoundedHttp.read(response.body(), MAX_BYTES,
 				"Events feed exceeds limit", "Events feed exceeds limit");
 			return parse(new String(payload, java.nio.charset.StandardCharsets.UTF_8),
@@ -205,45 +200,30 @@ final class DiscordEventsClient
 
 	static Snapshot parse(String json, Instant now, String expectedGuild) throws IOException
 	{
-		if (json == null || json.length() > MAX_BYTES)
-		{
-			throw new IOException("Events document too large");
-		}
+		rejectIf(json == null || json.length() > MAX_BYTES, "Events document too large");
 		try
 		{
-			JsonObject doc = new JsonParser().parse(json).getAsJsonObject();
-			if (doc.get("schema_version").getAsInt() != 1 ||
-				!"holy-empire-discord-events".equals(doc.get("kind").getAsString()))
-			{
-				throw new IOException("Unsupported Discord events feed");
-			}
-			String guild = doc.get("guild_id").getAsString();
-			if (!snowflake(guild) || (expectedGuild != null && !expectedGuild.equals(guild)))
-			{
-				throw new IOException("Discord events from unexpected server");
-			}
+			JsonObject doc = JsonFields.parseObject(json);
+			rejectIf(doc.get("schema_version").getAsInt() != 1 ||
+				!"holy-empire-discord-events".equals(requiredString(doc, "kind")), "Unsupported Discord events feed");
+			String guild = requiredString(doc, "guild_id");
+			rejectIf(!snowflake(guild) || (expectedGuild != null && !expectedGuild.equals(guild)), "Discord events from unexpected server");
 			long generatedAt = doc.get("generated_at").getAsLong();
-			if (generatedAt > now.getEpochSecond() + 300 ||
-				generatedAt < now.getEpochSecond() - MAX_AGE_SECONDS)
-			{
-				throw new IOException("Discord events feed is stale");
-			}
+			rejectIf(generatedAt > now.getEpochSecond() + 300 ||
+				generatedAt < now.getEpochSecond() - MAX_AGE_SECONDS, "Discord events feed is stale");
 			JsonArray rawEvents = doc.getAsJsonArray("events");
-			if (rawEvents == null || rawEvents.size() > 160)
-			{
-				throw new IOException("Invalid Discord events count");
-			}
+			rejectIf(rawEvents == null || rawEvents.size() > 160, "Invalid Discord events count");
 			List<Event> events = new ArrayList<>();
 			Set<String> ids = new HashSet<>();
 			for (JsonElement value : rawEvents)
 			{
 				JsonObject item = value.getAsJsonObject();
-				String id = item.get("id").getAsString();
+				String id = requiredString(item, "id");
 				String name = text(item, "name", 100);
 				String description = text(item, "description", 1200);
 				String location = text(item, "location", 120);
-				String status = item.get("status").getAsString();
-				String link = item.get("url").getAsString();
+				String status = requiredString(item, "status");
+				String link = requiredString(item, "url");
 				if (!snowflake(id) || !ids.add(id) || name.isEmpty() ||
 					(!"scheduled".equals(status) && !"live".equals(status) &&
 					 !"completed".equals(status)) ||
@@ -251,41 +231,28 @@ final class DiscordEventsClient
 				{
 					throw new IOException("Invalid Discord event record");
 				}
-				Instant start = Instant.parse(item.get("start_time").getAsString());
+				Instant start = Instant.parse(requiredString(item, "start_time"));
 				Instant end = item.get("end_time").isJsonNull()
 								  ? null
-								  : Instant.parse(item.get("end_time").getAsString());
-				if (start.isAfter(now.plusSeconds(366L * 86400)) ||
+								  : Instant.parse(requiredString(item, "end_time"));
+				rejectIf(start.isAfter(now.plusSeconds(366L * 86400)) ||
 					start.isBefore(now.minusSeconds(366L * 86400)) ||
-					(end != null && end.isBefore(now.minusSeconds(366L * 86400))))
-				{
-					throw new IOException("Invalid Discord event date");
-				}
+					(end != null && end.isBefore(now.minusSeconds(366L * 86400))), "Invalid Discord event date");
 				String cover = "";
 				if (item.has("image_url"))
 				{
-					if (!item.get("image_url").isJsonPrimitive() ||
-						!item.get("image_url").getAsJsonPrimitive().isString())
-						throw new IOException("Invalid Empire scheduled-event image");
-					cover = item.get("image_url").getAsString();
-					if (!EventImageLoader.approvedPublicUrl(cover, id))
-					{
-						throw new IOException("Unexpected Empire event cover image");
-					}
+					rejectIf(!item.get("image_url").isJsonPrimitive() ||
+						!item.get("image_url").getAsJsonPrimitive().isString(), "Invalid Empire scheduled-event image");
+					cover = requiredString(item, "image_url");
+					rejectIf(!EventImageLoader.approvedPublicUrl(cover, id), "Unexpected Empire event cover image");
 				}
 				int interested = -1;
 				if (item.has("interested"))
 				{
 					JsonElement count = item.get("interested");
-					if (!count.isJsonPrimitive() || !count.getAsJsonPrimitive().isNumber())
-					{
-						throw new IOException("Invalid Empire event interested count");
-					}
+					rejectIf(!count.isJsonPrimitive() || !count.getAsJsonPrimitive().isNumber(), "Invalid Empire event interested count");
 					interested = count.getAsInt();
-					if (interested < 0 || interested > 10000000)
-					{
-						throw new IOException("Invalid Empire event interested count");
-					}
+					rejectIf(interested < 0 || interested > 10000000, "Invalid Empire event interested count");
 				}
 				events.add(new Event("empire", "", id, name, description, status, location, start,
 									 end, link, cover, 0, 0, 0, "", interested));
@@ -310,10 +277,7 @@ final class DiscordEventsClient
 	private static String text(JsonObject obj, String key, int limit) throws IOException
 	{
 		String value = obj.get(key).getAsString();
-		if (value.length() > limit)
-		{
-			throw new IOException("Invalid Discord event text length");
-		}
+		rejectIf(value.length() > limit, "Invalid Discord event text length");
 		return value;
 	}
 }

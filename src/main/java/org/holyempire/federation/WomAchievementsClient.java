@@ -10,15 +10,11 @@ package org.holyempire.federation;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.LinkOption;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -33,6 +29,7 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
+import static org.holyempire.federation.ValidationChecks.rejectIf;
 
 /** Read the shared server cache; never call WOM directly from every RuneLite user. */
 final class WomAchievementsClient
@@ -85,8 +82,7 @@ final class WomAchievementsClient
 	static Snapshot fetch(OkHttpClient http, Filepath cache) throws IOException
 	{
 		String origin = ChapterEventsClient.origin();
-		if (!ChapterEventsClient.acceptedChapterOrigin(origin))
-			throw new IOException("Untrusted WOM achievement origin");
+		rejectIf(!ChapterEventsClient.acceptedChapterOrigin(origin), "Untrusted WOM achievement origin");
 		Request request = new Request.Builder()
 							  .url(origin + "/v1/empire-comms/achievements")
 							  .header("Accept", "application/json")
@@ -95,20 +91,17 @@ final class WomAchievementsClient
 		OkHttpClient bounded = BoundedHttp.client(http, 5, 8);
 		try (Response response = bounded.newCall(request).execute())
 		{
-			if (response.code() != 200 || !response.header("Content-Type", "")
+			rejectIf(response.code() != 200 || !response.header("Content-Type", "")
 											   .toLowerCase(Locale.ROOT)
-											   .startsWith("application/json"))
-				throw new IOException("WOM achievements temporarily unavailable");
+											   .startsWith("application/json"), "WOM achievements temporarily unavailable");
 			ResponseBody body = response.body();
-			if (body == null || body.contentLength() > 64_000)
-				throw new IOException("WOM achievements too large");
+			rejectIf(body == null || body.contentLength() > 64_000, "WOM achievements too large");
 			byte[] payload;
 			try (InputStream stream = body.byteStream())
 			{
 				payload = stream.readNBytes(64_001);
 			}
-			if (payload.length > 64_000)
-				throw new IOException("WOM achievements too large");
+			rejectIf(payload.length > 64_000, "WOM achievements too large");
 			Snapshot result = parse(payload, Instant.now());
 			if (cache != null)
 			{
@@ -149,38 +142,18 @@ final class WomAchievementsClient
 
 	static void writeCached(Filepath cache, byte[] validated) throws IOException
 	{
-		if (cache == null || validated == null || validated.length < 1 || validated.length > 64_000)
-			throw new IOException("Invalid WOM achievement cache");
+		rejectIf(cache == null || validated == null || validated.length < 1 || validated.length > 64_000, "Invalid WOM achievement cache");
 		cache.getParent().createDirectories();
-		Filepath temp = cache.getParent().createTempFile("holy-empire-achievements-", ".tmp");
-		try
-		{
-			temp.write(validated, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING);
-			try
-			{
-				temp.moveTo(cache, StandardCopyOption.ATOMIC_MOVE,
-							StandardCopyOption.REPLACE_EXISTING);
-			}
-			catch (AtomicMoveNotSupportedException error)
-			{
-				temp.moveTo(cache, StandardCopyOption.REPLACE_EXISTING);
-			}
-		}
-		finally
-		{
-			temp.deleteIfExists();
-		}
+		AtomicPluginFile.write(cache.getParent(), cache, validated, "holy-empire-achievements-", false);
 	}
 
 	private static String text(JsonObject doc, String key, int limit, String pattern)
 		throws IOException
 	{
 		JsonElement value = doc.get(key);
-		if (value == null || !value.isJsonPrimitive())
-			throw new IOException("Invalid WOM achievement text");
+		rejectIf(value == null || !value.isJsonPrimitive(), "Invalid WOM achievement text");
 		String result = value.getAsString();
-		if (result.isEmpty() || result.length() > limit || !result.matches(pattern))
-			throw new IOException("Invalid WOM achievement text");
+		rejectIf(result.isEmpty() || result.length() > limit || !result.matches(pattern), "Invalid WOM achievement text");
 		return result;
 	}
 
@@ -189,18 +162,15 @@ final class WomAchievementsClient
 		try
 		{
 			JsonObject doc =
-				new JsonParser().parse(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
-			if (doc.get("schema_version").getAsInt() != 1 ||
+				JsonFields.parseObject(bytes);
+			rejectIf(doc.get("schema_version").getAsInt() != 1 ||
 				!"holy-empire-wom-achievements".equals(doc.get("kind").getAsString()) ||
-				doc.get("window_hours").getAsInt() != 24)
-				throw new IOException("Unsupported WOM achievements feed");
+				doc.get("window_hours").getAsInt() != 24, "Unsupported WOM achievements feed");
 			long now = current.getEpochSecond();
 			long generated = doc.get("generated_at").getAsLong();
-			if (generated > now + 300 || generated < now - 7200)
-				throw new IOException("WOM achievements feed stale");
+			rejectIf(generated > now + 300 || generated < now - 7200, "WOM achievements feed stale");
 			JsonArray entries = doc.getAsJsonArray("entries");
-			if (entries == null || entries.size() > 120)
-				throw new IOException("WOM achievements list malformed");
+			rejectIf(entries == null || entries.size() > 120, "WOM achievements list malformed");
 			List<Achievement> output = new ArrayList<>();
 			Set<String> dedup = new HashSet<>();
 			for (JsonElement element : entries)

@@ -9,7 +9,6 @@ package org.holyempire.federation;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -20,12 +19,13 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
-import okhttp3.RequestBody;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
+import static org.holyempire.federation.ValidationChecks.rejectIf;
+import static org.holyempire.federation.JsonFields.requiredInt;
+import static com.google.common.base.Strings.isNullOrEmpty;
 
 /** One explicit chapter-admin upload; no automatic player collection or retries. */
 final class FederationBanUploadClient
@@ -61,7 +61,7 @@ final class FederationBanUploadClient
 				return false;
 			}
 			String path = uri.getRawPath();
-			if (path != null && !path.isEmpty() && !path.equals("/"))
+			if (!isNullOrEmpty(path) && !path.equals("/"))
 			{
 				return false;
 			}
@@ -125,7 +125,7 @@ final class FederationBanUploadClient
 			new Request.Builder()
 				.url(normalized + "/v1/ban-sync")
 				.header("Authorization", "Bearer " + token)
-				.post(RequestBody.create(MediaType.parse("application/json; charset=utf-8"), body))
+				.post(BoundedHttp.utf8JsonBody(body))
 				.build();
 		try (Response response = bounded.newCall(request).execute())
 		{
@@ -151,36 +151,22 @@ final class FederationBanUploadClient
 					"Ban sync is temporarily rate-limited (HTTP 429). "
 					+ "This upload did not change the central ban list. " + detail);
 			}
-			if (response.code() != 200)
-			{
-				throw new IOException("Ban-sync server refused upload (HTTP " +
-											  response.code() + ").");
-			}
+			BoundedHttp.requireOk(response, "Ban-sync server refused upload (HTTP ", ").");
 			ResponseBody responseBody = response.body();
-			if (responseBody == null || responseBody.contentLength() > 2048)
-			{
-				throw new IOException("Ban-sync acknowledgement missing or too large.");
-			}
+			rejectIf(responseBody == null || responseBody.contentLength() > 2048, "Ban-sync acknowledgement missing or too large.");
 			byte[] data;
 			try (InputStream stream = responseBody.byteStream())
 			{
 				data = stream.readNBytes(2049);
 			}
-			if (data.length > 2048)
-			{
-				throw new IOException("Ban-sync acknowledgement too large.");
-			}
+			rejectIf(data.length > 2048, "Ban-sync acknowledgement too large.");
 			JsonObject result =
-				new JsonParser().parse(new String(data, StandardCharsets.UTF_8)).getAsJsonObject();
-			if (!result.has("ok") || !result.get("ok").getAsBoolean() ||
+				JsonFields.parseObject(data);
+			rejectIf(!result.has("ok") || !result.get("ok").getAsBoolean() ||
 				!capture.chapter.equals(result.get("chapter").getAsString()) ||
-				result.get("count").getAsInt() != capture.names.size())
-			{
-				throw new IOException("Ban-sync acknowledgement did not match capture.");
-			}
-			int revision = result.get("revision").getAsInt();
-			if (revision < 1)
-				throw new IOException("Ban-sync revision was invalid.");
+				requiredInt(result, "count") != capture.names.size(), "Ban-sync acknowledgement did not match capture.");
+			int revision = requiredInt(result, "revision");
+			rejectIf(revision < 1, "Ban-sync revision was invalid.");
 			Set<String> available = new HashSet<>();
 			for (String name : capture.names)
 				available.add(WomDirectoryClient.normalize(name));
@@ -189,22 +175,19 @@ final class FederationBanUploadClient
 			if (result.has("new_bans"))
 			{
 				JsonArray additions = result.getAsJsonArray("new_bans");
-				if (additions == null || additions.size() > capture.names.size())
-					throw new IOException("Invalid synced ban changes.");
+				rejectIf(additions == null || additions.size() > capture.names.size(), "Invalid synced ban changes.");
 				for (com.google.gson.JsonElement element : additions)
 				{
 					String name = element.getAsString();
 					String normalizedName = WomDirectoryClient.normalize(name);
-					if (FederationBanRegistry.validName(name) == null ||
-						!available.contains(normalizedName) || !seen.add(normalizedName))
-						throw new IOException("Unexpected synced ban name.");
+					rejectIf(FederationBanRegistry.validName(name) == null ||
+						!available.contains(normalizedName) || !seen.add(normalizedName), "Unexpected synced ban name.");
 					fresh.add(name);
 				}
 			}
 			int removed = result.has("removed_bans")
-				? result.get("removed_bans").getAsInt() : 0;
-			if (removed < 0 || removed > FederationBanRegistry.MAX_PER_CHAPTER)
-				throw new IOException("Invalid removed-ban count.");
+				? requiredInt(result, "removed_bans") : 0;
+			rejectIf(removed < 0 || removed > FederationBanRegistry.MAX_PER_CHAPTER, "Invalid removed-ban count.");
 			String message = "Synced " + capture.names.size() + " bans for " +
 				capture.chapter + " (revision " + revision + ").";
 			if (removed > 0)

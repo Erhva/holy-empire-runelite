@@ -15,6 +15,7 @@ import net.runelite.api.MenuAction;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.widgets.WidgetUtil;
 import net.runelite.client.util.Text;
+import static com.google.common.base.Strings.isNullOrEmpty;
 
 /**
  * Resolve chat-menu player names without relying on a world Player object.
@@ -131,6 +132,6 @@ final class FederationChatMenuTags
 	private static boolean member(String key, Map<String, List<String>> roster)
 	{
 		List<String> chapters = roster.get(key);
-		return key != null && !key.isEmpty() && chapters != null && !chapters.isEmpty();
+		return !isNullOrEmpty(key) && chapters != null && !chapters.isEmpty();
 	}
 }

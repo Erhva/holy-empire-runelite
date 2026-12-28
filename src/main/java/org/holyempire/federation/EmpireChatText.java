@@ -13,6 +13,7 @@ import net.runelite.api.ChatMessageType;
 import net.runelite.client.chat.ChatMessageBuilder;
 import net.runelite.client.chat.QueuedMessage;
 import net.runelite.client.util.Text;
+import static com.google.common.base.Strings.isNullOrEmpty;
 
 /** One safe Jagex-chat formatting path for all user-visible Empire notices. */
 final class EmpireChatText
@@ -26,7 +27,7 @@ final class EmpireChatText
 	 * only game-chat messages are converted to readable ASCII. */
 	static String readableGameText(String source)
 	{
-		if (source == null || source.isEmpty())
+		if (isNullOrEmpty(source))
 		{
 			return "";
 		}

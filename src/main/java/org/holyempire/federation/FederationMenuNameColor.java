@@ -10,6 +10,7 @@ import java.awt.Color;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import static com.google.common.base.Strings.isNullOrEmpty;
 
 /** Recolor only the world-player identity, leaving ranks and other menu styling intact. */
 final class FederationMenuNameColor
@@ -32,7 +33,7 @@ final class FederationMenuNameColor
 
 	static String apply(String target, String playerName, Color color)
 	{
-		if (target == null || playerName == null || playerName.isEmpty() || color == null)
+		if (target == null || isNullOrEmpty(playerName) || color == null)
 		{
 			return target;
 		}

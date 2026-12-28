@@ -5,6 +5,8 @@
  */
 package org.holyempire.federation;
 
+import static com.google.common.base.Strings.isNullOrEmpty;
+
 /**
  * Login-scoped, chapter-scoped notification gate for officers.
  * A zero-entry chapter with a snapshot is synchronized; missing metadata is
@@ -34,8 +36,7 @@ final class FederationBanLoginReminder
 
 	synchronized boolean claim(String name, long currentGeneration, String currentChapter)
 	{
-		if (name == null || name.isEmpty() || currentChapter == null ||
-			currentChapter.isEmpty() || FederationBanRegistry.officialChapter(currentChapter) == null)
+		if (isNullOrEmpty(name) || isNullOrEmpty(currentChapter) || FederationBanRegistry.officialChapter(currentChapter) == null)
 		{
 			return false;
 		}

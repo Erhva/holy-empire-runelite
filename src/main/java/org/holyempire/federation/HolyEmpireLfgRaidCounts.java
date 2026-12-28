@@ -18,6 +18,7 @@ import net.runelite.api.widgets.Widget;
 import net.runelite.client.hiscore.HiscoreClient;
 import net.runelite.client.hiscore.HiscoreResult;
 import net.runelite.client.hiscore.HiscoreSkill;
+import static com.google.common.base.Strings.isNullOrEmpty;
 
 final class HolyEmpireLfgRaidCounts
 {
@@ -27,10 +28,6 @@ final class HolyEmpireLfgRaidCounts
 		final String source;
 		final Map<String, Integer> modes;
 
-		Count(int value, String source)
-		{
-			this(value, source, Collections.emptyMap());
-		}
 
 		Count(int value, String source, Map<String, Integer> modes)
 		{
@@ -85,7 +82,7 @@ final class HolyEmpireLfgRaidCounts
 			return;
 		}
 		String s = w.getText();
-		if (s != null && !s.isEmpty())
+		if (!isNullOrEmpty(s))
 		{
 			text.append(s).append('\n');
 		}

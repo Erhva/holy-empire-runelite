@@ -15,6 +15,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import static org.holyempire.federation.JsonFields.requiredString;
 
 /**
  * Client-side event attendance view. The saved report is a read-only baseline;
@@ -71,7 +72,7 @@ final class HolyEmpireAttendanceCumulative
 	{
 		if (report == null || !report.has("event_id") || number <= 0)
 			throw new IllegalArgumentException("Invalid stored event report");
-		String event=report.get("event_id").getAsString();
+		String event=requiredString(report, "event_id");
 		JsonArray entries=report.getAsJsonArray("attendees");
 		if (entries == null || entries.size() > 2000)
 			throw new IllegalArgumentException("Invalid event member list");
@@ -79,8 +80,8 @@ final class HolyEmpireAttendanceCumulative
 		for (JsonElement entry : entries)
 		{
 			JsonObject row=entry.getAsJsonObject();
-			String name=WomDirectoryClient.normalize(row.get("rsn").getAsString());
-			String chapter=row.get("chapter").getAsString();
+			String name=WomDirectoryClient.normalize(requiredString(row, "rsn"));
+			String chapter=requiredString(row, "chapter");
 			long ticks=row.get("ticks").getAsLong();
 			long lastSeen=row.get("last_seen").getAsLong();
 			if (!name.matches("[a-z0-9 _-]{1,12}") ||

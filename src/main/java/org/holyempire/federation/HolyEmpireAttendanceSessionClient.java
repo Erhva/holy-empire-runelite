@@ -8,14 +8,13 @@
 package org.holyempire.federation;
 
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
-import okhttp3.RequestBody;
 import okhttp3.Response;
+import static org.holyempire.federation.ValidationChecks.rejectIf;
+import static org.holyempire.federation.JsonFields.requiredString;
 
 /** Server-owned event attendance lease. No game input, no public CDN or local claims. */
 final class HolyEmpireAttendanceSessionClient
@@ -65,8 +64,7 @@ final class HolyEmpireAttendanceSessionClient
 			!eventId.matches("(?:[0-9a-f]{32}|[0-9]{15,22})"))
 			throw new IOException("Invalid event attendance session request");
 		String origin = ChapterEventsClient.origin();
-		if (!ChapterEventsClient.acceptedChapterOrigin(origin))
-			throw new IOException("Trusted Holy Empire event service required");
+		rejectIf(!ChapterEventsClient.acceptedChapterOrigin(origin), "Trusted Holy Empire event service required");
 		JsonObject payload = new JsonObject();
 		payload.addProperty("action", action);
 		payload.addProperty("event_id", eventId);
@@ -75,34 +73,31 @@ final class HolyEmpireAttendanceSessionClient
 		byte[] bytes = payload.toString().getBytes(StandardCharsets.UTF_8);
 		OkHttpClient bounded = BoundedHttp.client(http, 5, 10);
 		Request request = BoundedHttp.authorizedJsonPost(origin + PATH, member.token,
-			RequestBody.create(MediaType.parse("application/json"), bytes));
+			BoundedHttp.jsonBody(bytes));
 		try (Response response = bounded.newCall(request).execute())
 		{
 			byte[] raw = BoundedHttp.read(response.body(), 4096,
 				"Invalid event attendance response", "Event attendance response too large");
 			try
 			{
-				JsonObject result = new JsonParser()
-										.parse(new String(raw, StandardCharsets.UTF_8))
-										.getAsJsonObject();
+				JsonObject result = JsonFields.parseObject(raw);
 				if (response.code() != 200)
 				{
 					String explanation =
 						result.has("error")
-							? result.get("error").getAsString()
+							? requiredString(result, "error")
 							: "Event attendance service returned HTTP " + response.code();
 					if (explanation.length() > 240)
 						explanation = explanation.substring(0, 240);
 					throw new Rejected(response.code(), explanation);
 				}
-				String status = result.get("status").getAsString();
+				String status = requiredString(result, "status");
 				String observer =
-					result.has("observer") ? result.get("observer").getAsString() : "";
+					result.has("observer") ? requiredString(result, "observer") : "";
 				boolean own = JsonFields.flag(result, "own_session");
-				if (!("started".equals(status) || "active".equals(status) ||
+				rejectIf(!("started".equals(status) || "active".equals(status) ||
 					  "finished".equals(status) || "idle".equals(status)) ||
-					observer.length() > 64)
-					throw new IOException("Invalid attendance server confirmation");
+					observer.length() > 64, "Invalid attendance server confirmation");
 				return new Result(status, observer, own);
 			}
 			catch (Rejected rejected)

@@ -10,7 +10,6 @@ package org.holyempire.federation;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -18,11 +17,11 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
-import okhttp3.RequestBody;
 import okhttp3.Response;
+import static org.holyempire.federation.ValidationChecks.rejectIf;
+import static org.holyempire.federation.JsonFields.requiredString;
 
 /**
  * Read-only combined private ban view. Retrieved only with a verified officer's
@@ -115,75 +114,51 @@ final class FederationBanDirectoryClient
 		requestJson.addProperty("mode", "list");
 		OkHttpClient bounded = BoundedHttp.client(client, 5, 8);
 		Request request =
-			new Request.Builder()
-				.url(base.replaceAll("/+$", "") + "/v1/ban-check")
-				.post(RequestBody.create(MediaType.parse("application/json; charset=utf-8"),
-										 requestJson.toString().getBytes(StandardCharsets.UTF_8)))
-				.header("Authorization", "Bearer " + bearer)
-				.header("Accept", "application/json")
-				.build();
+			BoundedHttp.authorizedJsonPost(base.replaceAll("/+$", "") + "/v1/ban-check", bearer,
+			BoundedHttp.utf8JsonBody(requestJson.toString().getBytes(StandardCharsets.UTF_8)));
 		try (Response response = bounded.newCall(request).execute())
 		{
-			if (response.code() != 200)
-			{
-				throw new IOException("Private ban directory returned HTTP " + response.code() +
-									  ".");
-			}
+			BoundedHttp.requireOk(response, "Private ban directory returned HTTP ", ".");
 			byte[] bytes = BoundedHttp.read(response.body(), MAX_RESPONSE,
 				"Private ban directory response too large.", "Private ban directory response too large.");
 			try
 			{
-				JsonObject document = new JsonParser()
-										  .parse(new String(bytes, StandardCharsets.UTF_8))
-										  .getAsJsonObject();
-				if (document.get("schema_version").getAsInt() != 1 ||
-					!"ban-list".equals(document.get("kind").getAsString()))
-				{
-					throw new IOException("Unexpected private ban directory schema.");
-				}
+				JsonObject document = JsonFields.parseObject(bytes);
+				rejectIf(document.get("schema_version").getAsInt() != 1 ||
+					!"ban-list".equals(requiredString(document, "kind")), "Unexpected private ban directory schema.");
 				JsonArray rawEntries = document.getAsJsonArray("entries");
 				JsonArray rawChapters = document.getAsJsonArray("snapshots");
-				if (rawEntries == null || rawEntries.size() > MAX_ENTRIES || rawChapters == null ||
-					rawChapters.size() > HolyEmpireChapterCatalog.ORDERED.size())
-				{
-					throw new IOException("Private ban directory exceeds safe limits.");
-				}
+				rejectIf(rawEntries == null || rawEntries.size() > MAX_ENTRIES || rawChapters == null ||
+					rawChapters.size() > HolyEmpireChapterCatalog.ORDERED.size(), "Private ban directory exceeds safe limits.");
 				Map<String, Chapter> chapters = new LinkedHashMap<>();
 				for (JsonElement element : rawChapters)
 				{
 					JsonObject row = element.getAsJsonObject();
-					String chapterName = row.get("chapter").getAsString();
+					String chapterName = requiredString(row, "chapter");
 					long when = row.get("captured_at").getAsLong();
 					int revision = row.get("revision").getAsInt();
-					if (FederationBanRegistry.officialChapter(chapterName) == null || when <= 0 ||
-						revision < 1 || chapters.containsKey(chapterName))
-					{
-						throw new IOException("Invalid chapter snapshot metadata.");
-					}
+					rejectIf(FederationBanRegistry.officialChapter(chapterName) == null || when <= 0 ||
+						revision < 1 || chapters.containsKey(chapterName), "Invalid chapter snapshot metadata.");
 					chapters.put(chapterName, new Chapter(chapterName, when, revision));
 				}
 				List<Entry> entries = new ArrayList<>();
 				for (JsonElement element : rawEntries)
 				{
 					JsonObject row = element.getAsJsonObject();
-					String from = row.get("chapter").getAsString();
-					String name = row.get("current_name").getAsString();
-					String identity = row.get("identity_status").getAsString();
+					String from = requiredString(row, "chapter");
+					String name = requiredString(row, "current_name");
+					String identity = requiredString(row, "identity_status");
 					long when = row.get("captured_at").getAsLong();
-					if (!chapters.containsKey(from) ||
+					rejectIf(!chapters.containsKey(from) ||
 						FederationBanRegistry.validName(name) == null ||
 						!(identity.equals("tracked") || identity.equals("unresolved")) ||
-						when != chapters.get(from).capturedAt)
-					{
-						throw new IOException("Invalid private ban directory entry.");
-					}
+						when != chapters.get(from).capturedAt, "Invalid private ban directory entry.");
 					String category = JsonFields.optionalString(row, "category", "");
 					String reason = JsonFields.optionalString(row, "reason", "");
 					String operator = JsonFields.optionalString(row, "reason_operator", "");
 					boolean published = JsonFields.flag(row, "discord_posted");
-					if ((!category.isEmpty() && !FederationBanReasonClient.CATEGORIES.contains(category)) ||
-						reason.length() > 400 || operator.length() > 32)
-						throw new IOException("Invalid private ban reason metadata.");
+					rejectIf((!category.isEmpty() && !FederationBanReasonClient.CATEGORIES.contains(category)) ||
+						reason.length() > 400 || operator.length() > 32, "Invalid private ban reason metadata.");
 					entries.add(new Entry(from, name, identity, when,
 						category, reason, operator, published));
 				}

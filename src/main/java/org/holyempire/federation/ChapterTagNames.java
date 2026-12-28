@@ -8,6 +8,7 @@ package org.holyempire.federation;
 
 import java.util.ArrayList;
 import java.util.List;
+import static com.google.common.base.Strings.isNullOrEmpty;
 
 /**
  * User-facing right-click abbreviations. The original WOM chapter identities
@@ -28,7 +29,7 @@ final class ChapterTagNames
 		List<String> display = new ArrayList<>();
 		for (String chapter : chapters)
 		{
-			if (chapter == null || chapter.isEmpty())
+			if (isNullOrEmpty(chapter))
 			{
 				continue;
 			}

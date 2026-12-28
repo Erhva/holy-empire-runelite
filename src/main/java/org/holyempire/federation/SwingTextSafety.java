@@ -8,6 +8,7 @@
 package org.holyempire.federation;
 
 import javax.swing.JLabel;
+import static com.google.common.base.Strings.isNullOrEmpty;
 
 /**
  * External text must never be interpreted as Swing HTML.
@@ -32,7 +33,7 @@ final class SwingTextSafety
 	 */
 	static String boxedTooltip(String source)
 	{
-		if (source == null || source.isEmpty()) return null;
+		if (isNullOrEmpty(source)) return null;
 		String value = source;
 		if (value.startsWith("<html>") && value.endsWith("</html>"))
 		{
@@ -49,7 +50,7 @@ final class SwingTextSafety
 	/** Escape author-supplied text literally, even if it resembles HTML. */
 	static String boxedPlainTooltip(String value)
 	{
-		if (value == null || value.isEmpty()) return null;
+		if (isNullOrEmpty(value)) return null;
 		StringBuilder body = new StringBuilder();
 		String limited = value.length() > 1100 ? value.substring(0, 1100) + "…" : value;
 		for (String line : limited.split("\\R", -1))

@@ -35,6 +35,7 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
+import static org.holyempire.federation.ValidationChecks.rejectIf;
 
 /**
  * Public chapter art only: immutable SHA-256 URLs at the source-defined Holy Empire
@@ -133,10 +134,7 @@ final class RemoteChapterImages
 		// The URI suffix is built locally using a validated digest, never a URL
 		// obtained from a remote chapter record.
 		URL url = CentralRosterClient.url(RosterEndpoint.baseUrl(), "/v2/icons/" + digest + ".png");
-		if (!isAllowedImageOrigin(url))
-		{
-			throw new IOException("Chapter artwork must stay on the Holy Empire origin");
-		}
+		rejectIf(!isAllowedImageOrigin(url), "Chapter artwork must stay on the Holy Empire origin");
 		Request request = new Request.Builder()
 							  .url(url)
 							  .get()
@@ -158,10 +156,7 @@ final class RemoteChapterImages
 			try (InputStream input = body.byteStream())
 			{
 				byte[] bytes = input.readNBytes(MAX_BYTES + 1);
-				if (bytes.length > MAX_BYTES || !matchesDigest(bytes, digest))
-				{
-					throw new IOException("Chapter artwork failed integrity check");
-				}
+				rejectIf(bytes.length > MAX_BYTES || !matchesDigest(bytes, digest), "Chapter artwork failed integrity check");
 				decode(bytes); // Validate before persisting any remotely supplied image.
 				return bytes;
 			}
@@ -188,23 +183,14 @@ final class RemoteChapterImages
 
 	static Icon decode(byte[] bytes) throws IOException
 	{
-		if (bytes.length < 33 || bytes.length > MAX_BYTES ||
+		rejectIf(bytes.length < 33 || bytes.length > MAX_BYTES ||
 			!Arrays.equals(Arrays.copyOf(bytes, PNG_SIGNATURE.length), PNG_SIGNATURE) ||
-			bytes[12] != 'I' || bytes[13] != 'H' || bytes[14] != 'D' || bytes[15] != 'R')
-		{
-			throw new IOException("Chapter image must be a bounded PNG");
-		}
+			bytes[12] != 'I' || bytes[13] != 'H' || bytes[14] != 'D' || bytes[15] != 'R', "Chapter image must be a bounded PNG");
 		int width = ByteBuffer.wrap(bytes, 16, 4).getInt();
 		int height = ByteBuffer.wrap(bytes, 20, 4).getInt();
-		if (width < 1 || width > MAX_DIMENSION || height < 1 || height > MAX_DIMENSION)
-		{
-			throw new IOException("Chapter image dimensions exceed limit");
-		}
+		rejectIf(width < 1 || width > MAX_DIMENSION || height < 1 || height > MAX_DIMENSION, "Chapter image dimensions exceed limit");
 		BufferedImage png = ImageIO.read(new ByteArrayInputStream(bytes));
-		if (png == null || png.getWidth() != width || png.getHeight() != height)
-		{
-			throw new IOException("Unreadable chapter PNG");
-		}
+		rejectIf(png == null || png.getWidth() != width || png.getHeight() != height, "Unreadable chapter PNG");
 		BufferedImage square = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
 		Graphics2D graphics = square.createGraphics();
 		double ratio = Math.min(1.0, Math.min(32.0 / width, 32.0 / height));

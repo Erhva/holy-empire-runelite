@@ -6,6 +6,8 @@
  */
 package org.holyempire.federation;
 
+import static com.google.common.base.Strings.isNullOrEmpty;
+
 /**
  * Exactly one initial calendar fetch for each roster-confirmed RuneScape
  * session. The game tick and the periodic WOM sync may both observe the
@@ -19,7 +21,7 @@ final class EmpireEventLoginRefreshGate
 
 	synchronized boolean claim(String currentAccount, long currentGeneration, boolean eligible)
 	{
-		if (!eligible || currentAccount == null || currentAccount.isEmpty())
+		if (!eligible || isNullOrEmpty(currentAccount))
 		{
 			return false;
 		}

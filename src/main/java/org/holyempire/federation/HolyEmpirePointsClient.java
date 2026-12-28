@@ -13,6 +13,9 @@ import java.util.Collections;
 import java.util.List;
 import okhttp3.OkHttpClient;
 import org.holyempire.federation.ChapterEventsClient.MemberSession;
+import static org.holyempire.federation.JsonFields.optionalString;
+import static com.google.common.base.Strings.isNullOrEmpty;
+import static com.google.common.base.Strings.nullToEmpty;
 
 /** Authenticated chapter admin Points client (synchronized with Discord /points). */
 final class HolyEmpirePointsClient
@@ -29,13 +32,13 @@ final class HolyEmpirePointsClient
 
 		MemberEntry(String rsn, int points, String rawRank, String currentRank, String eligibleRank, boolean promote)
 		{
-			this.rsn = rsn == null ? "" : rsn;
+			this.rsn = nullToEmpty(rsn);
 			this.points = Math.max(0, points);
-			this.currentRank = currentRank == null ? "" : currentRank;
-			this.rawRank = (rawRank != null && !rawRank.isEmpty())
+			this.currentRank = nullToEmpty(currentRank);
+			this.rawRank = (!isNullOrEmpty(rawRank))
 				? rawRank
 				: this.currentRank.toLowerCase(java.util.Locale.ROOT).replace(' ', '_');
-			this.eligibleRank = eligibleRank == null ? "" : eligibleRank;
+			this.eligibleRank = nullToEmpty(eligibleRank);
 			this.promote = promote;
 		}
 	}
@@ -49,8 +52,8 @@ final class HolyEmpirePointsClient
 
 		ReportEntry(String number, String title, int attendees, boolean awarded)
 		{
-			this.number = number == null ? "" : number;
-			this.title = title == null ? "" : title;
+			this.number = nullToEmpty(number);
+			this.title = nullToEmpty(title);
 			this.attendees = Math.max(0, attendees);
 			this.awarded = awarded;
 		}
@@ -69,11 +72,11 @@ final class HolyEmpirePointsClient
 				 List<MemberEntry> members, List<ReportEntry> reports, String message)
 		{
 			this.enabled = enabled;
-			this.chapter = chapter == null ? "" : chapter;
+			this.chapter = nullToEmpty(chapter);
 			this.pendingCount = Math.max(0, pendingCount);
 			this.members = members == null ? Collections.emptyList() : Collections.unmodifiableList(new ArrayList<>(members));
 			this.reports = reports == null ? Collections.emptyList() : Collections.unmodifiableList(new ArrayList<>(reports));
-			this.message = message == null ? "" : message;
+			this.message = nullToEmpty(message);
 		}
 	}
 
@@ -86,7 +89,7 @@ final class HolyEmpirePointsClient
 	{
 		JsonObject payload = new JsonObject();
 		payload.addProperty("action", "overview");
-		payload.addProperty("query", query == null ? "" : query.trim());
+		payload.addProperty("query", nullToEmpty(query).trim());
 		return parse(ChapterAdminRequest.post(ChapterAdminRequest.Kind.POINTS, session, payload, http));
 	}
 
@@ -96,9 +99,9 @@ final class HolyEmpirePointsClient
 	{
 		JsonObject payload = new JsonObject();
 		payload.addProperty("action", action);
-		payload.addProperty("rsn", rsn == null ? "" : rsn.trim());
+		payload.addProperty("rsn", nullToEmpty(rsn).trim());
 		payload.addProperty("amount", amount);
-		payload.addProperty("query", query == null ? "" : query.trim());
+		payload.addProperty("query", nullToEmpty(query).trim());
 		return parse(ChapterAdminRequest.post(ChapterAdminRequest.Kind.POINTS, session, payload, http));
 	}
 
@@ -108,9 +111,9 @@ final class HolyEmpirePointsClient
 	{
 		JsonObject payload = new JsonObject();
 		payload.addProperty("action", "award_attendance");
-		payload.addProperty("report", reportNumber == null ? "" : reportNumber.trim());
+		payload.addProperty("report", nullToEmpty(reportNumber).trim());
 		payload.addProperty("amount", amount);
-		payload.addProperty("query", query == null ? "" : query.trim());
+		payload.addProperty("query", nullToEmpty(query).trim());
 		return parse(ChapterAdminRequest.post(ChapterAdminRequest.Kind.POINTS, session, payload, http));
 	}
 
@@ -119,9 +122,9 @@ final class HolyEmpirePointsClient
 		try
 		{
 			boolean enabled = JsonFields.flag(root, "enabled");
-			String chapter = JsonFields.optionalString(root, "chapter", "");
+			String chapter = optionalString(root, "chapter", "");
 			int pendingCount = JsonFields.optionalInt(root, "pending_count", 0);
-			String message = JsonFields.optionalString(root, "message", "");
+			String message = optionalString(root, "message", "");
 			List<MemberEntry> members = new ArrayList<>();
 			if (root.has("members") && root.get("members").isJsonArray())
 			{
@@ -131,9 +134,9 @@ final class HolyEmpirePointsClient
 					members.add(new MemberEntry(
 						o.get("rsn").getAsString(),
 						o.get("points").getAsInt(),
-						JsonFields.optionalString(o, "raw_rank", ""),
-						JsonFields.optionalString(o, "current_rank", ""),
-						JsonFields.optionalString(o, "eligible_rank", ""),
+						optionalString(o, "raw_rank", ""),
+						optionalString(o, "current_rank", ""),
+						optionalString(o, "eligible_rank", ""),
 						JsonFields.flag(o, "promote")));
 				}
 			}
@@ -145,7 +148,7 @@ final class HolyEmpirePointsClient
 					JsonObject o = el.getAsJsonObject();
 					reports.add(new ReportEntry(
 						o.get("number").getAsString(),
-						JsonFields.optionalString(o, "title", "Attendance"),
+						optionalString(o, "title", "Attendance"),
 						o.has("attendees") ? o.get("attendees").getAsInt() : 0,
 						JsonFields.flag(o, "awarded")));
 				}

@@ -8,7 +8,6 @@ package org.holyempire.federation;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -20,12 +19,16 @@ import java.util.List;
 import java.util.Map;
 import net.runelite.api.Client;
 import net.runelite.api.Skill;
-import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
-import okhttp3.RequestBody;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
+import static java.util.Collections.unmodifiableList;
+import static org.holyempire.federation.JsonFields.optionalString;
+import static org.holyempire.federation.ValidationChecks.rejectIf;
+import static org.holyempire.federation.JsonFields.requiredString;
+import static com.google.common.base.Strings.isNullOrEmpty;
+import static com.google.common.base.Strings.nullToEmpty;
 
 /** Opt-in, WOM roster-gated LFG. No Discord, player scans or passive telemetry.
  * RuneLite RSN claims are not cryptographically attested by Jagex. */
@@ -101,7 +104,7 @@ final class HolyEmpireLfgClient
 			this.title = title;
 			this.combat = combat;
 			this.raid = raid;
-			this.skills = Collections.unmodifiableList(Arrays.asList(skills));
+			this.skills = unmodifiableList(Arrays.asList(skills));
 		}
 
 		@Override public String toString() { return title; }
@@ -161,7 +164,7 @@ final class HolyEmpireLfgClient
 		}
 		list=variants;
 		list.sort(java.util.Comparator.comparing(a -> a.title, String.CASE_INSENSITIVE_ORDER));
-		return Collections.unmodifiableList(list);
+		return unmodifiableList(list);
 	}
 
 	static Activity activity(String id)
@@ -189,11 +192,6 @@ final class HolyEmpireLfgClient
 		final String contactId;
 		final String gang;
 		Member(String rsn, String chapter, Map<String, Integer> skills, boolean mine,
-			   Integer combatLevel, Integer completions, String completionSource, Map<String,Integer> raidModes, String contactId)
-		{
-			this(rsn, chapter, skills, mine, combatLevel, completions, completionSource, raidModes, contactId, "");
-		}
-		Member(String rsn, String chapter, Map<String, Integer> skills, boolean mine,
 			   Integer combatLevel, Integer completions, String completionSource, Map<String,Integer> raidModes, String contactId, String gang)
 		{
 			this.rsn = rsn;
@@ -204,8 +202,8 @@ final class HolyEmpireLfgClient
 			this.completions = completions;
 			this.completionSource = completionSource;
 			this.raidModes = Collections.unmodifiableMap(raidModes);
-			this.contactId = contactId == null ? "" : contactId;
-			this.gang = gang == null ? "" : gang;
+			this.contactId = nullToEmpty(contactId);
+			this.gang = nullToEmpty(gang);
 		}
 
 		String skillSummary(Activity activity)
@@ -258,7 +256,7 @@ final class HolyEmpireLfgClient
 			this.activity = activity;
 			this.mine = mine;
 			this.requested = requested;
-			this.members = Collections.unmodifiableList(members);
+			this.members = unmodifiableList(members);
 		}
 	}
 
@@ -272,7 +270,7 @@ final class HolyEmpireLfgClient
 		Snapshot(Activity activity, List<Member> members)
 		{
 			this.activity = activity;
-			this.members = Collections.unmodifiableList(members);
+			this.members = unmodifiableList(members);
 		}
 
 		boolean joined()
@@ -304,14 +302,11 @@ final class HolyEmpireLfgClient
 		JsonObject envelope = new JsonObject();
 		envelope.add(key, form);
 		byte[] data = envelope.toString().getBytes(StandardCharsets.UTF_8);
-		if (data.length > 4096)
-		{
-			throw new IOException("Looking for Group request too large");
-		}
+		rejectIf(data.length > 4096, "Looking for Group request too large");
 		OkHttpClient bounded = BoundedHttp.client(http, 3, 4);
 		Request request = new Request.Builder().url(ENDPOINT)
 			.header("Accept", "application/json")
-			.post(RequestBody.create(MediaType.parse("application/json"), data)).build();
+			.post(BoundedHttp.jsonBody(data)).build();
 		try (Response response = bounded.newCall(request).execute())
 		{
 			if (response.code() != 200)
@@ -324,8 +319,8 @@ final class HolyEmpireLfgClient
 						byte[] raw=stream.readNBytes(2049);
 						if(raw.length<=2048)
 						{
-							JsonObject detail=new JsonParser().parse(new String(raw,StandardCharsets.UTF_8)).getAsJsonObject();
-							String msg=detail.get("error").getAsString();
+							JsonObject detail=JsonFields.parseObject(raw);
+							String msg=requiredString(detail, "error");
 							if(msg.length()<=240 && !msg.contains("\n"))
 								throw new IOException(msg);
 						}
@@ -337,8 +332,7 @@ final class HolyEmpireLfgClient
 				"LFG response unavailable", "LFG response too large");
 			try
 			{
-				return new JsonParser().parse(new String(bytes, StandardCharsets.UTF_8))
-					.getAsJsonObject();
+				return JsonFields.parseObject(bytes);
 			}
 			catch (RuntimeException malformed)
 			{
@@ -358,33 +352,24 @@ final class HolyEmpireLfgClient
 							String chapterHint, String clientKey, Integer combatLevel,
 							Integer completions, String completionSource, Map<String,Integer> raidModes, String gang, OkHttpClient http) throws IOException
 	{
-		if (activity == null || !Arrays.asList("list", "join", "leave").contains(action))
-		{
-			throw new IOException("Unknown Looking for Group action");
-		}
+		rejectIf(activity == null || !Arrays.asList("list", "join", "leave").contains(action), "Unknown Looking for Group action");
 		JsonObject form = new JsonObject();
 		form.addProperty("action", action);
 		form.addProperty("activity", activity.id);
 		addIdentity(form, rsn, clientKey);
-		if ("join".equals(action) && gang != null && !gang.isEmpty())
+		if ("join".equals(action) && !isNullOrEmpty(gang))
 		{
 			form.addProperty("gang", gang);
 		}
 		if ("join".equals(action))
 		{
-			if (levels == null || !levels.keySet().equals(
-					new java.util.HashSet<>(activity.skills)))
-			{
-				throw new IOException("Your RuneScape skills are unavailable");
-			}
+			rejectIf(levels == null || !levels.keySet().equals(
+					new java.util.HashSet<>(activity.skills)), "Your RuneScape skills are unavailable");
 			JsonObject attributes = new JsonObject();
 			for (String skill : activity.skills)
 			{
 				Integer value = levels.get(skill);
-				if (value == null || value < 1 || value > 99)
-				{
-					throw new IOException("Invalid LFG skill level");
-				}
+				rejectIf(value == null || value < 1 || value > 99, "Invalid LFG skill level");
 				attributes.addProperty(skill, value);
 			}
 			form.add("skills", attributes);
@@ -403,7 +388,7 @@ final class HolyEmpireLfgClient
 				}
 			}
 			// This is a display hint only: the server picks a chapter from WOM.
-			form.addProperty("chapter_hint", chapterHint == null ? "" : chapterHint);
+			form.addProperty("chapter_hint", nullToEmpty(chapterHint));
 		}
 		return parse(activity, postEnvelope("lfg_request", form, http));
 	}
@@ -411,19 +396,13 @@ final class HolyEmpireLfgClient
 	static void lifecycle(String action, String rsn, String clientKey, OkHttpClient http)
 		throws IOException
 	{
-		if (!"heartbeat".equals(action) && !"leave_all".equals(action))
-		{
-			throw new IOException("Unknown Looking for Group lifecycle action");
-		}
+		rejectIf(!"heartbeat".equals(action) && !"leave_all".equals(action), "Unknown Looking for Group lifecycle action");
 		JsonObject form = new JsonObject();
 		form.addProperty("action", action);
 		addIdentity(form, rsn, clientKey);
 		JsonObject result = postEnvelope("lfg_request", form, http);
-		if (("heartbeat".equals(action) && !result.has("alive")) ||
-			("leave_all".equals(action) && !result.has("left")))
-		{
-			throw new IOException("Invalid LFG lifecycle acknowledgment");
-		}
+		rejectIf(("heartbeat".equals(action) && !result.has("alive")) ||
+			("leave_all".equals(action) && !result.has("left")), "Invalid LFG lifecycle acknowledgment");
 	}
 
 	static void addIdentity(JsonObject form, String rsn, String clientKey)
@@ -448,41 +427,29 @@ final class HolyEmpireLfgClient
 
 	static Snapshot parse(Activity activity, JsonObject payload) throws IOException
 	{
-		if (activity == null || payload == null || !payload.has("activity") ||
-			!activity.id.equals(payload.get("activity").getAsString()) ||
-			!payload.has("members") || !payload.get("members").isJsonArray())
-		{
-			throw new IOException("Unexpected LFG activity response");
-		}
+		rejectIf(activity == null || payload == null || !payload.has("activity") ||
+			!activity.id.equals(requiredString(payload, "activity")) ||
+			!payload.has("members") || !payload.get("members").isJsonArray(), "Unexpected LFG activity response");
 		JsonArray records = payload.getAsJsonArray("members");
-		if (records.size() > 250)
-		{
-			throw new IOException("LFG list too large");
-		}
+		rejectIf(records.size() > 250, "LFG list too large");
 		List<Member> result = new ArrayList<>();
 		for (JsonElement record : records)
 		{
 			JsonObject member = record.getAsJsonObject();
-			String name = member.get("rsn").getAsString();
-			String chapter = member.get("chapter").getAsString();
+			String name = requiredString(member, "rsn");
+			String chapter = requiredString(member, "chapter");
 			if (FederationBanRegistry.validName(name) == null ||
 				!chapter.matches("[A-Za-z0-9][A-Za-z0-9 -]{0,79}"))
 			{
 				throw new IOException("Invalid LFG member");
 			}
 			JsonObject skills = member.getAsJsonObject("skills");
-			if (skills == null || !skills.keySet().containsAll(activity.skills))
-			{
-				throw new IOException("Invalid LFG skill list");
-			}
+			rejectIf(skills == null || !skills.keySet().containsAll(activity.skills), "Invalid LFG skill list");
 			Map<String, Integer> levels = new LinkedHashMap<>();
 			for (String skill : activity.skills)
 			{
 				int level = skills.get(skill).getAsInt();
-				if (level < 1 || level > 99)
-				{
-					throw new IOException("Invalid LFG skill level");
-				}
+				rejectIf(level < 1 || level > 99, "Invalid LFG skill level");
 				levels.put(skill, level);
 			}
 			Map<String,Integer> modes = new LinkedHashMap<>();
@@ -495,15 +462,15 @@ final class HolyEmpireLfgClient
 					if(count!=null) modes.put(mode,count);
 				}
 			}
-			String contact=member.has("contact_id")?member.get("contact_id").getAsString():"";
+			String contact=member.has("contact_id")?requiredString(member, "contact_id"):"";
 			if(!contact.matches("[0-9a-f]{32}")) contact="";
 			boolean mine = member.get("mine").getAsBoolean();
-			String memberGang = JsonFields.optionalString(member, "gang", "");
+			String memberGang = optionalString(member, "gang", "");
 			result.add(new Member(name, chapter,
 				Collections.unmodifiableMap(levels), mine,
 				activity.combat ? optionalInt(member, "combat_level", 3, 126) : null,
 				activity.raid ? optionalInt(member, "raid_completions", 0, 10000000) : null,
-				JsonFields.optionalString(member, "raid_count_source", ""), modes, contact, memberGang));
+				optionalString(member, "raid_count_source", ""), modes, contact, memberGang));
 		}
 		Snapshot snap=new Snapshot(activity,result);
 		if(payload.has("parties")&&payload.get("parties").isJsonArray())
@@ -513,9 +480,9 @@ final class HolyEmpireLfgClient
 			{
 				if(!el.isJsonObject())continue;
 				JsonObject po=el.getAsJsonObject();
-				String pid=JsonFields.optionalString(po, "id", "");
-				String leader=JsonFields.optionalString(po, "leader", "");
-				String act=po.has("activity")&&!po.get("activity").isJsonNull()?po.get("activity").getAsString():activity.id;
+				String pid=optionalString(po, "id", "");
+				String leader=optionalString(po, "leader", "");
+				String act=po.has("activity")&&!po.get("activity").isJsonNull()?requiredString(po, "activity"):activity.id;
 				boolean mine=JsonFields.flag(po, "mine");
 				boolean requested=JsonFields.flag(po, "requested");
 				List<PartyMemberSummary> pMembers=new ArrayList<>();
@@ -525,8 +492,8 @@ final class HolyEmpireLfgClient
 					{
 						if(!mel.isJsonObject())continue;
 						JsonObject mo=mel.getAsJsonObject();
-						String mname=JsonFields.optionalString(mo, "name", "");
-						String mchap=JsonFields.optionalString(mo, "chapter", "Guest");
+						String mname=optionalString(mo, "name", "");
+						String mchap=optionalString(mo, "chapter", "Guest");
 						Integer mcb=mo.has("combat")&&!mo.get("combat").isJsonNull()?mo.get("combat").getAsInt():null;
 						Integer mps=mo.has("primary_skill")&&!mo.get("primary_skill").isJsonNull()?mo.get("primary_skill").getAsInt():null;
 						boolean mlead=JsonFields.flag(mo, "leader");
@@ -538,7 +505,7 @@ final class HolyEmpireLfgClient
 					activeParties.add(new ActiveParty(pid,leader,act,mine,requested,pMembers));
 				}
 			}
-			snap.parties=Collections.unmodifiableList(activeParties);
+			snap.parties=unmodifiableList(activeParties);
 		}
 		if (payload.has("counts") && payload.has("joined"))
 		{

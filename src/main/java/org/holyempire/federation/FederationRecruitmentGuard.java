@@ -13,6 +13,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import net.runelite.client.util.Text;
+import static com.google.common.base.Strings.nullToEmpty;
 
 /** Pure recruitment menu identification and authorized ban-directory matching. */
 final class FederationRecruitmentGuard
@@ -28,7 +29,7 @@ final class FederationRecruitmentGuard
 			return null;
 		}
 		String candidate = playerName == null || playerName.isBlank()
-							   ? Text.removeTags(menuTarget == null ? "" : menuTarget).trim()
+							   ? Text.removeTags(nullToEmpty(menuTarget)).trim()
 							   : playerName.trim();
 		// The native player menu often adds combat level and our chapter tag.
 		int detail = candidate.indexOf(" (level-");

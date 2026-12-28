@@ -9,7 +9,6 @@ package org.holyempire.federation;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -28,6 +27,11 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
+import static org.holyempire.federation.ValidationChecks.rejectIf;
+import static org.holyempire.federation.JsonFields.requiredInt;
+import static org.holyempire.federation.JsonFields.requiredLong;
+import static org.holyempire.federation.JsonFields.requiredString;
+import static com.google.common.base.Strings.isNullOrEmpty;
 
 /** Private, chapter-scoped event API. Never mixes officer and member tokens. */
 final class ChapterEventsClient
@@ -70,10 +74,6 @@ final class ChapterEventsClient
 			this(token, chapter, expiresAt, false, false);
 		}
 
-		MemberSession(String token, String chapter, long expiresAt, boolean discordAdmin)
-		{
-			this(token, chapter, expiresAt, discordAdmin, false);
-		}
 
 		MemberSession(String token, String chapter, long expiresAt, boolean discordAdmin,
 					  boolean empireOwner)
@@ -102,24 +102,12 @@ final class ChapterEventsClient
 	private static JsonObject post(String path, JsonObject data, String bearer, String base,
 								   OkHttpClient http) throws IOException
 	{
-		if (!acceptedChapterOrigin(base))
-		{
-			throw new IOException("Trusted chapter events HTTPS origin required");
-		}
-		if (!path.matches("(redeem|read|roster-read|rsvp|empire-interest)"))
-		{
-			throw new IOException("Unknown chapter event action");
-		}
-		if (("read".equals(path) || "rsvp".equals(path) || "empire-interest".equals(path)) &&
-			(bearer == null || bearer.length() < 24 || bearer.length() > 256))
-		{
-			throw new IOException("Verified chapter credential required");
-		}
+		rejectIf(!acceptedChapterOrigin(base), "Trusted chapter events HTTPS origin required");
+		rejectIf(!path.matches("(redeem|read|roster-read|rsvp|empire-interest)"), "Unknown chapter event action");
+		rejectIf(("read".equals(path) || "rsvp".equals(path) || "empire-interest".equals(path)) &&
+			(bearer == null || bearer.length() < 24 || bearer.length() > 256), "Verified chapter credential required");
 		byte[] bytes = data.toString().getBytes(StandardCharsets.UTF_8);
-		if (bytes.length > 4096)
-		{
-			throw new IOException("Chapter event request exceeds limit");
-		}
+		rejectIf(bytes.length > 4096, "Chapter event request exceeds limit");
 		OkHttpClient bounded = http.newBuilder()
 								   .followRedirects(false)
 								   .followSslRedirects(false)
@@ -139,17 +127,12 @@ final class ChapterEventsClient
 		}
 		try (Response response = bounded.newCall(req.build()).execute())
 		{
-			if (response.code() != 200)
-			{
-				throw new IOException("Chapter events server returned HTTP " + response.code());
-			}
+			BoundedHttp.requireOk(response, "Chapter events server returned HTTP ", "");
 			byte[] raw = BoundedHttp.read(response.body(), MAX_RESPONSE,
 				"Chapter events response too large", "Chapter events response too large");
 			try
 			{
-				return new JsonParser()
-					.parse(new String(raw, StandardCharsets.UTF_8))
-					.getAsJsonObject();
+				return JsonFields.parseObject(raw);
 			}
 			catch (RuntimeException ex)
 			{
@@ -198,15 +181,9 @@ final class ChapterEventsClient
 	private static JsonObject connectPost(String operation, JsonObject data, OkHttpClient http)
 		throws IOException
 	{
-		if (!operation.matches("(start|claim|resume)") || !acceptedChapterOrigin(origin()))
-		{
-			throw new IOException("Trusted Holy Empire Discord origin required");
-		}
+		rejectIf(!operation.matches("(start|claim|resume)") || !acceptedChapterOrigin(origin()), "Trusted Holy Empire Discord origin required");
 		byte[] bytes = data.toString().getBytes(StandardCharsets.UTF_8);
-		if (bytes.length > 500)
-		{
-			throw new IOException("Invalid Discord verification request");
-		}
+		rejectIf(bytes.length > 500, "Invalid Discord verification request");
 		OkHttpClient bounded = BoundedHttp.client(http, 5, 8);
 		Request request = new Request.Builder()
 							  .url(origin() + "/v1/discord-connect/" + operation)
@@ -215,19 +192,12 @@ final class ChapterEventsClient
 							  .build();
 		try (Response response = bounded.newCall(request).execute())
 		{
-			if (response.code() != 200)
-			{
-				throw new IOException("One-click Discord verification unavailable (HTTP " +
-									  response.code() +
-									  "). Reconnect in Discord if your role changed.");
-			}
+			BoundedHttp.requireOk(response, "One-click Discord verification unavailable (HTTP ", "). Reconnect in Discord if your role changed.");
 			byte[] raw = BoundedHttp.read(response.body(), 4096,
 				"Invalid Discord verification response", "Discord verification response too large");
 			try
 			{
-				return new JsonParser()
-					.parse(new String(raw, StandardCharsets.UTF_8))
-					.getAsJsonObject();
+				return JsonFields.parseObject(raw);
 			}
 			catch (RuntimeException ex)
 			{
@@ -254,20 +224,17 @@ final class ChapterEventsClient
 	static JsonObject discordConnectStartRequest(String nativeChapter, String rsn,
 		boolean nativeCcDetected) throws IOException
 	{
-		if (rsn != null && !rsn.isEmpty() &&
-			FederationBanRegistry.validName(rsn) == null)
-		{
-			throw new IOException("Invalid RuneScape account for Discord onboarding");
-		}
+		rejectIf(!isNullOrEmpty(rsn) &&
+			FederationBanRegistry.validName(rsn) == null, "Invalid RuneScape account for Discord onboarding");
 		JsonObject request = new JsonObject();
 		// Server treats this as a client hint; the authenticated Discord identity
 		// and the WOM snapshot still control permanent membership.
 		String detected = InGameClanVerifier.recognizedChapter(nativeChapter);
-		if (nativeCcDetected && detected != null && !detected.isEmpty())
+		if (nativeCcDetected && !isNullOrEmpty(detected))
 		{
 			request.addProperty("chapter", detected);
 		}
-		if (rsn != null && !rsn.isEmpty())
+		if (!isNullOrEmpty(rsn))
 		{
 			// Review hint only: an applicant could claim any RSN.
 			request.addProperty("rsn", rsn);
@@ -283,10 +250,10 @@ final class ChapterEventsClient
 				discordConnectStartRequest(nativeChapter, rsn, nativeCcDetected), http);
 		try
 		{
-			String id = result.get("id").getAsString();
-			String claim = result.get("claim").getAsString();
-			String link = result.get("url").getAsString();
-			long expires = result.get("expires_at").getAsLong();
+			String id = requiredString(result, "id");
+			String claim = requiredString(result, "claim");
+			String link = requiredString(result, "url");
+			long expires = requiredLong(result, "expires_at");
 			URI url = URI.create(link);
 			if (!id.matches("[0-9a-f]{32}") || !claim.matches("[A-Za-z0-9_-]{32,128}") ||
 				!"https".equals(url.getScheme()) || !"discord.com".equals(url.getHost()) ||
@@ -309,18 +276,15 @@ final class ChapterEventsClient
 	static OAuthResult pollOAuth(OAuthAttempt attempt, String nativeChapter, OkHttpClient http)
 		throws IOException
 	{
-		if (attempt == null || nativeChapter == null ||
-			Instant.now().getEpochSecond() > attempt.expiresAt)
-		{
-			throw new IOException("Discord verification timed out");
-		}
+		rejectIf(attempt == null || nativeChapter == null ||
+			Instant.now().getEpochSecond() > attempt.expiresAt, "Discord verification timed out");
 		JsonObject body = new JsonObject();
 		body.addProperty("id", attempt.id);
 		body.addProperty("claim", attempt.claim);
 		JsonObject result = connectPost("claim", body, http);
 		try
 		{
-			String status = result.get("status").getAsString();
+			String status = requiredString(result, "status");
 			if ("pending".equals(status) || "expired".equals(status) || "denied".equals(status) ||
 				"screening".equals(status) || "awaiting-ownership".equals(status) ||
 				"awaiting-approval".equals(status) || "join-instructions".equals(status) ||
@@ -328,10 +292,7 @@ final class ChapterEventsClient
 			{
 				return new OAuthResult(status, null);
 			}
-			if (!"verified".equals(status))
-			{
-				throw new IOException("Unknown Discord verification status");
-			}
+			rejectIf(!"verified".equals(status), "Unknown Discord verification status");
 			return verifiedOAuthResult(result, nativeChapter);
 		}
 		catch (IOException ex)
@@ -350,9 +311,9 @@ final class ChapterEventsClient
 		try
 		{
 			JsonObject info = result.getAsJsonObject("session");
-			String chapter = info.get("chapter").getAsString();
-			String token = info.get("token").getAsString();
-			long expires = info.get("expires_at").getAsLong();
+			String chapter = requiredString(info, "chapter");
+			String token = requiredString(info, "token");
+			long expires = requiredLong(info, "expires_at");
 			boolean isAdmin = JsonFields.flag(info, "admin");
 			boolean isOwner = JsonFields.flag(info, "owner");
 			// The authenticated production role map can gain chapters before
@@ -377,9 +338,8 @@ final class ChapterEventsClient
 				throw new IOException("Invalid remembered Discord credential");
 			}
 			String role = JsonFields.optionalString(info, "role", "");
-			if (role.length() > 64 || role.contains("<") || role.contains(">") ||
-				role.contains("\n") || role.contains("\r"))
-				throw new IOException("Invalid Discord role label");
+			rejectIf(role.length() > 64 || role.contains("<") || role.contains(">") ||
+				role.contains("\n") || role.contains("\r"), "Invalid Discord role label");
 			return new OAuthResult(
 				"verified", new MemberSession(token, chapter, expires, isAdmin, isOwner, role),
 				remembered, rememberUntil);
@@ -403,8 +363,7 @@ final class ChapterEventsClient
 		JsonObject input = new JsonObject();
 		input.addProperty("remember_token", remembered);
 		JsonObject result = connectPost("resume", input, http);
-		if (!result.has("status") || !"verified".equals(result.get("status").getAsString()))
-			throw new IOException("Discord session cannot be restored");
+		rejectIf(!result.has("status") || !"verified".equals(requiredString(result, "status")), "Discord session cannot be restored");
 		// The server validates the exact originally approved Discord chapter
 		// against live Discord roles on every resume. A RuneScape character may
 		// legitimately be in another chapter on the same multi-chapter account.
@@ -427,15 +386,12 @@ final class ChapterEventsClient
 		JsonObject result = post("redeem", data, null, origin(), http);
 		try
 		{
-			String chapter = result.get("chapter").getAsString();
-			String token = result.get("token").getAsString();
-			long expires = result.get("expires_at").getAsLong();
-			if (!nativeChapter.equals(chapter) || token.length() < 32 || token.length() > 256 ||
+			String chapter = requiredString(result, "chapter");
+			String token = requiredString(result, "token");
+			long expires = requiredLong(result, "expires_at");
+			rejectIf(!nativeChapter.equals(chapter) || token.length() < 32 || token.length() > 256 ||
 				expires <= Instant.now().getEpochSecond() ||
-				expires > Instant.now().getEpochSecond() + 3700)
-			{
-				throw new IOException("Chapter event session was not scoped correctly");
-			}
+				expires > Instant.now().getEpochSecond() + 3700, "Chapter event session was not scoped correctly");
 			return new MemberSession(token, chapter, expires);
 		}
 		catch (RuntimeException ex)
@@ -447,10 +403,7 @@ final class ChapterEventsClient
 	static List<DiscordEventsClient.Event> read(String chapter, MemberSession member,
 												OkHttpClient http) throws IOException
 	{
-		if (member == null || !member.valid(chapter))
-		{
-			throw new IOException("Connect Discord for verified chapter events first");
-		}
+		rejectIf(member == null || !member.valid(chapter), "Connect Discord for verified chapter events first");
 		return parseChapter(post("read", new JsonObject(), member.token, origin(), http), chapter);
 	}
 
@@ -475,14 +428,12 @@ final class ChapterEventsClient
 		try
 		{
 			JsonArray returned = doc.getAsJsonArray("interested_event_ids");
-			if (returned == null || returned.size() > ids.size())
-				throw new IOException("Invalid Empire event interest response");
+			rejectIf(returned == null || returned.size() > ids.size(), "Invalid Empire event interest response");
 			Set<String> matches = new HashSet<>();
 			for (JsonElement row : returned)
 			{
 				String id = row.getAsString();
-				if (!requested.contains(id) || !matches.add(id))
-					throw new IOException("Unexpected Empire event interest result");
+				rejectIf(!requested.contains(id) || !matches.add(id), "Unexpected Empire event interest result");
 			}
 			return Collections.unmodifiableSet(matches);
 		}
@@ -507,11 +458,8 @@ final class ChapterEventsClient
 		JsonObject result = post("rsvp", form, member.token, origin(), http);
 		try
 		{
-			if (!eventId.equals(result.get("event_id").getAsString()) ||
-				result.getAsJsonObject("rsvp") == null)
-			{
-				throw new IOException("RSVP confirmation mismatch");
-			}
+			rejectIf(!eventId.equals(requiredString(result, "event_id")) ||
+				result.getAsJsonObject("rsvp") == null, "RSVP confirmation mismatch");
 		}
 		catch (RuntimeException error)
 		{
@@ -529,45 +477,30 @@ final class ChapterEventsClient
 		throws IOException
 	{
 		String rsn = WomDirectoryClient.normalize(account);
-		if (rsn.isEmpty() || rsn.length() > 12)
-		{
-			throw new IOException("An eligible RuneScape account is required");
-		}
+		rejectIf(rsn.isEmpty() || rsn.length() > 12, "An eligible RuneScape account is required");
 		JsonObject request = new JsonObject();
 		request.addProperty("rsn", rsn);
 		JsonObject doc = post("roster-read", request, null, origin(), http);
 		try
 		{
-			if (doc.get("schema_version").getAsInt() != 1 ||
-				!"holy-empire-roster-events".equals(doc.get("kind").getAsString()))
-			{
-				throw new IOException("Unexpected roster event document");
-			}
+			rejectIf(requiredInt(doc, "schema_version") != 1 ||
+				!"holy-empire-roster-events".equals(requiredString(doc, "kind")), "Unexpected roster event document");
 			JsonArray chapters = doc.getAsJsonArray("chapters");
 			JsonArray events = doc.getAsJsonArray("events");
-			if (chapters == null || chapters.size() < 1 || chapters.size() > 25 || events == null ||
-				events.size() > 80)
-			{
-				throw new IOException("Roster event response too large");
-			}
+			rejectIf(chapters == null || chapters.size() < 1 || chapters.size() > 25 || events == null ||
+				events.size() > 80, "Roster event response too large");
 			Set<String> permitted = new HashSet<>();
 			for (JsonElement value : chapters)
 			{
 				String chapter = value.getAsString();
-				if (chapter.isEmpty() || chapter.length() > 32 || !permitted.add(chapter))
-				{
-					throw new IOException("Invalid roster chapter set");
-				}
+				rejectIf(chapter.isEmpty() || chapter.length() > 32 || !permitted.add(chapter), "Invalid roster chapter set");
 			}
 			Map<String, JsonArray> separated = new LinkedHashMap<>();
 			for (JsonElement element : events)
 			{
 				JsonObject entry = element.getAsJsonObject();
-				String chapter = entry.get("chapter").getAsString();
-				if (!permitted.contains(chapter))
-				{
-					throw new IOException("Event not authorized for a synced chapter");
-				}
+				String chapter = requiredString(entry, "chapter");
+				rejectIf(!permitted.contains(chapter), "Event not authorized for a synced chapter");
 				separated.computeIfAbsent(chapter, ignored -> new JsonArray()).add(entry);
 			}
 			List<DiscordEventsClient.Event> combined = new ArrayList<>();
@@ -599,31 +532,25 @@ final class ChapterEventsClient
 	{
 		try
 		{
-			if (doc.get("schema_version").getAsInt() != 1 ||
-				!"holy-empire-chapter-events".equals(doc.get("kind").getAsString()) ||
-				!chapter.equals(doc.get("chapter").getAsString()))
-			{
-				throw new IOException("Chapter events response does not match your chapter");
-			}
+			rejectIf(requiredInt(doc, "schema_version") != 1 ||
+				!"holy-empire-chapter-events".equals(requiredString(doc, "kind")) ||
+				!chapter.equals(requiredString(doc, "chapter")), "Chapter events response does not match your chapter");
 			JsonArray entries = doc.getAsJsonArray("events");
-			if (entries == null || entries.size() > 80)
-			{
-				throw new IOException("Chapter events list exceeds limit");
-			}
+			rejectIf(entries == null || entries.size() > 80, "Chapter events list exceeds limit");
 			List<DiscordEventsClient.Event> events = new ArrayList<>();
 			Set<String> ids = new HashSet<>();
 			for (JsonElement item : entries)
 			{
 				JsonObject event = item.getAsJsonObject();
-				String id = event.get("id").getAsString();
-				String scope = event.get("scope").getAsString();
-				String source = event.get("chapter").getAsString();
-				String name = event.get("name").getAsString();
-				String description = event.get("description").getAsString();
-				String location = event.get("location").getAsString();
-				String status = event.get("status").getAsString();
-				Instant start = Instant.parse(event.get("start_time").getAsString());
-				Instant end = Instant.parse(event.get("end_time").getAsString());
+				String id = requiredString(event, "id");
+				String scope = requiredString(event, "scope");
+				String source = requiredString(event, "chapter");
+				String name = requiredString(event, "name");
+				String description = requiredString(event, "description");
+				String location = requiredString(event, "location");
+				String status = requiredString(event, "status");
+				Instant start = Instant.parse(requiredString(event, "start_time"));
+				Instant end = Instant.parse(requiredString(event, "end_time"));
 				if (!id.matches("[0-9a-f]{32}") || !ids.add(id) || !"chapter".equals(scope) ||
 					!chapter.equals(source) || !("scheduled".equals(status)) || name.isEmpty() ||
 					name.length() > 100 || description.length() > 1200 || location.length() > 120 ||
@@ -633,7 +560,7 @@ final class ChapterEventsClient
 				}
 				// Only a confirmed Discord bot message gets a clickable
 				// chapter-post link. This URL cannot be supplied by a client.
-				String discordPost = event.has("url") ? event.get("url").getAsString() : "";
+				String discordPost = event.has("url") ? requiredString(event, "url") : "";
 				String targetGuild = "736564064834289774";
 				if (!discordPost.isEmpty() &&
 					!discordPost.matches("https://discord[.]com/channels/" + targetGuild +
@@ -642,23 +569,20 @@ final class ChapterEventsClient
 					throw new IOException("Invalid chapter announcement link");
 				}
 				String imageUrl =
-					event.has("image_url") ? event.get("image_url").getAsString() : "";
+					event.has("image_url") ? requiredString(event, "image_url") : "";
 				if (!imageUrl.isEmpty())
 				{
 					try
 					{
 						URI image = URI.create(imageUrl);
 						String imagePath = image.getRawPath();
-						if (!"https".equals(image.getScheme()) ||
+						rejectIf(!"https".equals(image.getScheme()) ||
 							!"cdn.discordapp.com".equals(image.getHost()) ||
 							image.getPort() != -1 || image.getUserInfo() != null ||
 							image.getFragment() != null || imagePath == null ||
 							!(imagePath.startsWith("/attachments/") ||
 							  imagePath.startsWith("/ephemeral-attachments/")) ||
-							imageUrl.length() > 2048)
-						{
-							throw new IOException("Invalid Discord event image link");
-						}
+							imageUrl.length() > 2048, "Invalid Discord event image link");
 					}
 					catch (IllegalArgumentException error)
 					{
@@ -671,19 +595,16 @@ final class ChapterEventsClient
 				{
 					JsonObject rsvp = event.getAsJsonObject("rsvp");
 					if (rsvp.has("going"))
-						going = rsvp.get("going").getAsInt();
+						going = requiredInt(rsvp, "going");
 					if (rsvp.has("maybe"))
-						maybe = rsvp.get("maybe").getAsInt();
+						maybe = requiredInt(rsvp, "maybe");
 					if (rsvp.has("declined"))
-						declined = rsvp.get("declined").getAsInt();
+						declined = requiredInt(rsvp, "declined");
 					if (rsvp.has("yours"))
-						yours = rsvp.get("yours").getAsString();
+						yours = requiredString(rsvp, "yours");
 				}
-				if (going < 0 || maybe < 0 || declined < 0 || going > 100000 || maybe > 100000 ||
-					declined > 100000 || !yours.matches("(going|maybe|declined|)"))
-				{
-					throw new IOException("Invalid chapter RSVP data");
-				}
+				rejectIf(going < 0 || maybe < 0 || declined < 0 || going > 100000 || maybe > 100000 ||
+					declined > 100000 || !yours.matches("(going|maybe|declined|)"), "Invalid chapter RSVP data");
 				events.add(new DiscordEventsClient.Event("chapter", chapter, id, name, description,
 														 status, location, start, end, discordPost,
 														 imageUrl, going, maybe, declined, yours));

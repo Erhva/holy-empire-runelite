@@ -13,6 +13,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 import org.holyempire.federation.WomDirectoryClient.ChapterMember;
+import static java.util.Collections.emptyMap;
+import static org.holyempire.federation.WomDirectoryClient.normalize;
 
 /**
  * Generation-checked session: WOM roster determines membership; native clan authorizes officer
@@ -23,16 +25,16 @@ final class FederationSession
 	private String account = "";
 	private String nativeChapter = "";
 	private long generation;
-	private Map<String, List<String>> roster = Collections.emptyMap();
-	private Map<String, List<ChapterMember>> chapters = Collections.emptyMap();
-	private Map<String, ChapterMember> rankIndex = Collections.emptyMap();
+	private Map<String, List<String>> roster = emptyMap();
+	private Map<String, List<ChapterMember>> chapters = emptyMap();
+	private Map<String, ChapterMember> rankIndex = emptyMap();
 	private java.util.Set<String> publicBanHashes = Collections.emptySet();
 	private boolean publicBanStatusAvailable;
 	private boolean eligible;
 
 	synchronized boolean observe(String name, String chapter)
 	{
-		String next = WomDirectoryClient.normalize(name);
+		String next = normalize(name);
 		String nextChapter = next.isEmpty() ? "" : InGameClanVerifier.recognizedChapter(chapter);
 		if (next.equals(account) && nextChapter.equals(nativeChapter))
 		{
@@ -48,9 +50,9 @@ final class FederationSession
 	private void clear()
 	{
 		eligible = false;
-		roster = Collections.emptyMap();
-		chapters = Collections.emptyMap();
-		rankIndex = Collections.emptyMap();
+		roster = emptyMap();
+		chapters = emptyMap();
+		rankIndex = emptyMap();
 		publicBanHashes = Collections.emptySet();
 		publicBanStatusAvailable = false;
 	}
@@ -80,8 +82,8 @@ final class FederationSession
 		HolyEmpireChapterCatalog.update(data.directory);
 		List<String> chaptersForAccount = data.members.get(account);
 		eligible = chaptersForAccount != null && !chaptersForAccount.isEmpty();
-		roster = eligible ? data.members : Collections.emptyMap();
-		chapters = eligible ? data.chapters : Collections.emptyMap();
+		roster = eligible ? data.members : emptyMap();
+		chapters = eligible ? data.chapters : emptyMap();
 		publicBanHashes = eligible ? data.publicBanHashes : Collections.emptySet();
 		publicBanStatusAvailable = eligible && data.publicBanStatusAvailable;
 		if (eligible)
@@ -92,14 +94,14 @@ final class FederationSession
 				for (ChapterMember member :
 					 chapters.getOrDefault(chapter.name, Collections.emptyList()))
 				{
-					index.putIfAbsent(WomDirectoryClient.normalize(member.name), member);
+					index.putIfAbsent(normalize(member.name), member);
 				}
 			}
 			rankIndex = Collections.unmodifiableMap(index);
 		}
 		else
 		{
-			rankIndex = Collections.emptyMap();
+			rankIndex = emptyMap();
 		}
 		return true;
 	}
@@ -116,14 +118,14 @@ final class FederationSession
 
 	synchronized Map<String, List<ChapterMember>> chaptersFor(String current)
 	{
-		return eligible && account.equals(WomDirectoryClient.normalize(current))
+		return eligible && account.equals(normalize(current))
 			? chapters
-			: Collections.emptyMap();
+			: emptyMap();
 	}
 
 	synchronized ChapterMember rankFor(String name)
 	{
-		return eligible ? rankIndex.get(WomDirectoryClient.normalize(name)) : null;
+		return eligible ? rankIndex.get(normalize(name)) : null;
 	}
 
 	synchronized boolean isEligible()
@@ -133,19 +135,19 @@ final class FederationSession
 
 	synchronized boolean publicBanWarningAvailable(String current)
 	{
-		return eligible && account.equals(WomDirectoryClient.normalize(current)) &&
+		return eligible && account.equals(normalize(current)) &&
 			publicBanStatusAvailable;
 	}
 
 	synchronized boolean publicBanWarningMatch(String current, String name)
 	{
-		return eligible && account.equals(WomDirectoryClient.normalize(current)) &&
+		return eligible && account.equals(normalize(current)) &&
 			FederationPublicBanWarnings.matches(name, publicBanHashes, roster);
 	}
 
 	synchronized java.util.Set<String> publicBanHashesFor(String current)
 	{
-		return eligible && account.equals(WomDirectoryClient.normalize(current))
+		return eligible && account.equals(normalize(current))
 			? publicBanHashes
 			: Collections.emptySet();
 	}
@@ -165,8 +167,8 @@ final class FederationSession
 
 	synchronized Map<String, List<String>> rosterFor(String current)
 	{
-		return eligible && account.equals(WomDirectoryClient.normalize(current))
+		return eligible && account.equals(normalize(current))
 			? roster
-			: Collections.emptyMap();
+			: emptyMap();
 	}
 }

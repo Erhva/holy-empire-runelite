@@ -38,6 +38,7 @@ import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
 import org.holyempire.federation.ChapterEventsClient.MemberSession;
+import static org.holyempire.federation.ValidationChecks.rejectIf;
 
 /**
  * First-party image previews only. The event record can never select the
@@ -135,10 +136,7 @@ final class EventImageLoader
 	{
 		if ("empire".equals(event.scope))
 		{
-			if (!approvedPublicUrl(event.imageUrl, event.id))
-			{
-				throw new IOException("Public image must be on Holy Empire R2");
-			}
+			rejectIf(!approvedPublicUrl(event.imageUrl, event.id), "Public image must be on Holy Empire R2");
 			return new ImageSource(event.imageUrl, null, cacheKey(event.imageUrl, null));
 		}
 		if (!"chapter".equals(event.scope) || !event.id.matches("[0-9a-f]{32}") ||
@@ -147,10 +145,7 @@ final class EventImageLoader
 			throw new IOException("Invalid chapter image reference");
 		}
 		String origin = ChapterEventsClient.origin();
-		if (!ChapterEventsClient.acceptedChapterOrigin(origin))
-		{
-			throw new IOException("Untrusted chapter image origin");
-		}
+		rejectIf(!ChapterEventsClient.acceptedChapterOrigin(origin), "Untrusted chapter image origin");
 		MemberSession member = currentMember.get();
 		String bearer;
 		if (member != null && member.valid(event.chapter))

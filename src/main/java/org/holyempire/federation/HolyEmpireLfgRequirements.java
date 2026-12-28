@@ -15,6 +15,7 @@ import net.runelite.api.QuestState;
 import net.runelite.api.Skill;
 import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.api.gameval.VarbitID;
+import static com.google.common.base.Strings.isNullOrEmpty;
 
 /** Client-side activity requirement checks for LFG listings. */
 final class HolyEmpireLfgRequirements
@@ -25,7 +26,7 @@ final class HolyEmpireLfgRequirements
 
 	static List<String> missingRequirements(Client client, String activityId)
 	{
-		if (client == null || activityId == null || activityId.isEmpty())
+		if (client == null || isNullOrEmpty(activityId))
 		{
 			return Collections.emptyList();
 		}

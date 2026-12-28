@@ -10,7 +10,6 @@ package org.holyempire.federation;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -18,12 +17,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
-import okhttp3.RequestBody;
 import okhttp3.Response;
 import org.holyempire.federation.ChapterEventsClient.MemberSession;
+import static org.holyempire.federation.ValidationChecks.rejectIf;
+import static org.holyempire.federation.JsonFields.requiredInt;
+import static org.holyempire.federation.JsonFields.requiredString;
 
 /** Private, verified report history; no public R2 or roster endpoint. */
 final class HolyEmpireAttendanceReportClient
@@ -52,41 +52,35 @@ final class HolyEmpireAttendanceReportClient
 	static Saved fetch(String eventId, MemberSession member, OkHttpClient http)
 		throws IOException
 	{
-		if (member == null || !member.valid(member.chapter))
-			throw new IOException("Discord authorization is refreshing. Try again shortly.");
+		rejectIf(member == null || !member.valid(member.chapter), "Discord authorization is refreshing. Try again shortly.");
 		if (eventId == null ||
 			!eventId.matches("(?:[0-9a-f]{32}|[0-9]{15,22}|manual:[0-9a-f-]{36})"))
 			throw new IOException("Invalid attendance event reference");
 		String origin = ChapterEventsClient.origin();
-		if (!ChapterEventsClient.acceptedChapterOrigin(origin))
-			throw new IOException("Trusted attendance archive required");
+		rejectIf(!ChapterEventsClient.acceptedChapterOrigin(origin), "Trusted attendance archive required");
 		JsonObject body = new JsonObject();
 		body.addProperty("event_id", eventId);
 		OkHttpClient bounded = BoundedHttp.client(http, 5, 12);
 		Request request =
 			BoundedHttp.authorizedJsonPost(origin + PATH, member.token,
-			RequestBody.create(MediaType.parse("application/json"), body.toString().getBytes(StandardCharsets.UTF_8)));
+			BoundedHttp.jsonBody(body.toString().getBytes(StandardCharsets.UTF_8)));
 		try (Response response = bounded.newCall(request).execute())
 		{
 			byte[] raw = BoundedHttp.read(response.body(), MAX_BYTES,
 				"Attendance report unavailable", "Attendance report too large");
 			try
 			{
-				JsonObject doc = new JsonParser()
-									 .parse(new String(raw, StandardCharsets.UTF_8))
-									 .getAsJsonObject();
+				JsonObject doc = JsonFields.parseObject(raw);
 				if (response.code() != 200)
 				{
-					String error = doc.has("error") ? doc.get("error").getAsString()
+					String error = doc.has("error") ? requiredString(doc, "error")
 													: "Archive HTTP " + response.code();
 					throw new IOException(error.length() > 160 ? error.substring(0, 160) : error);
 				}
-				int number = doc.get("number").getAsInt();
-				if (number < 1)
-					throw new IOException("Invalid report number");
+				int number = requiredInt(doc, "number");
+				rejectIf(number < 1, "Invalid report number");
 				JsonObject report = doc.getAsJsonObject("report");
-				if (report == null || !eventId.equals(report.get("event_id").getAsString()))
-					throw new IOException("Attendance event did not match");
+				rejectIf(report == null || !eventId.equals(requiredString(report, "event_id")), "Attendance event did not match");
 				return new Saved(number, formatStored(report, number), report);
 			}
 			catch (IOException error)
@@ -109,8 +103,8 @@ final class HolyEmpireAttendanceReportClient
 			for (JsonElement item : requestIndex(member, http, "{}"))
 			{
 				JsonObject entry = item.getAsJsonObject();
-				String id = entry.get("event_id").getAsString();
-				int num = entry.get("number").getAsInt();
+				String id = requiredString(entry, "event_id");
+				int num = requiredInt(entry, "number");
 				if (!id.matches("(?:[0-9]{15,22}|[0-9a-f]{32})") || num < 1 ||
 					result.putIfAbsent(id, num) != null)
 					throw new IOException("Invalid attendance history number");
@@ -161,15 +155,14 @@ final class HolyEmpireAttendanceReportClient
 		java.util.Set<String> seen = new java.util.HashSet<>();
 		try
 		{
-			if (items == null || items.size() > 100)
-				throw new IOException("Invalid manual attendance history");
+			rejectIf(items == null || items.size() > 100, "Invalid manual attendance history");
 			for (JsonElement item : items)
 			{
 				JsonObject entry = item.getAsJsonObject();
-				String id = entry.get("event_id").getAsString();
-				String title = entry.get("title").getAsString();
-				String host = entry.get("host").getAsString();
-				int num = entry.get("number").getAsInt();
+				String id = requiredString(entry, "event_id");
+				String title = requiredString(entry, "title");
+				String host = requiredString(entry, "host");
+				int num = requiredInt(entry, "number");
 				long ended = entry.get("ended_at").getAsLong();
 				if (!id.matches("manual:[0-9a-f-]{36}") || num < 1 || ended <= 0 ||
 					ended > 253402300799L || title.length() > 100 || host.length() > 80 ||
@@ -188,28 +181,22 @@ final class HolyEmpireAttendanceReportClient
 	private static JsonArray requestIndex(MemberSession member,
 		OkHttpClient http, String requestJson) throws IOException
 	{
-		if (member == null || !member.valid(member.chapter))
-			throw new IOException("Discord verification is refreshing");
+		rejectIf(member == null || !member.valid(member.chapter), "Discord verification is refreshing");
 		String origin = ChapterEventsClient.origin();
-		if (!ChapterEventsClient.acceptedChapterOrigin(origin))
-			throw new IOException("Trusted attendance history required");
+		rejectIf(!ChapterEventsClient.acceptedChapterOrigin(origin), "Trusted attendance history required");
 		OkHttpClient bounded = BoundedHttp.client(http, 5, 10);
 		Request request = BoundedHttp.authorizedJsonPost(origin + "/v1/attendance/index", member.token,
-			RequestBody.create(MediaType.parse("application/json"), requestJson.getBytes(StandardCharsets.UTF_8)));
+			BoundedHttp.jsonBody(requestJson.getBytes(StandardCharsets.UTF_8)));
 		try (Response response = bounded.newCall(request).execute())
 		{
 			byte[] raw = BoundedHttp.read(response.body(), 128000,
 				"Attendance index unavailable", "Attendance index too large");
 			try
 			{
-				JsonObject doc = new JsonParser()
-									 .parse(new String(raw, StandardCharsets.UTF_8))
-									 .getAsJsonObject();
-				if (response.code() != 200)
-					throw new IOException("Attendance index HTTP " + response.code());
+				JsonObject doc = JsonFields.parseObject(raw);
+				BoundedHttp.requireOk(response, "Attendance index HTTP ", "");
 				JsonArray items = doc.getAsJsonArray("reports");
-				if (items == null || items.size() > 100)
-					throw new IOException("Invalid attendance index");
+				rejectIf(items == null || items.size() > 100, "Invalid attendance index");
 				return items;
 			}
 			catch (IOException error)
@@ -285,15 +272,14 @@ final class HolyEmpireAttendanceReportClient
 	/** Source names for a combined event report; never infer them from attendees. */
 	private static String reportTakers(JsonObject report) throws IOException
 	{
-		String host = report.get("host").getAsString();
+		String host = requiredString(report, "host");
 		if (!"combined".equals(host))
 			return host;
 		JsonArray takers = report.getAsJsonArray("hosts");
 		// Older consolidated reports contain no contributor list.
 		if (takers == null)
 			return host;
-		if (takers.size() < 1 || takers.size() > 100)
-			throw new IOException("Invalid consolidated attendance takers");
+		rejectIf(takers.size() < 1 || takers.size() > 100, "Invalid consolidated attendance takers");
 		List<String> names = new ArrayList<>();
 		java.util.Set<String> seen = new java.util.HashSet<>();
 		for (JsonElement taker : takers)
@@ -332,17 +318,16 @@ final class HolyEmpireAttendanceReportClient
 	{
 		try
 		{
-			String title = report.get("title").getAsString();
-			String host = report.get("host").getAsString();
+			String title = requiredString(report, "title");
+			String host = requiredString(report, "host");
 			JsonArray attendees = report.getAsJsonArray("attendees");
-			if (attendees == null || attendees.size() > 2000 || title.length() > 100)
-				throw new IOException("Invalid attendance report");
+			rejectIf(attendees == null || attendees.size() > 2000 || title.length() > 100, "Invalid attendance report");
 			List<AttendanceLine> rows = new ArrayList<>();
 			for (JsonElement element : attendees)
 			{
 				JsonObject row = element.getAsJsonObject();
-				String chapter = row.get("chapter").getAsString();
-				String name = row.get("rsn").getAsString();
+				String chapter = requiredString(row, "chapter");
+				String name = requiredString(row, "rsn");
 				long ticks = row.get("ticks").getAsLong();
 				if (!name.matches("[a-z0-9 _-]{1,12}") || chapter.length() > 80 ||
 					ticks < 0 || ticks > 144000)
@@ -354,11 +339,9 @@ final class HolyEmpireAttendanceReportClient
 			if (report.has("minimum_minutes"))
 			{
 				JsonElement value = report.get("minimum_minutes");
-				if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber())
-					throw new IOException("Invalid attendance minimum");
+				rejectIf(!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber(), "Invalid attendance minimum");
 				minutes = value.getAsBigDecimal().intValueExact();
-				if (minutes < 0 || minutes > 120)
-					throw new IOException("Invalid attendance minimum");
+				rejectIf(minutes < 0 || minutes > 120, "Invalid attendance minimum");
 			}
 			return formatReport(title, reportTakers(report), rows, minutes);
 		}

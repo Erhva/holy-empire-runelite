@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.holyempire.federation.HolyEmpireChapterCatalog.Chapter;
+import static org.holyempire.federation.ValidationChecks.rejectIf;
 
 /** Immutable, checksum-verified chapter definitions received from the fixed Holy Empire origin. */
 final class ChapterDirectory
@@ -115,11 +116,8 @@ final class ChapterDirectory
 
 	static ChapterDirectory parse(JsonArray source, int expectedGroups) throws IOException
 	{
-		if (source == null || source.size() < 16 || source.size() > MAX_GROUPS + 8 ||
-			expectedGroups < 16 || expectedGroups > MAX_GROUPS)
-		{
-			throw new IOException("Invalid chapter directory size");
-		}
+		rejectIf(source == null || source.size() < 16 || source.size() > MAX_GROUPS + 8 ||
+			expectedGroups < 16 || expectedGroups > MAX_GROUPS, "Invalid chapter directory size");
 		List<Chapter> chapters = new ArrayList<>();
 		Set<Integer> ids = new HashSet<>();
 		Set<String> names = new HashSet<>();
@@ -127,10 +125,7 @@ final class ChapterDirectory
 		Set<Integer> orders = new HashSet<>();
 		for (JsonElement element : source)
 		{
-			if (!element.isJsonObject())
-			{
-				throw new IOException("Invalid chapter directory entry");
-			}
+			rejectIf(!element.isJsonObject(), "Invalid chapter directory entry");
 			JsonObject row = element.getAsJsonObject();
 			JsonElement group = row.get("group_id");
 			int id = group == null || group.isJsonNull()
@@ -142,12 +137,9 @@ final class ChapterDirectory
 			String icon = string(row, "icon_key", "[a-z0-9-]{1,32}", 32);
 			String access = string(row, "access", null, 64);
 			String detail = string(row, "detail", null, 64);
-			if ((id > 0 && !ids.add(id)) || !orders.add(order) ||
+			rejectIf((id > 0 && !ids.add(id)) || !orders.add(order) ||
 				!names.add(WomDirectoryClient.normalize(name)) ||
-				!chats.add(WomDirectoryClient.normalize(chat)))
-			{
-				throw new IOException("Duplicate chapter directory identity");
-			}
+				!chats.add(WomDirectoryClient.normalize(chat)), "Duplicate chapter directory identity");
 			String iconSha256 = null;
 			JsonElement image = row.get("icon_sha256");
 			if (image != null && !image.isJsonNull())
@@ -157,10 +149,7 @@ final class ChapterDirectory
 			chapters.add(new Chapter(id, name, chat, icon, access, detail,
 															  order, iconSha256));
 		}
-		if (ids.size() != expectedGroups)
-		{
-			throw new IOException("Incomplete chapter directory");
-		}
+		rejectIf(ids.size() != expectedGroups, "Incomplete chapter directory");
 		chapters.sort(Comparator.comparingInt(c -> c.order));
 		return new ChapterDirectory(chapters);
 	}

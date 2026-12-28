@@ -7,18 +7,18 @@
 package org.holyempire.federation;
 
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
-import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
-import okhttp3.RequestBody;
 import okhttp3.Response;
+import static org.holyempire.federation.ValidationChecks.rejectIf;
+import static org.holyempire.federation.JsonFields.requiredBoolean;
+import static org.holyempire.federation.JsonFields.requiredString;
 
 /** Admin-only, explicitly requested reason metadata and Servo-Skull publication. */
 final class FederationBanReasonClient
@@ -51,41 +51,32 @@ final class FederationBanReasonClient
 	static Result clear(String chapter, String rsn, int revision, String endpoint,
 						String bearer, OkHttpClient http) throws IOException
 	{
-		if (!FederationBanUploadClient.acceptedEndpoint(endpoint) ||
+		rejectIf(!FederationBanUploadClient.acceptedEndpoint(endpoint) ||
 			bearer == null || bearer.length() < 24 || bearer.length() > 256 ||
 			FederationBanRegistry.officialChapter(chapter) == null ||
-			FederationBanRegistry.validName(rsn) == null || revision < 1)
-			throw new IOException("Approved officer access is required to clear a ban reason.");
+			FederationBanRegistry.validName(rsn) == null || revision < 1, "Approved officer access is required to clear a ban reason.");
 		JsonObject data = new JsonObject();
 		data.addProperty("action", "clear_reason");
 		data.addProperty("chapter", chapter);
 		data.addProperty("rsn", rsn);
 		data.addProperty("revision", revision);
 		OkHttpClient bounded = BoundedHttp.client(http, 5, 12);
-		Request request = new Request.Builder()
-			.url(endpoint.replaceAll("/+$", "") + "/v1/ban-sync")
-			.header("Authorization", "Bearer " + bearer)
-			.header("Accept", "application/json")
-			.post(RequestBody.create(MediaType.parse("application/json; charset=utf-8"),
-				data.toString().getBytes(StandardCharsets.UTF_8))).build();
+		Request request = BoundedHttp.authorizedJsonPost(endpoint.replaceAll("/+$", "") + "/v1/ban-sync", bearer,
+			BoundedHttp.utf8JsonBody(data.toString().getBytes(StandardCharsets.UTF_8)));
 		try (Response response = bounded.newCall(request).execute())
 		{
-			if (response.code() != 200)
-				throw new IOException("Could not clear ban reason (HTTP " +
-					response.code() + "). Refresh the private ban list and retry.");
+			BoundedHttp.requireOk(response, "Could not clear ban reason (HTTP ", "). Refresh the private ban list and retry.");
 			byte[] raw = BoundedHttp.read(response.body(), 4096,
 				"Invalid reason-clear acknowledgement.", "Invalid reason-clear acknowledgement.");
 			try
 			{
-				JsonObject doc = new JsonParser().parse(
-					new String(raw, StandardCharsets.UTF_8)).getAsJsonObject();
-				if (!doc.get("ok").getAsBoolean() ||
-					!doc.get("cleared").getAsBoolean() ||
-					!chapter.equals(doc.get("chapter").getAsString()) ||
+				JsonObject doc = JsonFields.parseObject(raw);
+				rejectIf(!requiredBoolean(doc, "ok") ||
+					!requiredBoolean(doc, "cleared") ||
+					!chapter.equals(requiredString(doc, "chapter")) ||
 					!WomDirectoryClient.normalize(rsn).equals(
-						WomDirectoryClient.normalize(doc.get("rsn").getAsString())))
-					throw new IOException("Reason-clear response mismatch.");
-				boolean posted = doc.get("discord_posted").getAsBoolean();
+						WomDirectoryClient.normalize(requiredString(doc, "rsn"))), "Reason-clear response mismatch.");
+				boolean posted = requiredBoolean(doc, "discord_posted");
 				return new Result(rsn, posted, "",
 					"Saved ban reason and category cleared. The ban remains active." +
 					(posted ? " Any earlier Servo-Skull post in #ban-list remains unchanged."
@@ -124,41 +115,29 @@ final class FederationBanReasonClient
 					   int revision, boolean publish, String endpoint, String bearer,
 					   OkHttpClient http) throws IOException
 	{
-		if (!FederationBanUploadClient.acceptedEndpoint(endpoint) ||
-			bearer == null || bearer.length() < 24 || bearer.length() > 256)
-			throw new IOException("Approved officer access is required to save a ban reason.");
+		rejectIf(!FederationBanUploadClient.acceptedEndpoint(endpoint) ||
+			bearer == null || bearer.length() < 24 || bearer.length() > 256, "Approved officer access is required to save a ban reason.");
 		byte[] requestBytes = payload(chapter,rsn,category,reason,revision,publish)
 			.toString().getBytes(StandardCharsets.UTF_8);
-		if (requestBytes.length > 4096)
-			throw new IOException("Ban reason request exceeds safe limit.");
+		rejectIf(requestBytes.length > 4096, "Ban reason request exceeds safe limit.");
 		OkHttpClient bounded = BoundedHttp.client(http, 5, 12);
-		Request request = new Request.Builder()
-			.url(endpoint.replaceAll("/+$", "") + "/v1/ban-sync")
-			.header("Authorization", "Bearer " + bearer)
-			.header("Accept", "application/json")
-			.post(RequestBody.create(MediaType.parse("application/json; charset=utf-8"),
-									 requestBytes))
-			.build();
+		Request request = BoundedHttp.authorizedJsonPost(endpoint.replaceAll("/+$", "") + "/v1/ban-sync", bearer,
+			BoundedHttp.utf8JsonBody(requestBytes));
 		try (Response response = bounded.newCall(request).execute())
 		{
-			if (response.code() != 200)
-				throw new IOException("Ban reason was not saved (HTTP " +
-					response.code() + "). Please refresh the ban list and retry.");
+			BoundedHttp.requireOk(response, "Ban reason was not saved (HTTP ", "). Please refresh the ban list and retry.");
 			byte[] raw = BoundedHttp.read(response.body(), 4096,
 				"Invalid ban reason acknowledgement.", "Ban reason acknowledgement exceeds safe limit.");
 			try
 			{
-				JsonObject doc = new JsonParser()
-					.parse(new String(raw, StandardCharsets.UTF_8)).getAsJsonObject();
-				if (!doc.get("ok").getAsBoolean() || !doc.get("saved").getAsBoolean() ||
-					!chapter.equals(doc.get("chapter").getAsString()) ||
-					!category.equals(doc.get("category").getAsString()))
-					throw new IOException("Ban reason acknowledgement mismatch.");
-				String confirmed = doc.get("rsn").getAsString();
-				if (FederationBanRegistry.validName(confirmed) == null)
-					throw new IOException("Unrecognized banned name in acknowledgement.");
-				boolean posted = doc.get("published").getAsBoolean();
-				String url = posted ? doc.get("discord_url").getAsString() : "";
+				JsonObject doc = JsonFields.parseObject(raw);
+				rejectIf(!requiredBoolean(doc, "ok") || !requiredBoolean(doc, "saved") ||
+					!chapter.equals(requiredString(doc, "chapter")) ||
+					!category.equals(requiredString(doc, "category")), "Ban reason acknowledgement mismatch.");
+				String confirmed = requiredString(doc, "rsn");
+				rejectIf(FederationBanRegistry.validName(confirmed) == null, "Unrecognized banned name in acknowledgement.");
+				boolean posted = requiredBoolean(doc, "published");
+				String url = posted ? requiredString(doc, "discord_url") : "";
 				if (posted && !url.matches(
 					"https://discord\\.com/channels/" + GUILD_ID + "/" +
 					CHANNEL_ID + "/[0-9]{15,22}"))

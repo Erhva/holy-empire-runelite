@@ -19,19 +19,18 @@ import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 import java.util.zip.GZIPInputStream;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
+import static org.holyempire.federation.ValidationChecks.rejectIf;
+import static org.holyempire.federation.JsonFields.requiredInt;
+import static org.holyempire.federation.JsonFields.requiredLong;
+import static org.holyempire.federation.JsonFields.requiredString;
 
 /** HTTPS-only manifest + immutable compressed public WOM snapshot client. */
 final class CentralRosterClient
@@ -56,16 +55,10 @@ final class CentralRosterClient
 		{
 			throw new IOException("Invalid central roster URL", e);
 		}
-		if (uri.getRawUserInfo() != null || uri.getRawFragment() != null ||
-			uri.getRawQuery() != null || uri.getHost() == null)
-		{
-			throw new IOException("Invalid central roster URL");
-		}
+		rejectIf(uri.getRawUserInfo() != null || uri.getRawFragment() != null ||
+			uri.getRawQuery() != null || uri.getHost() == null, "Invalid central roster URL");
 		String protocol = uri.getScheme();
-		if (!"https".equalsIgnoreCase(protocol))
-		{
-			throw new IOException("Central roster requires HTTPS");
-		}
+		rejectIf(!"https".equalsIgnoreCase(protocol), "Central roster requires HTTPS");
 		String root = base.replaceAll("/+$", "");
 		return new URL(root + suffix);
 	}
@@ -83,10 +76,7 @@ final class CentralRosterClient
 							  .build();
 		try (Response response = bounded.newCall(request).execute())
 		{
-			if (response.code() != 200)
-			{
-				throw new IOException("Holy Empire CDN returned HTTP " + response.code());
-			}
+			BoundedHttp.requireOk(response, "Holy Empire CDN returned HTTP ", "");
 			return BoundedHttp.read(response.body(), limit, "Central roster response too large",
 				"Central roster response too large");
 		}
@@ -114,9 +104,9 @@ final class CentralRosterClient
 		{
 			return null;
 		}
-		String path = manifest.get("warning_path").getAsString();
-		String digest = manifest.get("warning_sha256").getAsString();
-		int size = manifest.get("warning_size").getAsInt();
+		String path = requiredString(manifest, "warning_path");
+		String digest = requiredString(manifest, "warning_sha256");
+		int size = requiredInt(manifest, "warning_size");
 		if (!path.matches("snapshots/[0-9a-f]{64}\\.json\\.gz") ||
 			!digest.matches("[0-9a-f]{64}") || !path.equals("snapshots/" + digest + ".json.gz") ||
 			size < 20 || size > 512_000)
@@ -124,34 +114,22 @@ final class CentralRosterClient
 			throw new IOException("Invalid nonmember warning metadata");
 		}
 		byte[] compressed = read(url(base, "/v1/" + path), 512_000, http);
-		if (compressed.length != size ||
-			!hex(MessageDigest.getInstance("SHA-256").digest(compressed)).equals(digest))
-		{
-			throw new IOException("Nonmember warning feed failed checksum verification");
-		}
+		rejectIf(compressed.length != size ||
+			!hex(MessageDigest.getInstance("SHA-256").digest(compressed)).equals(digest), "Nonmember warning feed failed checksum verification");
 		byte[] json;
 		try (InputStream zipped = new GZIPInputStream(new ByteArrayInputStream(compressed)))
 		{
 			json = zipped.readNBytes(512_001);
 		}
-		if (json.length > 512_000)
-		{
-			throw new IOException("Nonmember warning feed too large");
-		}
+		rejectIf(json.length > 512_000, "Nonmember warning feed too large");
 		JsonObject payload =
-			new JsonParser().parse(new String(json, StandardCharsets.UTF_8)).getAsJsonObject();
-		if (payload.get("schema_version").getAsInt() != 1 ||
-			!"nonmember-ban-warnings".equals(payload.get("kind").getAsString()) ||
-			!rosterDigest.equals(payload.get("roster_sha256").getAsString()) ||
-			payload.get("generated_at").getAsLong() != rosterTime)
-		{
-			throw new IOException("Nonmember warning data does not match WOM roster");
-		}
+			JsonFields.parseObject(json);
+		rejectIf(requiredInt(payload, "schema_version") != 1 ||
+			!"nonmember-ban-warnings".equals(requiredString(payload, "kind")) ||
+			!rosterDigest.equals(requiredString(payload, "roster_sha256")) ||
+			requiredLong(payload, "generated_at") != rosterTime, "Nonmember warning data does not match WOM roster");
 		JsonArray entries = payload.getAsJsonArray("digests");
-		if (entries == null || entries.size() > 5000)
-		{
-			throw new IOException("Invalid warning index");
-		}
+		rejectIf(entries == null || entries.size() > 5000, "Invalid warning index");
 		Set<String> hashes = new HashSet<>();
 		for (JsonElement item : entries)
 		{
@@ -196,85 +174,40 @@ final class CentralRosterClient
 															int version) throws Exception
 	{
 		JsonObject manifest = readManifest(base, http, version);
-		if (manifest.get("schema_version").getAsInt() != version)
-		{
-			throw new IOException("Unexpected central roster schema version");
-		}
-		int count = manifest.get("group_count").getAsInt();
-		if ((version == 1 && count != WomDirectoryClient.GROUPS.length) ||
-			(version == 2 && (count < 16 || count > ChapterDirectory.MAX_GROUPS)))
-		{
-			throw new IOException("Unexpected central roster schema group count");
-		}
-		long asOf = manifest.get("generated_at").getAsLong();
+		rejectIf(requiredInt(manifest, "schema_version") != version, "Unexpected central roster schema version");
+		int count = requiredInt(manifest, "group_count");
+		rejectIf((version == 1 && count != WomDirectoryClient.GROUPS.length) ||
+			(version == 2 && (count < 16 || count > ChapterDirectory.MAX_GROUPS)), "Unexpected central roster schema group count");
+		long asOf = requiredLong(manifest, "generated_at");
 		long now = System.currentTimeMillis() / 1000;
-		if (asOf > now + 120 || now - asOf < 0 || now - asOf > MAX_AGE_SEC)
-		{
-			throw new IOException("Central roster too old or in future");
-		}
-		String path = manifest.get("path").getAsString();
-		String digest = manifest.get("sha256").getAsString();
+		rejectIf(asOf > now + 120 || now - asOf < 0 || now - asOf > MAX_AGE_SEC, "Central roster too old or in future");
+		String path = requiredString(manifest, "path");
+		String digest = requiredString(manifest, "sha256");
 		if (!path.matches("snapshots/[0-9a-f]{64}\\.json\\.gz") ||
 			!digest.matches("[0-9a-f]{64}") || !path.equals("snapshots/" + digest + ".json.gz"))
 		{
 			throw new IOException("Invalid central roster manifest");
 		}
 		byte[] zipped = read(url(base, "/v" + version + "/" + path), MAX_COMPRESSED, http);
-		if (zipped.length != manifest.get("size").getAsInt() ||
-			!hex(MessageDigest.getInstance("SHA-256").digest(zipped)).equals(digest))
-		{
-			throw new IOException("Central roster integrity mismatch");
-		}
+		rejectIf(zipped.length != requiredInt(manifest, "size") ||
+			!hex(MessageDigest.getInstance("SHA-256").digest(zipped)).equals(digest), "Central roster integrity mismatch");
 		byte[] unzipped;
 		try (InputStream in = new GZIPInputStream(new ByteArrayInputStream(zipped)))
 		{
 			unzipped = in.readNBytes(MAX_UNCOMPRESSED + 1);
 		}
-		if (unzipped.length > MAX_UNCOMPRESSED)
-		{
-			throw new IOException("Uncompressed roster too large");
-		}
+		rejectIf(unzipped.length > MAX_UNCOMPRESSED, "Uncompressed roster too large");
 		JsonObject data =
-			new JsonParser().parse(new String(unzipped, StandardCharsets.UTF_8)).getAsJsonObject();
-		if (data.get("schema_version").getAsInt() != version ||
-			data.get("generated_at").getAsLong() != asOf ||
-			data.get("group_count").getAsInt() != count)
-		{
-			throw new IOException("Central roster metadata mismatch");
-		}
+			JsonFields.parseObject(unzipped);
+		rejectIf(requiredInt(data, "schema_version") != version ||
+			requiredLong(data, "generated_at") != asOf ||
+			requiredInt(data, "group_count") != count, "Central roster metadata mismatch");
 		ChapterDirectory directory =
 			version == 2 ? ChapterDirectory.parse(data.getAsJsonArray("chapters"), count)
 						 : ChapterDirectory.legacy();
 		JsonArray groups = data.getAsJsonArray("groups");
-		if (groups == null || groups.size() != count || directory.groupCount() != count)
-		{
-			throw new IOException("Missing WOM group");
-		}
-		Map<String, Set<String>> combined = new HashMap<>();
-		Map<String, List<WomDirectoryClient.ChapterMember>> chapters = new LinkedHashMap<>();
-		Set<Integer> groupIds = new HashSet<>();
-		for (JsonElement item : groups)
-		{
-			JsonObject group = item.getAsJsonObject();
-			int id = group.get("id").getAsInt();
-			HolyEmpireChapterCatalog.Chapter chapter = directory.forGroup(id);
-			if (chapter == null || !groupIds.add(id) ||
-				(group.has("clan") && !chapter.name.equals(group.get("clan").getAsString())))
-			{
-				throw new IOException("Unexpected WOM group in central roster");
-			}
-			WomDirectoryClient.mergeGroup(group, id, chapter.name, combined, chapters);
-		}
-		if (groupIds.size() != count || chapters.size() != count)
-		{
-			throw new IOException("Incomplete WOM chapter directory");
-		}
-		Map<String, List<String>> members = new HashMap<>();
-		for (Map.Entry<String, Set<String>> member : combined.entrySet())
-		{
-			members.put(member.getKey(),
-						Collections.unmodifiableList(new ArrayList<>(member.getValue())));
-		}
+		rejectIf(groups == null || groups.size() != count || directory.groupCount() != count, "Missing WOM group");
+		WomDirectoryClient.RosterGroups roster = WomDirectoryClient.parseGroups(groups, directory);
 		Set<String> publicHashes = Collections.emptySet();
 		boolean publicStatusAvailable = false;
 		try
@@ -286,12 +219,9 @@ final class CentralRosterClient
 				// Public ban warnings are still bound to the legacy V1 checksum.
 				// Keep them available without changing the private ban-list protocol.
 				warningManifest = readManifest(base, http, 1);
-				if (warningManifest.get("schema_version").getAsInt() != 1 ||
-					warningManifest.get("generated_at").getAsLong() != asOf)
-				{
-					throw new IOException("Unmatched legacy warning generation");
-				}
-				warningDigest = warningManifest.get("sha256").getAsString();
+				rejectIf(requiredInt(warningManifest, "schema_version") != 1 ||
+					requiredLong(warningManifest, "generated_at") != asOf, "Unmatched legacy warning generation");
+				warningDigest = requiredString(warningManifest, "sha256");
 			}
 			Set<String> warnings =
 				readPublicWarnings(base, warningManifest, warningDigest, asOf, http);
@@ -306,8 +236,7 @@ final class CentralRosterClient
 			org.slf4j.LoggerFactory.getLogger(CentralRosterClient.class)
 				.warn("Public nonmember warnings unavailable; preserving verified WOM roster");
 		}
-		return new WomDirectoryClient.Snapshot(Collections.unmodifiableMap(members),
-											   Collections.unmodifiableMap(chapters), asOf * 1000,
+		return new WomDirectoryClient.Snapshot(roster.members, roster.chapters, asOf * 1000,
 											   publicHashes, publicStatusAvailable, directory);
 	}
 }

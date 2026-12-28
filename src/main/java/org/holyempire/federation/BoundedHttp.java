@@ -10,6 +10,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.concurrent.TimeUnit;
 import okhttp3.OkHttpClient;
+import okhttp3.MediaType;
+import okhttp3.Response;
 import okhttp3.ResponseBody;
 import okhttp3.Request;
 import okhttp3.RequestBody;
@@ -38,6 +40,24 @@ final class BoundedHttp
 			.header("Authorization", "Bearer " + bearer)
 			.header("Accept", "application/json")
 			.post(body).build();
+	}
+
+	static RequestBody jsonBody(byte[] bytes)
+	{
+		return RequestBody.create(MediaType.parse("application/json"), bytes);
+	}
+
+	static RequestBody utf8JsonBody(byte[] bytes)
+	{
+		return RequestBody.create(MediaType.parse("application/json; charset=utf-8"), bytes);
+	}
+
+	static void requireOk(Response response, String prefix, String suffix) throws IOException
+	{
+		if (response.code() != 200)
+		{
+			throw new IOException(prefix + response.code() + suffix);
+		}
 	}
 
 	static byte[] read(ResponseBody body, int limit, String missing, String oversized) throws IOException

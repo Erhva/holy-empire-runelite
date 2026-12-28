@@ -10,6 +10,7 @@ package org.holyempire.federation;
 import java.util.List;
 import net.runelite.api.clan.ClanMember;
 import net.runelite.api.clan.ClanSettings;
+import static org.holyempire.federation.WomDirectoryClient.normalize;
 
 /**
  * Cross-checks the actual primary clan settings against a configured WOM chapter.
@@ -23,7 +24,7 @@ final class InGameClanVerifier
 
 	static String recognizedChapter(String name)
 	{
-		String target = WomDirectoryClient.normalize(name);
+		String target = normalize(name);
 		if (target.isEmpty())
 		{
 			return "";
@@ -31,8 +32,8 @@ final class InGameClanVerifier
 		for (HolyEmpireChapterCatalog.Chapter chapter : HolyEmpireChapterCatalog.ORDERED)
 		{
 			if (chapter.hasWomRoster() &&
-				(target.equals(WomDirectoryClient.normalize(chapter.name)) ||
-				 target.equals(WomDirectoryClient.normalize(chapter.clanChat))))
+				(target.equals(normalize(chapter.name)) ||
+				 target.equals(normalize(chapter.clanChat))))
 			{
 				return chapter.name;
 			}
@@ -43,14 +44,14 @@ final class InGameClanVerifier
 	static String matchingChapter(String clanName, String account, Iterable<String> memberNames)
 	{
 		String chapter = recognizedChapter(clanName);
-		String expected = WomDirectoryClient.normalize(account);
+		String expected = normalize(account);
 		if (chapter.isEmpty() || expected.isEmpty() || memberNames == null)
 		{
 			return "";
 		}
 		for (String memberName : memberNames)
 		{
-			if (expected.equals(WomDirectoryClient.normalize(memberName)))
+			if (expected.equals(normalize(memberName)))
 			{
 				return chapter;
 			}
@@ -65,7 +66,7 @@ final class InGameClanVerifier
 		{
 			return "";
 		}
-		String expected = WomDirectoryClient.normalize(account);
+		String expected = normalize(account);
 		if (expected.isEmpty())
 		{
 			return "";
@@ -83,7 +84,7 @@ final class InGameClanVerifier
 			{
 				ClanMember direct = settings.findMember(account);
 				if (direct != null &&
-					expected.equals(WomDirectoryClient.normalize(direct.getName())))
+					expected.equals(normalize(direct.getName())))
 				{
 					return chapter;
 				}
@@ -100,7 +101,7 @@ final class InGameClanVerifier
 			for (ClanMember member : members)
 			{
 				if (member != null &&
-					expected.equals(WomDirectoryClient.normalize(member.getName())))
+					expected.equals(normalize(member.getName())))
 				{
 					return chapter;
 				}

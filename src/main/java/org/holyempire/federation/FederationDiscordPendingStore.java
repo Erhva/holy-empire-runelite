@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.Base64;
 import org.holyempire.federation.ChapterEventsClient.OAuthAttempt;
+import static org.holyempire.federation.ValidationChecks.rejectIf;
 
 /** Owner-only, account-specific local OAuth ticket recovery; never sync tickets. */
 final class FederationDiscordPendingStore
@@ -26,17 +27,15 @@ final class FederationDiscordPendingStore
 	synchronized void save(String rsn, String chapter, OAuthAttempt ticket)
 		throws IOException
 	{
-		if (chapter == null || chapter.length() > 64 ||
-			chapter.indexOf('\n') != -1 || chapter.indexOf('\r') != -1)
-			throw new IOException("Invalid pending chapter");
+		rejectIf(chapter == null || chapter.length() > 64 ||
+			chapter.indexOf('\n') != -1 || chapter.indexOf('\r') != -1, "Invalid pending chapter");
 		String text = ticket.id + "\n" + ticket.claim + "\n" + chapter + "\n" +
 			ticket.expiresAt;
 		byte[] raw = text.getBytes(StandardCharsets.UTF_8);
 		try
 		{
 			String value = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
-			if (value.length() > 256)
-				throw new IOException("Pending ticket exceeds private storage limit");
+			rejectIf(value.length() > 256, "Pending ticket exceeds private storage limit");
 			privateData.save(rsn, value.toCharArray());
 		}
 		finally

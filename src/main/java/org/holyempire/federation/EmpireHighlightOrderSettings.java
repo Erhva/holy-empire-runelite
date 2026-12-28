@@ -20,6 +20,7 @@ import javax.swing.Timer;
 import javax.swing.text.JTextComponent;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.util.Filepath;
+import static com.google.common.base.Strings.isNullOrEmpty;
 
 /**
  * RuneLite ConfigPanel only has predefined field types, so the plugin replaces
@@ -41,10 +42,6 @@ final class EmpireHighlightOrderSettings
 	private Timer timer;
 	private volatile boolean running;
 
-	EmpireHighlightOrderSettings(ConfigManager manager)
-	{
-		this(manager, null);
-	}
 
 	EmpireHighlightOrderSettings(ConfigManager manager,
 		Filepath customPartySoundPath)
@@ -226,7 +223,7 @@ final class EmpireHighlightOrderSettings
 				}
 				selected.copyTo(destinationPath, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
 				String displayName = selected.getFileName();
-				selectedName[0] = (displayName == null || displayName.isEmpty())
+				selectedName[0] = (isNullOrEmpty(displayName))
 					? FederationPlugin.CUSTOM_PARTY_SOUND_FILE : displayName;
 				save.accept(selectedName[0]);
 				syncLabel.run();

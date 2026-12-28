@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.holyempire.federation.WomDirectoryClient.ChapterMember;
+import static org.holyempire.federation.WomDirectoryClient.normalize;
 
 final class HolyEmpireRosterIndex
 {
@@ -24,12 +25,12 @@ final class HolyEmpireRosterIndex
 
 	static List<String> search(Map<String, List<String>> roster, String query)
 	{
-		String normalized = WomDirectoryClient.normalize(query);
+		String normalized = normalize(query);
 		List<String> found = new ArrayList<>();
 		for (Map.Entry<String, List<String>> e : roster.entrySet())
 		{
 			if (normalized.isEmpty() ||
-				WomDirectoryClient.normalize(e.getKey()).contains(normalized))
+				normalize(e.getKey()).contains(normalized))
 			{
 				found.add(e.getKey());
 			}
@@ -51,7 +52,7 @@ final class HolyEmpireRosterIndex
 	static List<String> searchLinked(Map<String, List<String>> roster,
 		Map<String, List<ChapterMember>> chapters, String query)
 	{
-		String normalized = WomDirectoryClient.normalize(query);
+		String normalized = normalize(query);
 		if (normalized.isEmpty() || chapters == null || chapters.isEmpty())
 		{
 			return search(roster, query);
@@ -67,8 +68,8 @@ final class HolyEmpireRosterIndex
 			{
 				if (!member.alt || member.altOf.isEmpty())
 					continue;
-				String alt = WomDirectoryClient.normalize(member.name);
-				String main = WomDirectoryClient.normalize(member.altOf);
+				String alt = normalize(member.name);
+				String main = normalize(member.altOf);
 				if (alt.isEmpty() || main.isEmpty() || alt.equals(main))
 					continue;
 				String previous = altToMain.putIfAbsent(alt, main);
@@ -89,8 +90,8 @@ final class HolyEmpireRosterIndex
 		Set<String> included = new HashSet<>();
 		for (String name : roster.keySet())
 		{
-			if (WomDirectoryClient.normalize(name).contains(normalized))
-				included.add(WomDirectoryClient.normalize(name));
+			if (normalize(name).contains(normalized))
+				included.add(normalize(name));
 		}
 		for (Set<String> family : families.values())
 		{
@@ -100,7 +101,7 @@ final class HolyEmpireRosterIndex
 		List<String> found = new ArrayList<>();
 		for (String name : roster.keySet())
 		{
-			if (included.contains(WomDirectoryClient.normalize(name)))
+			if (included.contains(normalize(name)))
 				found.add(name);
 		}
 		found.sort(String.CASE_INSENSITIVE_ORDER);
@@ -113,17 +114,17 @@ final class HolyEmpireRosterIndex
 		Map<String, List<String>> roster,
 		Map<String, List<ChapterMember>> chapters)
 	{
-		String needle = WomDirectoryClient.normalize(query);
+		String needle = normalize(query);
 		if (needle.isEmpty())
 			return new ArrayList<>(ranked);
 		Set<String> related = new HashSet<>();
 		for (String name : searchLinked(roster, chapters, query))
-			related.add(WomDirectoryClient.normalize(name));
+			related.add(normalize(name));
 		List<ChapterMember> result = new ArrayList<>();
 		for (ChapterMember member : ranked)
 		{
-			if (related.contains(WomDirectoryClient.normalize(member.name)) ||
-				WomDirectoryClient.normalize(member.readableRank()).contains(needle))
+			if (related.contains(normalize(member.name)) ||
+				normalize(member.readableRank()).contains(needle))
 				result.add(member);
 		}
 		return result;
@@ -132,7 +133,7 @@ final class HolyEmpireRosterIndex
 	static List<ChapterMember>
 	searchChapter(List<ChapterMember> ranked, String query)
 	{
-		String needle = WomDirectoryClient.normalize(query);
+		String needle = normalize(query);
 		if (needle.isEmpty())
 		{
 			return new ArrayList<>(ranked);
@@ -140,8 +141,8 @@ final class HolyEmpireRosterIndex
 		List<ChapterMember> found = new ArrayList<>();
 		for (ChapterMember member : ranked)
 		{
-			if (WomDirectoryClient.normalize(member.name).contains(needle) ||
-				WomDirectoryClient.normalize(member.readableRank()).contains(needle))
+			if (normalize(member.name).contains(needle) ||
+				normalize(member.readableRank()).contains(needle))
 			{
 				found.add(member);
 			}

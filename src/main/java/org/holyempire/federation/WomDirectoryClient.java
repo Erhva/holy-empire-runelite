@@ -17,6 +17,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -24,6 +25,8 @@ import java.util.TreeSet;
 import net.runelite.client.util.Filepath;
 import net.runelite.client.util.Text;
 import okhttp3.OkHttpClient;
+import static org.holyempire.federation.ValidationChecks.rejectIf;
+import static org.holyempire.federation.JsonFields.requiredString;
 
 final class WomDirectoryClient
 {
@@ -186,6 +189,43 @@ final class WomDirectoryClient
 
 	}
 
+	/** Shared validation and indexing for CDN and on-disk roster generations. */
+	static final class RosterGroups
+	{
+		final Map<String, List<String>> members;
+		final Map<String, List<ChapterMember>> chapters;
+
+		private RosterGroups(Map<String, List<String>> members, Map<String, List<ChapterMember>> chapters)
+		{
+			this.members = Collections.unmodifiableMap(members);
+			this.chapters = Collections.unmodifiableMap(chapters);
+		}
+	}
+
+	static RosterGroups parseGroups(JsonArray groups, ChapterDirectory directory) throws IOException
+	{
+		int count = directory.groupCount();
+		rejectIf(groups == null || groups.size() != count, "Missing WOM group");
+		Map<String, Set<String>> combined = new HashMap<>();
+		Map<String, List<ChapterMember>> chapters = new LinkedHashMap<>();
+		Set<Integer> seen = new HashSet<>();
+		for (JsonElement item : groups)
+		{
+			JsonObject group = item.getAsJsonObject();
+			int id = group.get("id").getAsInt();
+			HolyEmpireChapterCatalog.Chapter chapter = directory.forGroup(id);
+			rejectIf(chapter == null || !seen.add(id) ||
+				(group.has("clan") && !chapter.name.equals(group.get("clan").getAsString())),
+				"Unexpected WOM group in central roster");
+			mergeGroup(group, id, chapter.name, combined, chapters);
+		}
+		rejectIf(seen.size() != count || chapters.size() != count, "Incomplete WOM chapter directory");
+		Map<String, List<String>> members = new HashMap<>();
+		combined.forEach((name, clans) -> members.put(name,
+			Collections.unmodifiableList(new ArrayList<>(clans))));
+		return new RosterGroups(members, chapters);
+	}
+
 	static void mergeGroup(JsonObject body, int index, Map<String, Set<String>> combined)
 		throws IOException
 	{
@@ -202,28 +242,19 @@ final class WomDirectoryClient
 						   Map<String, Set<String>> combined,
 						   Map<String, List<ChapterMember>> chapters) throws IOException
 	{
-		if (!body.has("id") || body.get("id").getAsInt() != groupId)
-		{
-			throw new IOException("WOM group identity mismatch");
-		}
+		rejectIf(!body.has("id") || body.get("id").getAsInt() != groupId, "WOM group identity mismatch");
 		JsonArray list = body.getAsJsonArray("memberships");
-		if (list == null || list.size() > 2000)
-		{
-			throw new IOException("Invalid WOM roster");
-		}
+		rejectIf(list == null || list.size() > 2000, "Invalid WOM roster");
 		List<ChapterMember> chapter = new ArrayList<>();
 		Set<String> seen = new HashSet<>();
 		for (JsonElement item : list)
 		{
 			JsonObject membership = item.getAsJsonObject();
 			JsonObject player = membership.getAsJsonObject("player");
-			if (player == null)
-			{
-				throw new IOException("Invalid WOM member");
-			}
+			rejectIf(player == null, "Invalid WOM member");
 			String name = player.has("displayName") && !player.get("displayName").isJsonNull()
-							  ? player.get("displayName").getAsString()
-							  : player.get("username").getAsString();
+							  ? requiredString(player, "displayName")
+							  : requiredString(player, "username");
 			String key = normalize(name);
 			if (!key.matches("[a-z0-9 ]{1,12}") || !seen.add(key))
 			{
@@ -239,12 +270,9 @@ final class WomDirectoryClient
 			String altOf = "";
 			if (membership.has("altOf") && !membership.get("altOf").isJsonNull())
 			{
-				if (!alt || !membership.get("altOf").isJsonPrimitive() ||
-					!membership.getAsJsonPrimitive("altOf").isString())
-				{
-					throw new IOException("Invalid alt main account label");
-				}
-				altOf = membership.get("altOf").getAsString().trim();
+				rejectIf(!alt || !membership.get("altOf").isJsonPrimitive() ||
+					!membership.getAsJsonPrimitive("altOf").isString(), "Invalid alt main account label");
+				altOf = requiredString(membership, "altOf").trim();
 				if (!altOf.matches("[A-Za-z0-9 _-]{1,12}") ||
 					normalize(name).equals(normalize(altOf)))
 				{
@@ -276,10 +304,7 @@ final class WomDirectoryClient
 	private static Snapshot fetchFromCentral(OkHttpClient http, boolean force) throws Exception
 	{
 		Filepath cachePath = cacheLocation;
-		if (cachePath == null)
-		{
-			throw new IOException("Holy Empire plugin data directory unavailable");
-		}
+		rejectIf(cachePath == null, "Holy Empire plugin data directory unavailable");
 		WomSnapshotCache.Result result =
 			SHARED_CACHE.get(System.currentTimeMillis(), cachePath,
 							 () -> fetchCentralOnly(RosterEndpoint.baseUrl(), http), force);
@@ -290,10 +315,7 @@ final class WomDirectoryClient
 	/** Public clients use the CDN only. Never shift CDN outage load onto WOM. */
 	static Snapshot fetchCentralOnly(String base, OkHttpClient http) throws Exception
 	{
-		if (base == null || base.trim().isEmpty())
-		{
-			throw new IOException("Holy Empire public roster CDN endpoint is not configured");
-		}
+		rejectIf(base == null || base.trim().isEmpty(), "Holy Empire public roster CDN endpoint is not configured");
 		return CentralRosterClient.fetch(base, http);
 	}
 }

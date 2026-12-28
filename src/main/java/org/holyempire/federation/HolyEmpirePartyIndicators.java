@@ -10,6 +10,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 import net.runelite.client.plugins.playerindicators.PlayerIndicatorsConfig;
+import static org.holyempire.federation.WomDirectoryClient.normalize;
 
 /** Local opt-in party indicators; never joins or modifies a RuneLite party. */
 final class HolyEmpirePartyIndicators
@@ -30,17 +31,17 @@ final class HolyEmpirePartyIndicators
 
 	static HolyEmpirePartyIndicators from(String account, HolyEmpirePartyClient.Snapshot snapshot, long now)
 	{
-		String local = WomDirectoryClient.normalize(account);
+		String local = normalize(account);
 		if (local.isEmpty() || snapshot == null || !snapshot.inParty() ||
 			snapshot.members.stream().noneMatch(member -> member.mine &&
-				local.equals(WomDirectoryClient.normalize(member.name))))
+				local.equals(normalize(member.name))))
 		{
 			return EMPTY;
 		}
 		Set<String> names = new HashSet<>();
 		for (HolyEmpirePartyClient.Person member : snapshot.members)
 		{
-			String name = WomDirectoryClient.normalize(member.name);
+			String name = normalize(member.name);
 			if (!name.isEmpty() && !member.mine && !local.equals(name))
 			{
 				names.add(name);
@@ -51,8 +52,8 @@ final class HolyEmpirePartyIndicators
 
 	boolean contains(String local, String player, long now)
 	{
-		return now < expiresAt && account.equals(WomDirectoryClient.normalize(local)) &&
-			names.contains(WomDirectoryClient.normalize(player));
+		return now < expiresAt && account.equals(normalize(local)) &&
+			names.contains(normalize(player));
 	}
 
 	static boolean enabled(boolean inEmpireParty, boolean indicatorsRunning,

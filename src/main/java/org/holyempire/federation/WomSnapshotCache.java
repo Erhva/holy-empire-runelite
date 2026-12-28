@@ -10,27 +10,20 @@ package org.holyempire.federation;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.LinkOption;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import net.runelite.client.util.Filepath;
 import org.holyempire.federation.WomDirectoryClient.ChapterMember;
 import org.slf4j.LoggerFactory;
+import static org.holyempire.federation.ValidationChecks.rejectIf;
 
 /** Private local cache of PUBLIC WOM rosters, not an identity-verification mechanism. */
 final class WomSnapshotCache
@@ -90,11 +83,8 @@ final class WomSnapshotCache
 		try
 		{
 			WomDirectoryClient.Snapshot current = fetcher.load();
-			if (current == null || current.members.isEmpty() ||
-				current.chapters.size() != current.directory.groupCount())
-			{
-				throw new IOException("Incomplete WOM roster snapshot");
-			}
+			rejectIf(current == null || current.members.isEmpty() ||
+				current.chapters.size() != current.directory.groupCount(), "Incomplete WOM roster snapshot");
 			cached = current;
 			fetchedAt = current.sourceTimestampMs > 0 ? current.sourceTimestampMs : now;
 			retryAt = 0;
@@ -156,7 +146,7 @@ final class WomSnapshotCache
 				bytes = buffer.array();
 			}
 			JsonObject document =
-				new JsonParser().parse(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
+				JsonFields.parseObject(bytes);
 			// Schema 2 silently discarded verified alt/altOf fields when
 			// persisted. Reject it so old caches cannot lose main-account
 			// attribution after restart; refresh from the public CDN only.
@@ -182,30 +172,7 @@ final class WomSnapshotCache
 			}
 			ChapterDirectory directory =
 				ChapterDirectory.parse(document.getAsJsonArray("directory"), groups.size());
-			Map<String, Set<String>> combined = new HashMap<>();
-			Map<String, List<ChapterMember>> chapters = new LinkedHashMap<>();
-			Set<Integer> ids = new HashSet<>();
-			for (JsonElement item : groups)
-			{
-				JsonObject group = item.getAsJsonObject();
-				int id = group.get("id").getAsInt();
-				HolyEmpireChapterCatalog.Chapter chapter = directory.forGroup(id);
-				if (chapter == null || !ids.add(id))
-				{
-					return;
-				}
-				WomDirectoryClient.mergeGroup(group, id, chapter.name, combined, chapters);
-			}
-			if (ids.size() != directory.groupCount())
-			{
-				return;
-			}
-			Map<String, List<String>> members = new HashMap<>();
-			for (Map.Entry<String, Set<String>> entry : combined.entrySet())
-			{
-				members.put(entry.getKey(),
-							Collections.unmodifiableList(new ArrayList<>(entry.getValue())));
-			}
+			WomDirectoryClient.RosterGroups roster = WomDirectoryClient.parseGroups(groups, directory);
 			Set<String> publicHashes = new HashSet<>();
 			boolean warningAvailable = JsonFields.flag(document, "publicBanWarningsAvailable");
 			if (warningAvailable)
@@ -225,7 +192,7 @@ final class WomSnapshotCache
 				}
 			}
 			cached = new WomDirectoryClient.Snapshot(
-				Collections.unmodifiableMap(members), Collections.unmodifiableMap(chapters),
+				roster.members, roster.chapters,
 				timestamp, publicHashes, warningAvailable, directory);
 			fetchedAt = timestamp;
 		}
@@ -252,10 +219,7 @@ final class WomSnapshotCache
 				continue;
 			}
 			List<ChapterMember> roster = snapshot.chapters.get(chapter.name);
-			if (roster == null || roster.isEmpty())
-			{
-				throw new IOException("Missing WOM chapter");
-			}
+			rejectIf(roster == null || roster.isEmpty(), "Missing WOM chapter");
 			JsonObject group = new JsonObject();
 			group.addProperty("id", chapter.groupId);
 			JsonArray memberships = new JsonArray();
@@ -291,28 +255,8 @@ final class WomSnapshotCache
 			document.add("publicBanDigests", digests);
 		}
 		byte[] bytes = document.toString().getBytes(StandardCharsets.UTF_8);
-		if (bytes.length > FILE_LIMIT)
-		{
-			throw new IOException("WOM cache exceeds size limit");
-		}
+		rejectIf(bytes.length > FILE_LIMIT, "WOM cache exceeds size limit");
 		path.getParent().createDirectories();
-		Filepath temp = path.getParent().createTempFile("holy-empire-cache-", ".tmp");
-		try
-		{
-			temp.write(bytes, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING);
-			try
-			{
-				temp.moveTo(path, StandardCopyOption.ATOMIC_MOVE,
-							StandardCopyOption.REPLACE_EXISTING);
-			}
-			catch (AtomicMoveNotSupportedException e)
-			{
-				temp.moveTo(path, StandardCopyOption.REPLACE_EXISTING);
-			}
-		}
-		finally
-		{
-			temp.deleteIfExists();
-		}
+		AtomicPluginFile.write(path.getParent(), path, bytes, "holy-empire-cache-", false);
 	}
 }

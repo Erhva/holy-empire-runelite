@@ -23,6 +23,8 @@ import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayLayer;
 import net.runelite.client.ui.overlay.OverlayPosition;
+import static java.lang.Math.max;
+import static com.google.common.base.Strings.isNullOrEmpty;
 
 /**
  * Read-only markings over the native Applicants interface. Do not mutate
@@ -163,13 +165,13 @@ public final class FederationApplicantOverlay extends Overlay
 		int badgeHeight = 21;
 		int nameWidth = graphics.getFontMetrics().stringWidth(name);
 		// OSRS fonts render larger than the plugin font; provide extra clearance.
-		int estimatedRight = pane.x + pane.width / 2 + Math.max(65, (int)(nameWidth * 1.15f)) + 12;
+		int estimatedRight = pane.x + pane.width / 2 + max(65, (int)(nameWidth * 1.15f)) + 12;
 		int x = estimatedRight;
 		if (nameBounds != null && nameBounds.width < pane.width * 0.55f)
 		{
-			x = Math.max(estimatedRight, nameBounds.x + nameBounds.width + 9);
+			x = max(estimatedRight, nameBounds.x + nameBounds.width + 9);
 		}
-		x = Math.min(pane.x + pane.width - badgeWidth - 8, Math.max(pane.x + 8, x));
+		x = Math.min(pane.x + pane.width - badgeWidth - 8, max(pane.x + 8, x));
 		// The native name row is between the top Skill total button and the
 		// lower Skill total summary. Shift slightly below the pane top to align
 		// the red warning with the selected name, without covering lower skills.
@@ -187,7 +189,7 @@ public final class FederationApplicantOverlay extends Overlay
 		}
 		int count = 0;
 		String text = current.getText();
-		if (text == null || text.isEmpty())
+		if (isNullOrEmpty(text))
 		{
 			text = current.getName();
 		}
@@ -201,11 +203,11 @@ public final class FederationApplicantOverlay extends Overlay
 			if (row != null && row.width > 25 && row.height > 6)
 			{
 				g.setColor(new Color(180, 5, 5, 60));
-				g.fillRoundRect(row.x, row.y, Math.max(120, row.width), row.height, 5, 5);
+				g.fillRoundRect(row.x, row.y, max(120, row.width), row.height, 5, 5);
 				g.setColor(BANNED);
 				g.setFont(g.getFont().deriveFont(Font.BOLD, 10f));
-				int right = row.x + Math.max(5, row.width - 68);
-				g.drawString("[BANNED]", right, row.y + Math.max(11, row.height - 3));
+				int right = row.x + max(5, row.width - 68);
+				g.drawString("[BANNED]", right, row.y + max(11, row.height - 3));
 			}
 		}
 		Widget[] children = current.getChildren();

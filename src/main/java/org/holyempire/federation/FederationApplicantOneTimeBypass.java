@@ -7,6 +7,8 @@
 
 package org.holyempire.federation;
 
+import static com.google.common.base.Strings.isNullOrEmpty;
+
 /**
  * Single-use confirmation for accepting one explicitly named banned applicant.
  * The user must first acknowledge the specific ban warning, then click Accept
@@ -44,8 +46,7 @@ final class FederationApplicantOneTimeBypass
 							 long now)
 	{
 		String valid = FederationBanRegistry.validName(applicant);
-		if (valid == null || account == null || account.isEmpty() || chapter == null ||
-			chapter.isEmpty())
+		if (valid == null || isNullOrEmpty(account) || isNullOrEmpty(chapter))
 		{
 			pending = null;
 			return false;

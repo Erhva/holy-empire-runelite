@@ -6,15 +6,13 @@
 package org.holyempire.federation;
 
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
-import okhttp3.RequestBody;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
+import static com.google.common.base.Strings.isNullOrEmpty;
 
 /** Fixed-origin, bounded transport for authenticated chapter configuration and points. */
 final class ChapterAdminRequest
@@ -49,7 +47,7 @@ final class ChapterAdminRequest
 	static JsonObject post(Kind kind, ChapterEventsClient.MemberSession session, JsonObject inner,
 		OkHttpClient http) throws IOException
 	{
-		if (session == null || session.token == null || session.token.isEmpty())
+		if (session == null || isNullOrEmpty(session.token))
 		{
 			throw new IOException("Verify Discord as a " + kind.role + " first.");
 		}
@@ -62,7 +60,7 @@ final class ChapterAdminRequest
 		}
 		OkHttpClient client = BoundedHttp.client(http, 8, kind.timeoutSeconds);
 		Request request = BoundedHttp.authorizedJsonPost(ChapterEventsClient.BASE + "/v1/chapter-events/read", session.token,
-			RequestBody.create(MediaType.parse("application/json"), payload));
+			BoundedHttp.jsonBody(payload));
 		try (Response response = client.newCall(request).execute())
 		{
 			ResponseBody body = response.body();
@@ -77,7 +75,7 @@ final class ChapterAdminRequest
 				String detail = "HTTP " + response.code();
 				try
 				{
-					JsonObject error = new JsonParser().parse(text).getAsJsonObject();
+					JsonObject error = JsonFields.parseObject(text);
 					if (error.has("error") && !error.get("error").isJsonNull())
 					{
 						detail = error.get("error").getAsString();
@@ -86,7 +84,7 @@ final class ChapterAdminRequest
 				catch (RuntimeException ignored) {}
 				throw new IOException(detail);
 			}
-			return new JsonParser().parse(text).getAsJsonObject();
+			return JsonFields.parseObject(text);
 		}
 	}
 }

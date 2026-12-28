@@ -10,7 +10,6 @@ package org.holyempire.federation;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -20,13 +19,15 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
-import okhttp3.RequestBody;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
 import org.holyempire.federation.ChapterEventsClient.MemberSession;
+import static org.holyempire.federation.ValidationChecks.rejectIf;
+import static org.holyempire.federation.JsonFields.requiredLong;
+import static org.holyempire.federation.JsonFields.requiredString;
+import static com.google.common.base.Strings.nullToEmpty;
 
 /** Public read-only Empire communications + Owner-only publication API. */
 final class EmpireCommunicationsClient
@@ -150,10 +151,7 @@ final class EmpireCommunicationsClient
 	private static String origin() throws IOException
 	{
 		String origin = ChapterEventsClient.origin();
-		if (!ChapterEventsClient.acceptedChapterOrigin(origin))
-		{
-			throw new IOException("Untrusted communications origin");
-		}
+		rejectIf(!ChapterEventsClient.acceptedChapterOrigin(origin), "Untrusted communications origin");
 		return origin;
 	}
 
@@ -191,10 +189,7 @@ final class EmpireCommunicationsClient
 			String tag = response.header("ETag", "");
 			if (response.code() == 304)
 			{
-				if (prior == null || prior.etag == null || !prior.etag.equals(tag))
-				{
-					throw new IOException("Unsolicited communications not-modified response");
-				}
+				rejectIf(prior == null || prior.etag == null || !prior.etag.equals(tag), "Unsolicited communications not-modified response");
 				return prior;
 			}
 			if (!tag.matches("\"[0-9a-f]{64}\""))
@@ -224,25 +219,18 @@ final class EmpireCommunicationsClient
 						  String chapter, String kind, String title, String message,
 						  String discordUrl, String audience) throws IOException
 	{
-		if (!"empire".equals(audience) &&
+		rejectIf(!"empire".equals(audience) &&
 			!("broadcast".equals(kind) &&
-			  ("chapter_command".equals(audience) || "all_admins".equals(audience))))
-			throw new IOException("Invalid broadcast audience");
+			  ("chapter_command".equals(audience) || "all_admins".equals(audience))), "Invalid broadcast audience");
 		// Server is authoritative for publishing, including future policy
 		// grants and revocations. A valid Discord bearer is still mandatory.
-		if (owner == null || !owner.valid(chapter))
-		{
-			throw new IOException("Verified Discord session required");
-		}
-		if (!kind.matches("(broadcast|announcement|emergency)") || title == null ||
+		rejectIf(owner == null || !owner.valid(chapter), "Verified Discord session required");
+		rejectIf(!kind.matches("(broadcast|announcement|emergency)") || title == null ||
 			title.trim().isEmpty() || title.length() > 72 || message == null ||
 			message.trim().isEmpty() ||
 			message.length() > ("emergency".equals(kind)	 ? 220
 								: "broadcast".equals(kind) ? 220
-															 : 350))
-		{
-			throw new IOException("Invalid communication text");
-		}
+															 : 350), "Invalid communication text");
 		JsonObject payload = new JsonObject();
 		payload.addProperty("kind", kind);
 		payload.addProperty("title", title.trim());
@@ -251,22 +239,14 @@ final class EmpireCommunicationsClient
 			payload.addProperty("scope", audience);
 		if (discordUrl != null && !discordUrl.trim().isEmpty())
 		{
-			if (!"announcement".equals(kind) || !isDiscordPostUrl(discordUrl.trim()))
-				throw new IOException("Only direct Discord message links are allowed");
+			rejectIf(!"announcement".equals(kind) || !isDiscordPostUrl(discordUrl.trim()), "Only direct Discord message links are allowed");
 			payload.addProperty("discord_url", discordUrl.trim());
 		}
 		byte[] bytes = payload.toString().getBytes(StandardCharsets.UTF_8);
-		if (bytes.length > 1400)
-		{
-			throw new IOException("Communication too long");
-		}
+		rejectIf(bytes.length > 1400, "Communication too long");
 		Request request =
-			new Request.Builder()
-				.url(origin() + POST_PATH)
-				.header("Accept", "application/json")
-				.header("Authorization", "Bearer " + owner.token)
-				.post(RequestBody.create(MediaType.parse("application/json; charset=utf-8"), bytes))
-				.build();
+			BoundedHttp.authorizedJsonPost(origin() + POST_PATH, owner.token,
+				BoundedHttp.utf8JsonBody(bytes));
 		try (Response response = bounded(http).newCall(request).execute())
 		{
 			JsonObject result = parseObject(read(response));
@@ -277,24 +257,17 @@ final class EmpireCommunicationsClient
 	static void emergencyAction(OkHttpClient http, MemberSession owner,
 								String chapter, String action) throws IOException
 	{
-		if (owner == null || !owner.valid(chapter) ||
-			!("end".equals(action) || "cancel".equals(action)))
-			throw new IOException("Verified High Lord or Emperor role required");
+		rejectIf(owner == null || !owner.valid(chapter) ||
+			!("end".equals(action) || "cancel".equals(action)), "Verified High Lord or Emperor role required");
 		JsonObject payload = new JsonObject();
 		payload.addProperty("action", action);
 		Request request =
-			new Request.Builder()
-				.url(origin() + "/v1/empire-comms/emergency")
-				.header("Accept", "application/json")
-				.header("Authorization", "Bearer " + owner.token)
-				.post(RequestBody.create(MediaType.parse("application/json; charset=utf-8"),
-										 payload.toString().getBytes(StandardCharsets.UTF_8)))
-				.build();
+			BoundedHttp.authorizedJsonPost(origin() + "/v1/empire-comms/emergency", owner.token,
+			BoundedHttp.utf8JsonBody(payload.toString().getBytes(StandardCharsets.UTF_8)));
 		try (Response response = bounded(http).newCall(request).execute())
 		{
 			JsonObject result = parseObject(read(response));
-			if (!result.has("result") || !result.get("result").isJsonObject())
-				throw new IOException("Invalid emergency response");
+			rejectIf(!result.has("result") || !result.get("result").isJsonObject(), "Invalid emergency response");
 		}
 	}
 
@@ -321,38 +294,30 @@ final class EmpireCommunicationsClient
 					   String action, long id, String title, String body, String discordUrl)
 		throws IOException
 	{
-		if (owner == null || !owner.valid(chapter) || id < 1 ||
-			!("edit".equals(action) || "remove".equals(action)))
-			throw new IOException("Verified Owner authorization required");
+		rejectIf(owner == null || !owner.valid(chapter) || id < 1 ||
+			!("edit".equals(action) || "remove".equals(action)), "Verified Owner authorization required");
 		JsonObject payload = new JsonObject();
 		payload.addProperty("action", action);
 		payload.addProperty("id", id);
 		if ("edit".equals(action))
 		{
-			if (title == null || title.trim().isEmpty() || title.length() > 72 || body == null ||
+			rejectIf(title == null || title.trim().isEmpty() || title.length() > 72 || body == null ||
 				body.trim().isEmpty() || body.length() > 350 ||
 				(discordUrl != null && !discordUrl.trim().isEmpty() &&
-				 !isDiscordPostUrl(discordUrl.trim())))
-				throw new IOException("Invalid announcement changes");
+				 !isDiscordPostUrl(discordUrl.trim())), "Invalid announcement changes");
 			payload.addProperty("title", title.trim());
 			payload.addProperty("body", body.trim());
-			payload.addProperty("discord_url", discordUrl == null ? "" : discordUrl.trim());
+			payload.addProperty("discord_url", nullToEmpty(discordUrl).trim());
 		}
 		byte[] bytes = payload.toString().getBytes(StandardCharsets.UTF_8);
-		if (bytes.length > 1400)
-			throw new IOException("Announcement changes too large");
+		rejectIf(bytes.length > 1400, "Announcement changes too large");
 		Request request =
-			new Request.Builder()
-				.url(origin() + MANAGE_PATH)
-				.header("Accept", "application/json")
-				.header("Authorization", "Bearer " + owner.token)
-				.post(RequestBody.create(MediaType.parse("application/json; charset=utf-8"), bytes))
-				.build();
+			BoundedHttp.authorizedJsonPost(origin() + MANAGE_PATH, owner.token,
+			BoundedHttp.utf8JsonBody(bytes));
 		try (Response response = bounded(http).newCall(request).execute())
 		{
 			JsonObject result = parseObject(read(response));
-			if (!result.has("result") || !result.get("result").isJsonObject())
-				throw new IOException("Invalid announcement management reply");
+			rejectIf(!result.has("result") || !result.get("result").isJsonObject(), "Invalid announcement management reply");
 		}
 	}
 
@@ -369,7 +334,7 @@ final class EmpireCommunicationsClient
 					JsonObject doc = parseObject(failure.bytes());
 					if (doc.has("error") && doc.get("error").isJsonPrimitive())
 					{
-						String detail = doc.get("error").getAsString();
+						String detail = requiredString(doc, "error");
 						if (detail.length() <= 180 && detail.matches("[A-Za-z0-9 ,.;:!?'()/-]+"))
 							reason = detail;
 					}
@@ -380,12 +345,9 @@ final class EmpireCommunicationsClient
 			}
 			throw new IOException("HTTP " + response.code() + ": " + reason);
 		}
-		if (!response.header("Content-Type", "")
+		rejectIf(!response.header("Content-Type", "")
 				 .toLowerCase(Locale.ROOT)
-				 .startsWith("application/json"))
-		{
-			throw new IOException("Invalid communications content type");
-		}
+				 .startsWith("application/json"), "Invalid communications content type");
 		byte[] result = BoundedHttp.read(response.body(), MAX_BYTES,
 			"Communications payload too large", "Communications payload too large");
 		return result;
@@ -395,9 +357,7 @@ final class EmpireCommunicationsClient
 	{
 		try
 		{
-			return new JsonParser()
-				.parse(new String(bytes, StandardCharsets.UTF_8))
-				.getAsJsonObject();
+			return JsonFields.parseObject(bytes);
 		}
 		catch (RuntimeException error)
 		{
@@ -410,18 +370,12 @@ final class EmpireCommunicationsClient
 		JsonObject doc = parseObject(bytes);
 		try
 		{
-			if (doc.get("schema_version").getAsInt() != 1 ||
-				!KIND.equals(doc.get("kind").getAsString()))
-			{
-				throw new IOException("Unsupported Empire communications feed");
-			}
-			long generated = doc.get("generated_at").getAsLong();
-			long sequence = doc.get("sequence").getAsLong();
-			if (sequence < 0 || sequence > Long.MAX_VALUE - 100 ||
-				generated > now.getEpochSecond() + 300 || generated < now.getEpochSecond() - 300)
-			{
-				throw new IOException("Empire communications are stale");
-			}
+			rejectIf(doc.get("schema_version").getAsInt() != 1 ||
+				!KIND.equals(requiredString(doc, "kind")), "Unsupported Empire communications feed");
+			long generated = requiredLong(doc, "generated_at");
+			long sequence = requiredLong(doc, "sequence");
+			rejectIf(sequence < 0 || sequence > Long.MAX_VALUE - 100 ||
+				generated > now.getEpochSecond() + 300 || generated < now.getEpochSecond() - 300, "Empire communications are stale");
 			List<Notice> announcements =
 				list(doc.getAsJsonArray("announcements"), "announcement", 60);
 			List<Notice> broadcasts = list(doc.getAsJsonArray("broadcasts"), "broadcast", 30);
@@ -435,15 +389,12 @@ final class EmpireCommunicationsClient
 			Set<String> capabilities = new HashSet<>();
 			if (doc.has("capabilities"))
 			{
-				if (!doc.get("capabilities").isJsonArray())
-					throw new IOException("Invalid admin capabilities");
+				rejectIf(!doc.get("capabilities").isJsonArray(), "Invalid admin capabilities");
 				JsonArray entries = doc.getAsJsonArray("capabilities");
-				if (entries.size() > 32)
-					throw new IOException("Too many admin capabilities");
+				rejectIf(entries.size() > 32, "Too many admin capabilities");
 				for (JsonElement element : entries)
 				{
-					if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString())
-						throw new IOException("Invalid admin capability");
+					rejectIf(!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString(), "Invalid admin capability");
 					String capability = element.getAsString();
 					if (capability.length() > 45 || !capability.matches("[a-z]+(\\.[a-z]+){1,2}") ||
 						!capabilities.add(capability))
@@ -465,20 +416,14 @@ final class EmpireCommunicationsClient
 
 	private static List<Notice> list(JsonArray values, String type, int max) throws IOException
 	{
-		if (values == null || values.size() > max)
-		{
-			throw new IOException("Invalid communications list");
-		}
+		rejectIf(values == null || values.size() > max, "Invalid communications list");
 		List<Notice> out = new ArrayList<>();
 		Set<Long> ids = new HashSet<>();
 		for (JsonElement element : values)
 		{
 			Notice n = notice(element.getAsJsonObject());
-			if (!ids.add(n.id) || !(n.kind.equals(type) ||
-									("broadcast".equals(type) && "emergency".equals(n.kind))))
-			{
-				throw new IOException("Invalid communications entry");
-			}
+			rejectIf(!ids.add(n.id) || !(n.kind.equals(type) ||
+									("broadcast".equals(type) && "emergency".equals(n.kind))), "Invalid communications entry");
 			out.add(n);
 		}
 		return out;
@@ -488,36 +433,29 @@ final class EmpireCommunicationsClient
 	{
 		try
 		{
-			long id = doc.get("id").getAsLong();
-			String kind = doc.get("kind").getAsString();
-			String title = doc.get("title").getAsString();
-			String body = doc.get("body").getAsString();
-			long created = doc.get("created_at").getAsLong();
+			long id = requiredLong(doc, "id");
+			String kind = requiredString(doc, "kind");
+			String title = requiredString(doc, "title");
+			String body = requiredString(doc, "body");
+			long created = requiredLong(doc, "created_at");
 			long expires =
-				doc.get("expires_at").isJsonNull() ? 0 : doc.get("expires_at").getAsLong();
-			if (id < 1 || !kind.matches("(broadcast|announcement|emergency)") ||
+				doc.get("expires_at").isJsonNull() ? 0 : requiredLong(doc, "expires_at");
+			rejectIf(id < 1 || !kind.matches("(broadcast|announcement|emergency)") ||
 				!valid(title, 72) || !valid(body, 350) || created < 0 ||
-				("emergency".equals(kind) && expires < created))
-			{
-				throw new IOException("Invalid communications record");
-			}
+				("emergency".equals(kind) && expires < created), "Invalid communications record");
 			String audience = JsonFields.optionalString(doc, "scope", "empire");
 			String target = JsonFields.optionalString(doc, "target_chapter", "");
-			if (!audience.matches("empire|chapter_command|all_admins") || target.length() > 80 ||
-				target.contains("<") || target.contains(">"))
-				throw new IOException("Invalid broadcast audience");
+			rejectIf(!audience.matches("empire|chapter_command|all_admins") || target.length() > 80 ||
+				target.contains("<") || target.contains(">"), "Invalid broadcast audience");
 			String link = JsonFields.optionalString(doc, "discord_url", "");
 			long modified = doc.has("updated_at") && !doc.get("updated_at").isJsonNull()
-								? doc.get("updated_at").getAsLong()
+								? requiredLong(doc, "updated_at")
 								: created;
-			if (!link.isEmpty() && (!"announcement".equals(kind) || !isDiscordPostUrl(link)))
-				throw new IOException("Invalid Discord post URL");
-			if (modified < created)
-				throw new IOException("Invalid update timestamp");
+			rejectIf(!link.isEmpty() && (!"announcement".equals(kind) || !isDiscordPostUrl(link)), "Invalid Discord post URL");
+			rejectIf(modified < created, "Invalid update timestamp");
 			String postedBy = JsonFields.optionalString(doc, "posted_by", "Discord Member");
-			if (postedBy.isEmpty() || postedBy.length() > 64 ||
-				postedBy.chars().anyMatch(c -> c < 32 || c == 127))
-				throw new IOException("Invalid Discord poster name");
+			rejectIf(postedBy.isEmpty() || postedBy.length() > 64 ||
+				postedBy.chars().anyMatch(c -> c < 32 || c == 127), "Invalid Discord poster name");
 			boolean canManage = doc.has("can_manage") && !doc.get("can_manage").isJsonNull() &&
 								doc.get("can_manage").getAsBoolean();
 			return new Notice(id, kind, title, body, created, expires, link, modified, audience,

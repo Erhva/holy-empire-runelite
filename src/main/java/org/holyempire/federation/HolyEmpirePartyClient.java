@@ -17,6 +17,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import okhttp3.OkHttpClient;
+import static org.holyempire.federation.ValidationChecks.rejectIf;
+import static org.holyempire.federation.JsonFields.requiredBoolean;
+import static org.holyempire.federation.JsonFields.requiredString;
+import static com.google.common.base.Strings.isNullOrEmpty;
+import static com.google.common.base.Strings.nullToEmpty;
 
 final class HolyEmpirePartyClient
 {
@@ -52,12 +57,12 @@ final class HolyEmpirePartyClient
 			this.name = name;
 			this.mine = mine;
 			this.leader = leader;
-			this.chapter = chapter == null || chapter.isEmpty() ? "Guest" : chapter;
-			this.activity = activity == null ? "" : activity;
+			this.chapter = isNullOrEmpty(chapter) ? "Guest" : chapter;
+			this.activity = nullToEmpty(activity);
 			this.memberCount = Math.max(0, memberCount);
 			this.combat = Math.max(0, combat);
 			this.skills = skills == null ? Collections.emptyMap() : Collections.unmodifiableMap(new LinkedHashMap<>(skills));
-			this.requirementWarning = requirementWarning == null ? "" : requirementWarning.trim();
+			this.requirementWarning = nullToEmpty(requirementWarning).trim();
 		}
 	}
 
@@ -108,7 +113,7 @@ final class HolyEmpirePartyClient
 				 List<Person> joinRequests, List<Message> messages, String signature)
 		{
 			this.code = code;
-			this.activity = activity == null ? "" : activity;
+			this.activity = nullToEmpty(activity);
 			this.members = Collections.unmodifiableList(members);
 			this.invites = Collections.unmodifiableList(invites);
 			this.joinRequests = Collections.unmodifiableList(joinRequests);
@@ -121,27 +126,23 @@ final class HolyEmpirePartyClient
 		int totalPendingCount() { return invites.size() + joinRequests.size(); }
 	}
 
+	private static void addSkills(JsonObject form, Map<String, Integer> skills)
+	{
+		if (skills != null && !skills.isEmpty())
+		{
+			JsonObject payload = new JsonObject();
+			skills.forEach(payload::addProperty);
+			form.add("skills", payload);
+		}
+	}
+
 	static Snapshot call(String action, String value, String text, String rsn, String key, OkHttpClient http) throws IOException
 	{
-		return call(action, value, text, rsn, key, http, null, null, 0);
+		return call(action, value, text, rsn, key, http, null, null, 0, "");
 	}
 
-	static Snapshot call(String action, String value, String text, String rsn, String key, OkHttpClient http, JsonObject state) throws IOException
-	{
-		return call(action, value, text, rsn, key, http, state, null, 0);
-	}
 
-	static Snapshot call(String action, String value, String text, String rsn, String key, OkHttpClient http,
-						 JsonObject state, Map<String, Integer> inviteSkills) throws IOException
-	{
-		return call(action, value, text, rsn, key, http, state, inviteSkills, 0);
-	}
 
-	static Snapshot call(String action, String value, String text, String rsn, String key, OkHttpClient http,
-						 JsonObject state, Map<String, Integer> skillsPayload, int combatLevel) throws IOException
-	{
-		return call(action, value, text, rsn, key, http, state, skillsPayload, combatLevel, "");
-	}
 
 	static Snapshot call(String action, String value, String text, String rsn, String key, OkHttpClient http,
 						 JsonObject state, Map<String, Integer> skillsPayload, int combatLevel,
@@ -153,16 +154,11 @@ final class HolyEmpirePartyClient
 		switch (action)
 		{
 			case "join": form.addProperty("code", value); break;
-			case "set_activity": form.addProperty("activity", value == null ? "" : value); break;
+			case "set_activity": form.addProperty("activity", nullToEmpty(value)); break;
 			case "request_join":
 				form.addProperty("party", value);
 				if (combatLevel > 0) form.addProperty("combat", combatLevel);
-				if (skillsPayload != null && !skillsPayload.isEmpty())
-				{
-					JsonObject sk = new JsonObject();
-					for (Map.Entry<String, Integer> e : skillsPayload.entrySet()) sk.addProperty(e.getKey(), e.getValue());
-					form.add("skills", sk);
-				}
+				addSkills(form, skillsPayload);
 				if (requirementWarning != null && !requirementWarning.trim().isEmpty())
 				{
 					String trimmed = requirementWarning.trim();
@@ -174,13 +170,8 @@ final class HolyEmpirePartyClient
 				break;
 			case "invite":
 				form.addProperty("target", value);
-				if (text != null && !text.isEmpty()) form.addProperty("activity", text);
-				if (skillsPayload != null && !skillsPayload.isEmpty())
-				{
-					JsonObject sk = new JsonObject();
-					for (Map.Entry<String, Integer> e : skillsPayload.entrySet()) sk.addProperty(e.getKey(), e.getValue());
-					form.add("skills", sk);
-				}
+				if (!isNullOrEmpty(text)) form.addProperty("activity", text);
+				addSkills(form, skillsPayload);
 				break;
 			case "kick": case "block": form.addProperty("target", value); break;
 			case "accept": case "decline": form.addProperty("invite", value); break;
@@ -207,19 +198,19 @@ final class HolyEmpirePartyClient
 			if (p != null && !p.isJsonNull())
 			{
 				JsonObject party = p.getAsJsonObject();
-				code = party.get("code").getAsString();
+				code = requiredString(party, "code");
 				if (!code.matches("[1-9][0-9]{4}")) throw new IOException("Invalid party code");
 				if (party.has("activity") && !party.get("activity").isJsonNull())
 				{
-					activity = party.get("activity").getAsString();
+					activity = requiredString(party, "activity");
 				}
 				JsonArray rows = party.getAsJsonArray("members");
-				if (rows.size() > 12) throw new IOException("Invalid party size");
+				rejectIf(rows.size() > 12, "Invalid party size");
 				for (JsonElement row : rows)
 				{
 					JsonObject m = row.getAsJsonObject();
 					String chap = JsonFields.optionalString(m, "chapter", "Guest");
-					Person person = new Person(id(m, "id"), name(m), m.get("mine").getAsBoolean(), m.get("leader").getAsBoolean(), chap, "");
+					Person person = new Person(id(m, "id"), name(m), requiredBoolean(m, "mine"), requiredBoolean(m, "leader"), chap, "");
 					if (m.has("state")) person.state = m.getAsJsonObject("state");
 					members.add(person);
 				}
@@ -229,7 +220,7 @@ final class HolyEmpirePartyClient
 					{
 						JsonObject m = line.getAsJsonObject();
 						String senderName = name(m);
-						String text = m.get("text").getAsString();
+						String text = requiredString(m, "text");
 						long cid = m.has("id") ? m.get("id").getAsLong() : 0L;
 						boolean mine = JsonFields.flag(m, "mine");
 						chat.add(senderName + ": " + text);
@@ -239,7 +230,7 @@ final class HolyEmpirePartyClient
 			}
 			JsonArray invitationRows = root.getAsJsonArray("invites");
 			JsonArray messageRows = root.getAsJsonArray("messages");
-			if (invitationRows.size() > 30 || messageRows.size() > 50) throw new IOException("Party response too large");
+			rejectIf(invitationRows.size() > 30 || messageRows.size() > 50, "Party response too large");
 			for (JsonElement row : invitationRows)
 			{
 				JsonObject i = row.getAsJsonObject();
@@ -277,9 +268,9 @@ final class HolyEmpirePartyClient
 			for (JsonElement row : messageRows)
 			{
 				JsonObject m = row.getAsJsonObject();
-				String text = m.get("text").getAsString();
-				if (text.length() > 600) throw new IOException("Invalid message");
-				messages.add(new Message(m.get("id").getAsLong(), id(m, "contact"), name(m), text, m.get("mine").getAsBoolean()));
+				String text = requiredString(m, "text");
+				rejectIf(text.length() > 600, "Invalid message");
+				messages.add(new Message(m.get("id").getAsLong(), id(m, "contact"), name(m), text, requiredBoolean(m, "mine")));
 			}
 			JsonObject partySigObj = new JsonObject();
 			if (p != null && !p.isJsonNull()) partySigObj.add("party", p);
@@ -307,8 +298,8 @@ final class HolyEmpirePartyClient
 
 	static String name(JsonObject o) throws IOException
 	{
-		String value = o.get("name").getAsString();
-		if (FederationBanRegistry.validName(value) == null) throw new IOException("Invalid member name");
+		String value = requiredString(o, "name");
+		rejectIf(FederationBanRegistry.validName(value) == null, "Invalid member name");
 		return value;
 	}
 }

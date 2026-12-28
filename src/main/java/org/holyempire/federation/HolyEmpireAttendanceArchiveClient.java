@@ -9,17 +9,15 @@ package org.holyempire.federation;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
-import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
-import okhttp3.RequestBody;
 import okhttp3.Response;
 import org.holyempire.federation.ChapterEventsClient.MemberSession;
 import org.holyempire.federation.HolyEmpireAttendanceTracker.Report;
+import static org.holyempire.federation.ValidationChecks.rejectIf;
 
 /** Explicit, officer-authenticated, private attendance uploads. No public CDN writes. */
 final class HolyEmpireAttendanceArchiveClient
@@ -122,8 +120,7 @@ final class HolyEmpireAttendanceArchiveClient
 											  MemberSession session,
 											  OkHttpClient http) throws IOException
 	{
-		if (body == null || session == null || !session.valid(session.chapter))
-			throw new IOException("Verified Discord officer required to archive attendance");
+		rejectIf(body == null || session == null || !session.valid(session.chapter), "Verified Discord officer required to archive attendance");
 		final String expectedId;
 		try
 		{
@@ -136,44 +133,25 @@ final class HolyEmpireAttendanceArchiveClient
 			throw new IOException("Invalid local attendance report identifier", error);
 		}
 		String origin = ChapterEventsClient.origin();
-		if (!ChapterEventsClient.acceptedChapterOrigin(origin))
-		{
-			throw new IOException("A trusted Holy Empire attendance server is required");
-		}
+		rejectIf(!ChapterEventsClient.acceptedChapterOrigin(origin), "A trusted Holy Empire attendance server is required");
 		byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
-		if (bytes.length > MAX_REQUEST)
-		{
-			throw new IOException("Attendance report exceeds server limit");
-		}
+		rejectIf(bytes.length > MAX_REQUEST, "Attendance report exceeds server limit");
 		OkHttpClient bounded = BoundedHttp.client(http, 5, 10);
 		Request request =
-			new Request.Builder()
-				.url(origin + PATH)
-				.header("Accept", "application/json")
-				.header("Authorization", "Bearer " + session.token)
-				.post(RequestBody.create(MediaType.parse("application/json; charset=utf-8"), bytes))
-				.build();
+			BoundedHttp.authorizedJsonPost(origin + PATH, session.token,
+			BoundedHttp.utf8JsonBody(bytes));
 		try (Response response = bounded.newCall(request).execute())
 		{
-			if (response.code() != 200)
-			{
-				throw new IOException("Attendance archive returned HTTP " + response.code());
-			}
+			BoundedHttp.requireOk(response, "Attendance archive returned HTTP ", "");
 			byte[] raw = BoundedHttp.read(response.body(), 4096,
 				"Attendance archive response unavailable", "Invalid attendance archive response");
 			try
 			{
-				JsonObject reply = new JsonParser()
-									   .parse(new String(raw, StandardCharsets.UTF_8))
-									   .getAsJsonObject();
-				if (!reply.get("saved").getAsBoolean() ||
-					!expectedId.equals(reply.get("report_id").getAsString()))
-				{
-					throw new IOException("Attendance archive confirmation did not match");
-				}
+				JsonObject reply = JsonFields.parseObject(raw);
+				rejectIf(!reply.get("saved").getAsBoolean() ||
+					!expectedId.equals(reply.get("report_id").getAsString()), "Attendance archive confirmation did not match");
 				int number = reply.get("number").getAsInt();
-				if (number < 1 || number > Integer.MAX_VALUE)
-					throw new IOException("Invalid short attendance report number");
+				rejectIf(number < 1 || number > Integer.MAX_VALUE, "Invalid short attendance report number");
 				return new Confirmation(expectedId, number);
 			}
 			catch (RuntimeException error)

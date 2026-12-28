@@ -17,6 +17,9 @@ import java.util.Map;
 import java.util.Set;
 import net.runelite.client.config.Notification;
 import net.runelite.client.util.Text;
+import static java.util.Collections.emptyList;
+import static com.google.common.base.Strings.isNullOrEmpty;
+import static com.google.common.base.Strings.nullToEmpty;
 
 /**
  * Scoped, timezone-independent reminder engine. Calendar reads happen on
@@ -56,15 +59,15 @@ final class EmpireEventReminders
 	}
 
 	private String activeAccount = "";
-	private List<DiscordEventsClient.Event> publicEvents = Collections.emptyList();
-	private List<DiscordEventsClient.Event> chapterEvents = Collections.emptyList();
+	private List<DiscordEventsClient.Event> publicEvents = emptyList();
+	private List<DiscordEventsClient.Event> chapterEvents = emptyList();
 	// Keys only; do not retain event titles or roster records after logout.
 	private final Map<String, Instant> sent = new HashMap<>();
 
 	synchronized void publish(String account, boolean publicFeed,
 							  List<DiscordEventsClient.Event> events)
 	{
-		if (account == null || account.isEmpty() || events == null)
+		if (isNullOrEmpty(account) || events == null)
 		{
 			return;
 		}
@@ -89,18 +92,18 @@ final class EmpireEventReminders
 	{
 		if (publicFeed)
 		{
-			publicEvents = Collections.emptyList();
+			publicEvents = emptyList();
 		}
 		else
 		{
-			chapterEvents = Collections.emptyList();
+			chapterEvents = emptyList();
 		}
 	}
 
 	synchronized void clearFeeds()
 	{
-		publicEvents = Collections.emptyList();
-		chapterEvents = Collections.emptyList();
+		publicEvents = emptyList();
+		chapterEvents = emptyList();
 		activeAccount = "";
 	}
 
@@ -112,17 +115,17 @@ final class EmpireEventReminders
 	synchronized List<Alert> due(String account, Instant now, Notification startingNotification,
 								 Slot... settings)
 	{
-		if (account == null || account.isEmpty() || !account.equals(activeAccount) || now == null ||
+		if (isNullOrEmpty(account) || !account.equals(activeAccount) || now == null ||
 			settings == null)
 		{
-			return Collections.emptyList();
+			return emptyList();
 		}
 		sent.entrySet().removeIf(e -> !e.getValue().isAfter(now.minus(Duration.ofDays(1))));
 		List<Alert> alerts = new ArrayList<>();
 		Set<String> seenThisCheck = new HashSet<>();
 		for (DiscordEventsClient.Event event : combined())
 		{
-			if (event == null || event.start == null || event.id == null || event.id.isEmpty() ||
+			if (event == null || event.start == null || isNullOrEmpty(event.id) ||
 				(!"scheduled".equals(event.status) && !"live".equals(event.status)) ||
 				(!"empire".equals(event.scope) && !"chapter".equals(event.scope)))
 			{
@@ -207,7 +210,7 @@ final class EmpireEventReminders
 
 	private static String eventLabel(DiscordEventsClient.Event event)
 	{
-		String title = Text.removeTags(event.name == null ? "" : event.name)
+		String title = Text.removeTags(nullToEmpty(event.name))
 						   .replaceAll("[\\r\\n]+", " ")
 						   .trim();
 		String origin =

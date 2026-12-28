@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import static org.holyempire.federation.WomDirectoryClient.normalize;
 
 /** Local, user-initiated evidence snapshots; no HTTP or automatic uploads. */
 final class FederationBanRegistry
@@ -43,8 +44,8 @@ final class FederationBanRegistry
 	{
 		for (HolyEmpireChapterCatalog.Chapter chapter : HolyEmpireChapterCatalog.ORDERED)
 		{
-			if (WomDirectoryClient.normalize(chapter.name)
-					.equals(WomDirectoryClient.normalize(raw)))
+			if (normalize(chapter.name)
+					.equals(normalize(raw)))
 			{
 				return chapter.name;
 			}
@@ -60,7 +61,7 @@ final class FederationBanRegistry
 		}
 		String cleaned = raw.replace('\u00a0', ' ').trim().replaceAll(" +", " ");
 		return cleaned.matches("[A-Za-z0-9 _-]{1,12}") &&
-			WomDirectoryClient.normalize(cleaned).matches("[a-z0-9 ]{1,12}") ? cleaned : null;
+			normalize(cleaned).matches("[a-z0-9 ]{1,12}") ? cleaned : null;
 	}
 
 	static Snapshot fromVisibleWidget(String chapter, List<String> rawNames, Instant capturedAt)
@@ -81,7 +82,7 @@ final class FederationBanRegistry
 			String name = validName(raw);
 			if (name != null)
 			{
-				names.putIfAbsent(WomDirectoryClient.normalize(name), name);
+				names.putIfAbsent(normalize(name), name);
 			}
 		}
 		if (names.isEmpty() &&
@@ -128,7 +129,7 @@ final class FederationBanRegistry
 
 	synchronized List<String> matches(String rsn)
 	{
-		String normalized = WomDirectoryClient.normalize(rsn);
+		String normalized = normalize(rsn);
 		if (validName(rsn) == null)
 		{
 			return Collections.emptyList();
@@ -138,7 +139,7 @@ final class FederationBanRegistry
 		{
 			for (String entry : s.names)
 			{
-				if (WomDirectoryClient.normalize(entry).equals(normalized))
+				if (normalize(entry).equals(normalized))
 				{
 					matches.add(s.chapter + " (" + s.timestamp + ", " + s.source + ")");
 					break;
@@ -228,7 +229,7 @@ final class FederationBanRegistry
 			times.put(chapter, timestamp);
 			Map<String, String> entries =
 				names.computeIfAbsent(chapter, k -> new LinkedHashMap<>());
-			if (entries.putIfAbsent(WomDirectoryClient.normalize(name), name) != null)
+			if (entries.putIfAbsent(normalize(name), name) != null)
 			{
 				throw new IllegalArgumentException("Duplicate player at row " + (i + 1));
 			}

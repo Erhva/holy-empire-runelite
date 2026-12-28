@@ -11,13 +11,13 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.LinkOption;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.util.Arrays;
 import net.runelite.client.util.Filepath;
+import static org.holyempire.federation.ValidationChecks.rejectIf;
+import static com.google.common.base.Strings.isNullOrEmpty;
 
 /**
  * Local-only, per-game-account officer credentials, using RuneLite's bounded
@@ -35,10 +35,7 @@ final class FederationOfficerCredentialStore
 	private static String keyFor(String account) throws IOException
 	{
 		String normalized = WomDirectoryClient.normalize(account);
-		if (normalized == null || normalized.isEmpty() || normalized.length() > 32)
-		{
-			throw new IOException("Verified officer account required");
-		}
+		rejectIf(isNullOrEmpty(normalized) || normalized.length() > 32, "Verified officer account required");
 		try
 		{
 			byte[] digest = MessageDigest.getInstance("SHA-256").digest(
@@ -80,42 +77,17 @@ final class FederationOfficerCredentialStore
 
 	synchronized void save(String account, char[] credential) throws IOException
 	{
-		if (!valid(credential))
-		{
-			throw new IOException("Invalid credential format or length");
-		}
+		rejectIf(!valid(credential), "Invalid credential format or length");
 		Filepath target = pathFor(account);
 		root.createDirectories();
-		Filepath temporary = root.createTempFile(".officer-", ".tmp");
 		byte[] raw = new String(credential).getBytes(StandardCharsets.UTF_8);
 		try
 		{
-			// Filepath.createTempFile uses a restrictive, owner-only mode on POSIX.
-			// Keep the temporary mode across the atomic rename and fsync the bytes.
-			try (FileChannel out = temporary.openFileChannel(StandardOpenOption.WRITE,
-															 StandardOpenOption.TRUNCATE_EXISTING))
-			{
-				ByteBuffer data = ByteBuffer.wrap(raw);
-				while (data.hasRemaining())
-				{
-					out.write(data);
-				}
-				out.force(true);
-			}
-			try
-			{
-				temporary.moveTo(target, StandardCopyOption.ATOMIC_MOVE,
-								 StandardCopyOption.REPLACE_EXISTING);
-			}
-			catch (AtomicMoveNotSupportedException unsupported)
-			{
-				temporary.moveTo(target, StandardCopyOption.REPLACE_EXISTING);
-			}
+			AtomicPluginFile.write(root, target, raw, ".officer-", true);
 		}
 		finally
 		{
 			Arrays.fill(raw, (byte)0);
-			temporary.deleteIfExists();
 		}
 	}
 
