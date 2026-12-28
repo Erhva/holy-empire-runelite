@@ -113,30 +113,11 @@ final class HolyEmpireAssets
 		return new ImageIcon(scaled);
 	}
 
-	private static final class EmperorBadge
-	{
-		static final Icon ICON = create();
-
-		private static Icon create()
-		{
-			Icon original = load("/rank-icons/emperor-not-needed.png");
-			if (original == MISSING)
-			{
-				return null;
-			}
-			BufferedImage small = new BufferedImage(18, 18, BufferedImage.TYPE_INT_ARGB);
-			Graphics2D graphics = small.createGraphics();
-			graphics.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
-									  java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-			graphics.drawImage(((ImageIcon)original).getImage(), 0, 0, 18, 18, null);
-			graphics.dispose();
-			return new ImageIcon(small);
-		}
-	}
-
+	/** The approved crown has separate native-resolution sprites, not a scaled letter badge. */
 	static Icon emperorIcon()
 	{
-		return EmperorBadge.ICON;
+		Icon icon = load("/rank-icons/emperor-not-needed.png");
+		return icon == MISSING ? null : icon;
 	}
 
 	/** Client-thread snapshot; sidebar readers never call game APIs on the EDT. */
@@ -159,10 +140,14 @@ final class HolyEmpireAssets
 	{
 		String key = emperor ? "emperor" : "rank:" + NativeRankImages.key(rank);
 		return FALLBACK_RANKS.computeIfAbsent(key, ignored -> {
-			Icon icon = emperor ? emperorIcon() : bundledRankIcon(rank);
-			if (!(icon instanceof ImageIcon))
+			Icon icon = emperor ? load("/rank-icons/emperor-not-needed-menu.png") : bundledRankIcon(rank);
+			if (!(icon instanceof ImageIcon) || icon == MISSING)
 			{
 				return null;
+			}
+			if (emperor)
+			{
+				return (BufferedImage)((ImageIcon)icon).getImage();
 			}
 			BufferedImage image = new BufferedImage(13, 13, BufferedImage.TYPE_INT_ARGB);
 			Graphics2D g = image.createGraphics();
