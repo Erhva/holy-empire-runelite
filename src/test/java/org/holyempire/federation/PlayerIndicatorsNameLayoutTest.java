@@ -84,6 +84,28 @@ public class PlayerIndicatorsNameLayoutTest
 		}
 	}
 
+	@Test public void fallbackRankUsesExistingNameAnchorAndNeverDuplicatesNativeRank()
+	{
+		assertTrue(new FederationConfig() {}.showOverheadRankIcons());
+		assertTrue(PlayerIndicatorsNameLayout.needsFallbackRank(true, 0));
+		assertFalse(PlayerIndicatorsNameLayout.needsFallbackRank(true, 17));
+		assertFalse(PlayerIndicatorsNameLayout.needsFallbackRank(false, 0));
+		BufferedImage rank = new BufferedImage(13, 11, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = new BufferedImage(90, 80, BufferedImage.TYPE_INT_ARGB).createGraphics();
+		try
+		{
+			Point anchor = new Point(40, 50);
+			Point iconLocation = PlayerIndicatorsNameLayout.rankLocation(g, anchor, rank);
+			assertEquals(26, iconLocation.getX());
+			assertEquals(50 - (g.getFontMetrics().getHeight() - g.getFontMetrics().getMaxDescent()) / 2 - 5,
+				iconLocation.getY());
+		}
+		finally
+		{
+			g.dispose();
+		}
+	}
+
 	@Test public void nativePriorityOnlyAppliesToActualNameCategories()
 	{
 		Player target = stub(Player.class, Map.of("isFriend", true, "isFriendsChatMember", false,

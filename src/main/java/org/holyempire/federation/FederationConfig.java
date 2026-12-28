@@ -148,6 +148,14 @@ public interface FederationConfig extends Config {
 		return true;
 	}
 
+	@ConfigItem(keyName = "showOverheadRankIcons", name = "Show overhead chapter ranks",
+				description = "Show a chapter rank beside the name when Player Indicators has not drawn a rank.",
+				position = 13, section = minimapDotSection)
+	default boolean showOverheadRankIcons()
+	{
+		return true;
+	}
+
 	@ConfigSection(name = "Event Settings",
 				   description = "Red chat reminders and green event-start messages by default. "
 								 + "Customize to use RuneLite notification options.",
@@ -359,7 +367,7 @@ public interface FederationConfig extends Config {
 		keyName = "showSameChapterRankIcons", name = "Show rank in right-click menu",
 		description =
 			"Show Holy Empire rank icons for members of your chapter. "
-			+ "Respects Player Indicators Show clan chat ranks and existing native rank icons.",
+			+ "Falls back when no native rank icon is present.",
 		position = 2, section = sameChapterSection)
 	default boolean
 	showSameChapterRankIcons()

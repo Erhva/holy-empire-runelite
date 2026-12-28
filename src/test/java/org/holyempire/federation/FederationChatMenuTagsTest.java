@@ -122,7 +122,7 @@ public class FederationChatMenuTagsTest
 	{
 		assertTrue(SameChapterVisibility.showMenuTag(false, true, true));
 		assertTrue(SameChapterVisibility.showMenuTag(true, false, false));
-		assertFalse(SameChapterVisibility.showRankIcon(true, true, true, true, true));
-		assertFalse(SameChapterVisibility.showRankIcon(true, true, true, false, false));
+		assertFalse(SameChapterVisibility.showRankIcon(true, true, true, true));
+		assertTrue(SameChapterVisibility.showRankIcon(true, true, true, false));
 	}
 }

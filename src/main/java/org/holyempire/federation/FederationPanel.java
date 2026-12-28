@@ -3371,6 +3371,18 @@ public class FederationPanel extends PluginPanel
 		});
 	}
 
+	/** Existing roster cards switch to standard client rank art when sprites load. */
+	void refreshRankImages(java.util.function.BooleanSupplier stillCurrent)
+	{
+		SwingUtilities.invokeLater(() -> {
+			if (verified && stillCurrent.getAsBoolean() && !showingLfg && !showingParty
+				&& !showingEvents && !showingAnnouncements && !showingAdmin && !showingBans)
+			{
+				refresh();
+			}
+		});
+	}
+
 	private void addAligned(JComponent item)
 	{
 		item.setAlignmentX(LEFT_ALIGNMENT);

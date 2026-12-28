@@ -11,10 +11,7 @@ import java.util.List;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Set;
-import javax.swing.Icon;
-import javax.swing.ImageIcon;
 import java.awt.image.BufferedImage;
-import java.awt.Graphics2D;
 import net.runelite.client.game.ChatIconManager;
 import net.runelite.client.Notifier;
 import net.runelite.client.callback.ClientThread;
@@ -532,6 +529,8 @@ public class FederationPlugin extends Plugin
 	private java.util.concurrent.ScheduledExecutorService achievementWorker;
 	private net.runelite.client.util.Filepath achievementCachePath;
 	private boolean achievementCacheLoaded;
+	private long nextNativeRankImagesRefresh;
+	private boolean nativeRankImagesReady;
 	private final Map<String, Integer> customRankIconIds = new HashMap<>();
 	private final Set<Integer> renderedRankIconIndexes = new HashSet<>();
 	// Associate previously emitted labels with the canonical WOM chapters.
@@ -3777,6 +3776,9 @@ public class FederationPlugin extends Plugin
 			chapterImageWorker.shutdownNow();
 		}
 		HolyEmpireAssets.useRemoteChapterImages(null);
+		HolyEmpireAssets.useNativeRankImages(java.util.Collections.emptyMap());
+		nativeRankImagesReady = false;
+		nextNativeRankImagesRefresh = 0L;
 		stopDiscordVerification();
 		if (communicationsWorker != null)
 		{
@@ -3867,6 +3869,10 @@ public class FederationPlugin extends Plugin
 			currentLoggedInRsn = rawName;
 		}
 		String name = !rawName.isEmpty() ? WomDirectoryClient.normalize(rawName) : "";
+		if (!name.isEmpty())
+		{
+			refreshNativeRankImages();
+		}
 		lfgRaidCounts.observe(client, name);
 		capturePartyState();
 		if(panel!=null&&!name.isEmpty()&&!minigameIconsLoaded)
@@ -4060,6 +4066,8 @@ public class FederationPlugin extends Plugin
 		if (event.getGameState() == GameState.STARTING)
 		{
 			renderedRankIconIndexes.clear();
+			nativeRankImagesReady = false;
+			nextNativeRankImagesRefresh = 0L;
 		} // RuneLite recalculates registered icon positions.
 		if (event.getGameState() != GameState.LOGGED_IN)
 		{
@@ -4573,7 +4581,46 @@ public class FederationPlugin extends Plugin
 		return session.rosterFor(currentAccount());
 	}
 
-	/** One local client-thread registration per distinct rank. No network lookups. */
+	private void refreshNativeRankImages()
+	{
+		long now = System.currentTimeMillis();
+		if (nativeRankImagesReady || now < nextNativeRankImagesRefresh)
+		{
+			return;
+		}
+		nextNativeRankImagesRefresh = now + 3_000L;
+		try
+		{
+			NativeRankImages.Snapshot snapshot = NativeRankImages.read(client, chatIconManager);
+			nativeRankImagesReady = snapshot.complete;
+			if (!snapshot.images.isEmpty() && HolyEmpireAssets.useNativeRankImages(snapshot.images)
+				&& panel != null)
+			{
+				panel.refreshRankImages(() -> session.isEligible());
+			}
+		}
+		catch (RuntimeException unavailable)
+		{
+			// Client sprites may not yet be loaded. The bundled icons remain
+			// available while we retry on a subsequent game tick.
+		}
+	}
+
+	/** A verified member's rank image; keep the custom Emperor badge intact. */
+	BufferedImage overheadRankImage(String playerName)
+	{
+		WomDirectoryClient.ChapterMember member = session.rankFor(playerName);
+		return member == null ? null : rankImage(member);
+	}
+
+	private static BufferedImage rankImage(WomDirectoryClient.ChapterMember member)
+	{
+		boolean emperor = HolyEmpireRankDisplay.isEmperor(member.name);
+		BufferedImage standard = emperor ? null : HolyEmpireAssets.nativeRankImage(member.rank);
+		return standard != null ? standard : HolyEmpireAssets.fallbackRankImage(member.rank, emperor);
+	}
+
+	/** One local client-thread registration per distinct rank/image source. */
 	private int menuRankIcon(String playerName)
 	{
 		if (client.getModIcons() == null)
@@ -4585,23 +4632,22 @@ public class FederationPlugin extends Plugin
 		{
 			return -1;
 		}
-		Icon icon = HolyEmpireRankDisplay.icon(member);
-		if (!(icon instanceof ImageIcon))
-		{
-			return -1;
-		}
-		String key = HolyEmpireRankDisplay.isEmperor(member.name)
-						 ? "emperor"
-						 : WomDirectoryClient.normalize(member.rank);
+		boolean emperor = HolyEmpireRankDisplay.isEmperor(member.name);
+		boolean nativeImage = !emperor && HolyEmpireAssets.nativeRankImage(member.rank) != null;
+		String key = emperor ? "emperor" :
+			(nativeImage ? "native:" : "bundled:") + NativeRankImages.key(member.rank);
 		try
 		{
 			Integer id = customRankIconIds.get(key);
 			if (id == null)
 			{
-				BufferedImage image = new BufferedImage(13, 13, BufferedImage.TYPE_INT_ARGB);
-				Graphics2D g = image.createGraphics();
-				g.drawImage(((ImageIcon)icon).getImage(), 0, 0, 13, 13, null);
-				g.dispose();
+				BufferedImage image = rankImage(member);
+				if (image == null)
+				{
+					return -1;
+				}
+				// Register an Empire-owned index using the native artwork, so
+				// deduplication never removes another plugin's native index.
 				id = chatIconManager.registerChatIcon(image);
 				customRankIconIds.put(key, id);
 			}
@@ -4614,7 +4660,7 @@ public class FederationPlugin extends Plugin
 		}
 		catch (RuntimeException failure)
 		{
-			return -1; // Never interrupt menu construction for a missing icon.
+			return -1;
 		}
 	}
 
@@ -4988,12 +5034,11 @@ public class FederationPlugin extends Plugin
 			boolean same = SameChapterVisibility.isSameChapter(lookup.get(currentAccount()), chapters);
 			boolean showTag = SameChapterVisibility.showMenuTag(
 				config.showClanMenu(), same, config.showSameChapterMenu());
-			String rankSetting = configManager.getConfiguration("playerindicators", "clanchatMenuIcons");
 			boolean nativeRank = FederationMenuRankIcons.hasNativeRankIcon(
 				entry.getTarget(), renderedRankIconIndexes);
 			boolean showRank = SameChapterVisibility.showRankIcon(
 				config.showClanRankIcons(), same, config.showSameChapterRankIcons(),
-				!"false".equalsIgnoreCase(rankSetting), nativeRank);
+				nativeRank);
 			if (!showTag && !showRank)
 			{
 				return;
@@ -5046,12 +5091,11 @@ public class FederationPlugin extends Plugin
 		boolean same = SameChapterVisibility.isSameChapter(lookup.get(currentAccount()), chapters);
 		boolean showTag = SameChapterVisibility.showMenuTag(config.showClanMenu(), same,
 															config.showSameChapterMenu());
-		String rankOption = configManager.getConfiguration("playerindicators", "clanchatMenuIcons");
 		boolean nativeRank =
 			FederationMenuRankIcons.hasNativeRankIcon(old, renderedRankIconIndexes);
 		boolean showRank = SameChapterVisibility.showRankIcon(
 			config.showClanRankIcons(), same, config.showSameChapterRankIcons(),
-			!"false".equalsIgnoreCase(rankOption), nativeRank);
+			nativeRank);
 
 		String updated = chapterMenuTag(old, chapters, showTag);
 		updated = FederationMenuRankIcons.apply(updated, showRank ? menuRankIcon(key) : -1,
@@ -5160,12 +5204,6 @@ public class FederationPlugin extends Plugin
 		{
 			return;
 		}
-		// Honor the core Player Indicators option without changing its state.
-		// A missing override means its standard default, enabled.
-		String playerIndicatorsRankSetting =
-			configManager.getConfiguration("playerindicators", "clanchatMenuIcons");
-		boolean playerIndicatorsRanksEnabled =
-			!"false".equalsIgnoreCase(playerIndicatorsRankSetting);
 		for (MenuEntry entry : client.getMenu().getMenuEntries())
 		{
 			// Existing world-player menus carry Player objects, chat menus do
@@ -5185,13 +5223,12 @@ public class FederationPlugin extends Plugin
 			boolean showTag = SameChapterVisibility.showMenuTag(config.showClanMenu(), same,
 																config.showSameChapterMenu());
 			String old = entry.getTarget();
-			// Player Indicators runs first. Never replace its existing clan-chat
-			// (or friends-chat) icon with a Holy Empire same-chapter rank icon.
+			// Preserve existing native ranks regardless of which chapter the player is in.
 			boolean nativeRank =
 				FederationMenuRankIcons.hasNativeRankIcon(old, renderedRankIconIndexes);
 			boolean showRank = SameChapterVisibility.showRankIcon(
 				config.showClanRankIcons(), same, config.showSameChapterRankIcons(),
-				playerIndicatorsRanksEnabled, nativeRank);
+				nativeRank);
 			String updated = chapterMenuTag(old, clans, showTag);
 			updated =
 				FederationMenuRankIcons.apply(updated, showRank ? menuRankIcon(p.getName()) : -1,

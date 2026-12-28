@@ -9,6 +9,7 @@ package org.holyempire.federation;
 
 import java.awt.Dimension;
 import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -114,19 +115,36 @@ public class HolyEmpireNamesOverlay extends Overlay
 			}
 			int nativeCategory = nativeNames && worldView.contains(player.getLocalLocation())
 				? EmpireHighlightPriority.activeCategory(player, team, inParty, indicators, inPvp) : 0;
-			if (!priority.mayHighlightCategory(nativeCategory))
+			boolean empireName = priority.mayHighlightCategory(nativeCategory);
+			if (!empireName && !config.showOverheadRankIcons())
+			{
+				continue;
+			}
+			int rankWidth = nativeCategory == 0 ? 0 :
+				PlayerIndicatorsNameLayout.rankWidth(client, chatIcons, player, indicators);
+			BufferedImage fallbackRank = PlayerIndicatorsNameLayout.needsFallbackRank(
+				config.showOverheadRankIcons(), rankWidth) ? plugin.overheadRankImage(player.getName()) : null;
+			if (!empireName && fallbackRank == null)
 			{
 				continue;
 			}
 			String name = net.runelite.client.util.Text.sanitize(player.getName());
-			// When Empire wins over a name that RuneLite already draws, use
-			// precisely the same position and retain the existing rank image.
-			// Otherwise draw our usual overhead name, with no foreign offset.
-			int rankWidth = nativeCategory == 0 ? 0 :
-				PlayerIndicatorsNameLayout.rankWidth(client, chatIcons, player, indicators);
+			// If RuneLite drew a name, preserve its exact position even when
+			// we supply a missing rank. For Empire-only names center the group.
+			int layoutWidth = nativeCategory == 0 && fallbackRank != null ?
+				fallbackRank.getWidth() : rankWidth;
 			Point pos = PlayerIndicatorsNameLayout.textLocation(graphics, player, name,
-				PlayerIndicatorsNameLayout.positionFor(nativeCategory, nativePosition), rankWidth);
-			if (pos != null)
+				PlayerIndicatorsNameLayout.positionFor(nativeCategory, nativePosition), layoutWidth);
+			if (pos == null)
+			{
+				continue;
+			}
+			if (fallbackRank != null)
+			{
+				OverlayUtil.renderImageLocation(graphics,
+					PlayerIndicatorsNameLayout.rankLocation(graphics, pos, fallbackRank), fallbackRank);
+			}
+			if (empireName)
 			{
 				OverlayUtil.renderTextLocation(
 					graphics, pos, name, ChapterIndicatorColors.overheadColor(config, playerClans));

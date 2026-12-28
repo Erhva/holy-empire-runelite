@@ -61,6 +61,20 @@ final class PlayerIndicatorsNameLayout
 		return new Point(anchor.getX() + offset, anchor.getY());
 	}
 
+	/** The foreign name can win priority while Empire supplies its missing rank. */
+	static boolean needsFallbackRank(boolean enabled, int nativeRankWidth)
+	{
+		return enabled && nativeRankWidth <= 0;
+	}
+
+	static Point rankLocation(Graphics2D graphics, Point name, BufferedImage image)
+	{
+		java.awt.FontMetrics metrics = graphics.getFontMetrics();
+		int textHeight = metrics.getHeight() - metrics.getMaxDescent();
+		return new Point(name.getX() - image.getWidth() - 1,
+			name.getY() - textHeight / 2 - image.getHeight() / 2);
+	}
+
 	static int rankWidth(Client client, ChatIconManager icons, Player player,
 						 PlayerIndicatorsConfig config)
 	{

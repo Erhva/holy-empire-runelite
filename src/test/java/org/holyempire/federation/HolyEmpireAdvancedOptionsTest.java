@@ -213,7 +213,7 @@ public class HolyEmpireAdvancedOptionsTest
 		// The Player Indicators icon stays first, and a legacy Holy Empire
 		// prefix is cleaned without disturbing the native icon or chapter.
 		boolean showRank = SameChapterVisibility.showRankIcon(
-			true, true, true, true,
+			true, true, true,
 			FederationMenuRankIcons.hasNativeRankIcon(nativeIcon + name, own));
 		assertFalse(showRank);
 		String existing = "<img=90>" + nativeIcon + name + chapter;
@@ -221,7 +221,7 @@ public class HolyEmpireAdvancedOptionsTest
 					 FederationMenuRankIcons.apply(existing, -1, own, showRank));
 		// If Player Indicators does not render a rank, our own toggle can
 		// supply one without changing the independently controlled CC tag.
-		assertTrue(SameChapterVisibility.showRankIcon(false, true, true, true, false));
+		assertTrue(SameChapterVisibility.showRankIcon(false, true, true, false));
 		assertEquals("<img=90>" + name + chapter,
 					 FederationMenuRankIcons.apply(name + chapter, 90, own, true));
 		assertEquals(name, FederationMenuTags.apply(name, Collections.singletonList("Holy Empire"),

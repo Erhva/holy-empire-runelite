@@ -22,7 +22,9 @@ import javax.swing.ImageIcon;
 final class HolyEmpireAssets
 {
 	private static final Map<String, Icon> CACHE = new ConcurrentHashMap<>();
+	private static final Map<String, BufferedImage> FALLBACK_RANKS = new ConcurrentHashMap<>();
 	private static volatile RemoteChapterImages remoteImages;
+	private static volatile Map<String, BufferedImage> nativeRankImages = java.util.Collections.emptyMap();
 	private static final Icon MISSING =
 		new ImageIcon(new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB));
 
@@ -137,7 +139,52 @@ final class HolyEmpireAssets
 		return EmperorBadge.ICON;
 	}
 
+	/** Client-thread snapshot; sidebar readers never call game APIs on the EDT. */
+	static boolean useNativeRankImages(Map<String, BufferedImage> images)
+	{
+		if (nativeRankImages.equals(images))
+		{
+			return false;
+		}
+		nativeRankImages = java.util.Collections.unmodifiableMap(new java.util.HashMap<>(images));
+		return true;
+	}
+
+	static BufferedImage nativeRankImage(String rank)
+	{
+		return nativeRankImages.get(NativeRankImages.key(rank));
+	}
+
+	static BufferedImage fallbackRankImage(String rank, boolean emperor)
+	{
+		String key = emperor ? "emperor" : "rank:" + NativeRankImages.key(rank);
+		return FALLBACK_RANKS.computeIfAbsent(key, ignored -> {
+			Icon icon = emperor ? emperorIcon() : bundledRankIcon(rank);
+			if (!(icon instanceof ImageIcon))
+			{
+				return null;
+			}
+			BufferedImage image = new BufferedImage(13, 13, BufferedImage.TYPE_INT_ARGB);
+			Graphics2D g = image.createGraphics();
+			try
+			{
+				g.drawImage(((ImageIcon)icon).getImage(), 0, 0, 13, 13, null);
+			}
+			finally
+			{
+				g.dispose();
+			}
+			return image;
+		});
+	}
+
 	static Icon rankIcon(String rawRank)
+	{
+		BufferedImage nativeImage = nativeRankImage(rawRank);
+		return nativeImage == null ? bundledRankIcon(rawRank) : new ImageIcon(nativeImage);
+	}
+
+	private static Icon bundledRankIcon(String rawRank)
 	{
 		if (rawRank == null || rawRank.trim().isEmpty())
 		{
