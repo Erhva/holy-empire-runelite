@@ -11,6 +11,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 import org.holyempire.federation.WomDirectoryClient.ChapterMember;
 
 /**
@@ -147,6 +148,14 @@ final class FederationSession
 		return eligible && account.equals(WomDirectoryClient.normalize(current))
 			? publicBanHashes
 			: Collections.emptySet();
+	}
+
+	/** Captures the account and generation atomically before an asynchronous operation. */
+	synchronized BooleanSupplier eligibilityFence()
+	{
+		String expected = account;
+		long expectedGeneration = generation;
+		return () -> eligibleFor(expected, expectedGeneration);
 	}
 
 	synchronized boolean eligibleFor(String expected, long expectedGeneration)

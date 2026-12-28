@@ -180,8 +180,7 @@ final class FederationBanDirectoryClient
 					String category = JsonFields.optionalString(row, "category", "");
 					String reason = JsonFields.optionalString(row, "reason", "");
 					String operator = JsonFields.optionalString(row, "reason_operator", "");
-					boolean published = row.has("discord_posted") &&
-						row.get("discord_posted").getAsBoolean();
+					boolean published = JsonFields.flag(row, "discord_posted");
 					if ((!category.isEmpty() && !FederationBanReasonClient.CATEGORIES.contains(category)) ||
 						reason.length() > 400 || operator.length() > 32)
 						throw new IOException("Invalid private ban reason metadata.");

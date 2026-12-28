@@ -231,7 +231,7 @@ final class HolyEmpirePartyClient
 						String senderName = name(m);
 						String text = m.get("text").getAsString();
 						long cid = m.has("id") ? m.get("id").getAsLong() : 0L;
-						boolean mine = m.has("mine") && m.get("mine").getAsBoolean();
+						boolean mine = JsonFields.flag(m, "mine");
 						chat.add(senderName + ": " + text);
 						chatLines.add(new ChatLine(cid, senderName, text, mine));
 					}

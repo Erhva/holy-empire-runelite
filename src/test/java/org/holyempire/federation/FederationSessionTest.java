@@ -161,4 +161,19 @@ public class FederationSessionTest
 		assertTrue(state.rosterFor("MY_SP00N").containsKey("my sp00n"));
 		assertNull(state.rankFor("MYSP00N"));
 	}
+	@Test public void eligibilityFenceRejectsLogoutAndLaterLoginOfSameAccount()
+	{
+		FederationSession state = new FederationSession();
+		state.observe("alpha", "Holy Empire");
+		state.publish("alpha", state.generation(), sample("alpha"));
+		java.util.function.BooleanSupplier fence = state.eligibilityFence();
+		assertTrue(fence.getAsBoolean());
+		state.observe("", "");
+		assertFalse(fence.getAsBoolean());
+		state.observe("alpha", "Holy Empire");
+		state.publish("alpha", state.generation(), sample("alpha"));
+		assertFalse(fence.getAsBoolean());
+		assertTrue(state.eligibilityFence().getAsBoolean());
+	}
+
 }

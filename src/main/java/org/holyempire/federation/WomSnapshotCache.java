@@ -207,8 +207,7 @@ final class WomSnapshotCache
 							Collections.unmodifiableList(new ArrayList<>(entry.getValue())));
 			}
 			Set<String> publicHashes = new HashSet<>();
-			boolean warningAvailable = document.has("publicBanWarningsAvailable") &&
-									   document.get("publicBanWarningsAvailable").getAsBoolean();
+			boolean warningAvailable = JsonFields.flag(document, "publicBanWarningsAvailable");
 			if (warningAvailable)
 			{
 				JsonArray digests = document.getAsJsonArray("publicBanDigests");

@@ -516,8 +516,8 @@ final class HolyEmpireLfgClient
 				String pid=JsonFields.optionalString(po, "id", "");
 				String leader=JsonFields.optionalString(po, "leader", "");
 				String act=po.has("activity")&&!po.get("activity").isJsonNull()?po.get("activity").getAsString():activity.id;
-				boolean mine=po.has("mine")&&po.get("mine").getAsBoolean();
-				boolean requested=po.has("requested")&&po.get("requested").getAsBoolean();
+				boolean mine=JsonFields.flag(po, "mine");
+				boolean requested=JsonFields.flag(po, "requested");
 				List<PartyMemberSummary> pMembers=new ArrayList<>();
 				if(po.has("members")&&po.get("members").isJsonArray())
 				{
@@ -529,7 +529,7 @@ final class HolyEmpireLfgClient
 						String mchap=JsonFields.optionalString(mo, "chapter", "Guest");
 						Integer mcb=mo.has("combat")&&!mo.get("combat").isJsonNull()?mo.get("combat").getAsInt():null;
 						Integer mps=mo.has("primary_skill")&&!mo.get("primary_skill").isJsonNull()?mo.get("primary_skill").getAsInt():null;
-						boolean mlead=mo.has("leader")&&mo.get("leader").getAsBoolean();
+						boolean mlead=JsonFields.flag(mo, "leader");
 						pMembers.add(new PartyMemberSummary(mname,mchap,mcb,mps,mlead));
 					}
 				}

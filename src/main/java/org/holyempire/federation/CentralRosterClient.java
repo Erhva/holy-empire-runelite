@@ -32,7 +32,6 @@ import java.util.zip.GZIPInputStream;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
-import okhttp3.ResponseBody;
 
 /** HTTPS-only manifest + immutable compressed public WOM snapshot client. */
 final class CentralRosterClient
@@ -88,20 +87,8 @@ final class CentralRosterClient
 			{
 				throw new IOException("Holy Empire CDN returned HTTP " + response.code());
 			}
-			ResponseBody body = response.body();
-			if (body == null || body.contentLength() > limit)
-			{
-				throw new IOException("Central roster response too large");
-			}
-			try (InputStream in = body.byteStream())
-			{
-				byte[] result = in.readNBytes(limit + 1);
-				if (result.length > limit)
-				{
-					throw new IOException("Central roster response too large");
-				}
-				return result;
-			}
+			return BoundedHttp.read(response.body(), limit, "Central roster response too large",
+				"Central roster response too large");
 		}
 	}
 

@@ -33,4 +33,10 @@ final class JsonFields
 		JsonElement value = object.get(key);
 		return value == null || value.isJsonNull() ? fallback : value.getAsString();
 	}
+	/** Absent flags are false; a present null or malformed flag remains an error. */
+	static boolean flag(JsonObject object, String key)
+	{
+		return object.has(key) && object.get(key).getAsBoolean();
+	}
+
 }

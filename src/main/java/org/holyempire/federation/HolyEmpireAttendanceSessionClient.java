@@ -98,7 +98,7 @@ final class HolyEmpireAttendanceSessionClient
 				String status = result.get("status").getAsString();
 				String observer =
 					result.has("observer") ? result.get("observer").getAsString() : "";
-				boolean own = result.has("own_session") && result.get("own_session").getAsBoolean();
+				boolean own = JsonFields.flag(result, "own_session");
 				if (!("started".equals(status) || "active".equals(status) ||
 					  "finished".equals(status) || "idle".equals(status)) ||
 					observer.length() > 64)

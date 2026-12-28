@@ -118,7 +118,7 @@ final class HolyEmpirePointsClient
 	{
 		try
 		{
-			boolean enabled = root.has("enabled") && root.get("enabled").getAsBoolean();
+			boolean enabled = JsonFields.flag(root, "enabled");
 			String chapter = JsonFields.optionalString(root, "chapter", "");
 			int pendingCount = JsonFields.optionalInt(root, "pending_count", 0);
 			String message = JsonFields.optionalString(root, "message", "");
@@ -134,7 +134,7 @@ final class HolyEmpirePointsClient
 						JsonFields.optionalString(o, "raw_rank", ""),
 						JsonFields.optionalString(o, "current_rank", ""),
 						JsonFields.optionalString(o, "eligible_rank", ""),
-						o.has("promote") && o.get("promote").getAsBoolean()));
+						JsonFields.flag(o, "promote")));
 				}
 			}
 			List<ReportEntry> reports = new ArrayList<>();
@@ -147,7 +147,7 @@ final class HolyEmpirePointsClient
 						o.get("number").getAsString(),
 						JsonFields.optionalString(o, "title", "Attendance"),
 						o.has("attendees") ? o.get("attendees").getAsInt() : 0,
-						o.has("awarded") && o.get("awarded").getAsBoolean()));
+						JsonFields.flag(o, "awarded")));
 				}
 			}
 			return new Overview(enabled, chapter, pendingCount, members, reports, message);

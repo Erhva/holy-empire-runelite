@@ -120,7 +120,7 @@ final class HolyEmpireChapterConfigClient
 			String chapter = root.has("chapter") ? root.get("chapter").getAsString() : "";
 			JsonObject pts = root.has("points") && root.get("points").isJsonObject()
 				? root.getAsJsonObject("points") : new JsonObject();
-			boolean optedIn = pts.has("opted_in") && pts.get("opted_in").getAsBoolean();
+			boolean optedIn = JsonFields.flag(pts, "opted_in");
 			String defaultRank = JsonFields.optionalString(pts, "default_rank", "");
 			String discordJoinRank = JsonFields.optionalString(pts, "discord_join_rank", "");
 			List<RankThreshold> progression = new ArrayList<>();

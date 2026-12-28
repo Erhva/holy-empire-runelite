@@ -28,6 +28,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -54,7 +55,6 @@ import net.runelite.api.events.MenuOpened;
 import net.runelite.api.events.MenuOptionClicked;
 import net.runelite.api.gameval.DBTableID;
 import net.runelite.api.gameval.InterfaceID;
-import net.runelite.api.gameval.VarbitID;
 import net.runelite.api.widgets.Widget;
 import net.runelite.client.Notifier;
 import net.runelite.client.callback.ClientThread;
@@ -496,34 +496,14 @@ public class FederationPlugin extends Plugin
 		}
 		int prayerLvl = client.getRealSkillLevel(Skill.PRAYER);
 		int defLvl = client.getRealSkillLevel(Skill.DEFENCE);
-		boolean knightWaves = client.getVarbitValue(VarbitID.KR_KNIGHTWAVES_STATE) >= 8;
-		boolean preserveUnlocked = client.getVarbitValue(VarbitID.PRAYER_PRESERVE_UNLOCKED) == 1;
-		boolean rigourUnlocked = client.getVarbitValue(VarbitID.PRAYER_RIGOUR_UNLOCKED) == 1;
-		boolean auguryUnlocked = client.getVarbitValue(VarbitID.PRAYER_AUGURY_UNLOCKED) == 1;
-		boolean deadeyeUnlocked = client.getVarbitValue(VarbitID.PRAYER_DEADEYE_UNLOCKED) == 1;
-		boolean vigourUnlocked = client.getVarbitValue(VarbitID.PRAYER_MYSTIC_VIGOUR_UNLOCKED) == 1;
 		JsonArray unlocked = new JsonArray();
-		Object[][] reqs = {
-			{"THICK_SKIN", 1}, {"BURST_OF_STRENGTH", 4}, {"CLARITY_OF_THOUGHT", 7},
-			{"SHARP_EYE", 8}, {"MYSTIC_WILL", 9}, {"ROCK_SKIN", 10},
-			{"SUPERHUMAN_STRENGTH", 13}, {"IMPROVED_REFLEXES", 16}, {"RAPID_RESTORE", 19},
-			{"RAPID_HEAL", 22}, {"PROTECT_ITEM", 25}, {"HAWK_EYE", 26},
-			{"MYSTIC_LORE", 27}, {"STEEL_SKIN", 28}, {"ULTIMATE_STRENGTH", 31},
-			{"INCREDIBLE_REFLEXES", 34}, {"PROTECT_FROM_MAGIC", 37}, {"PROTECT_FROM_MISSILES", 40},
-			{"PROTECT_FROM_MELEE", 43}, {"EAGLE_EYE", 44}, {"MYSTIC_MIGHT", 45},
-			{"RETRIBUTION", 46}, {"REDEMPTION", 49}, {"SMITE", 52}
-		};
-		for (Object[] r : reqs)
+		for (PartyPrayer prayer : PartyPrayer.values())
 		{
-			if (prayerLvl >= (Integer) r[1]) unlocked.add((String) r[0]);
+			if (prayer.unlocked(prayerLvl, defLvl, client::getVarbitValue))
+			{
+				unlocked.add(prayer.name());
+			}
 		}
-		if (prayerLvl >= 55 && preserveUnlocked) unlocked.add("PRESERVE");
-		if (prayerLvl >= 60 && defLvl >= 65 && knightWaves) unlocked.add("CHIVALRY");
-		if (prayerLvl >= 62 && deadeyeUnlocked) unlocked.add("DEADEYE");
-		if (prayerLvl >= 63 && vigourUnlocked) unlocked.add("MYSTIC_VIGOUR");
-		if (prayerLvl >= 70 && defLvl >= 70 && knightWaves) unlocked.add("PIETY");
-		if (prayerLvl >= 74 && defLvl >= 70 && rigourUnlocked) unlocked.add("RIGOUR");
-		if (prayerLvl >= 77 && defLvl >= 70 && auguryUnlocked) unlocked.add("AUGURY");
 		state.add("unlocked_prayers", unlocked);
 		partyState=state;
 		String serialized = state.toString();
@@ -700,6 +680,16 @@ public class FederationPlugin extends Plugin
 		return c.getConfig(FederationConfig.class);
 	}
 
+	private static ThreadFactory daemonThreadFactory(String name)
+	{
+		return task ->
+		{
+			Thread thread = new Thread(task, name);
+			thread.setDaemon(true);
+			return thread;
+		};
+	}
+
 	@Override protected void startUp() throws Exception
 	{
 		// RuneLite migrates the legacy local key directory on first access.
@@ -712,11 +702,7 @@ public class FederationPlugin extends Plugin
 			new FederationOfficerCredentialStore(pluginData.joinSegment("discord-pending")));
 		WomDirectoryClient.usePluginCache(pluginData.joinSegment("wom-rosters.json"));
 		attendanceRecovery = new HolyEmpireAttendanceRecoveryStore(pluginData);
-		attendanceRecoveryWorker = Executors.newSingleThreadScheduledExecutor(task -> {
-			Thread worker = new Thread(task, "holy-empire-attendance-recovery");
-			worker.setDaemon(true);
-			return worker;
-		});
+		attendanceRecoveryWorker = Executors.newSingleThreadScheduledExecutor(daemonThreadFactory("holy-empire-attendance-recovery"));
 		attendanceRecoveryWorker.scheduleWithFixedDelay(this::retryPendingAttendance, 20, 60,
 														TimeUnit.SECONDS);
 		achievementCachePath = pluginData.joinSegment("wom-achievements.json");
@@ -724,11 +710,7 @@ public class FederationPlugin extends Plugin
 		chapterImages =
 			new RemoteChapterImages(httpClient, pluginData.joinSegment("chapter-image-cache"));
 		HolyEmpireAssets.useRemoteChapterImages(chapterImages);
-		chapterImageWorker = Executors.newSingleThreadExecutor(task -> {
-			Thread thread = new Thread(task, "holy-empire-chapter-images");
-			thread.setDaemon(true);
-			return thread;
-		});
+		chapterImageWorker = Executors.newSingleThreadExecutor(daemonThreadFactory("holy-empire-chapter-images"));
 		// The old syncable ConfigManager key must never retain a bearer secret.
 		if (config.banSyncToken() != null && !config.banSyncToken().isEmpty())
 		{
@@ -835,11 +817,7 @@ public class FederationPlugin extends Plugin
 					 .panel(panel)
 					 .build();
 		toolbar.addNavigation(button);
-		scheduler = Executors.newSingleThreadScheduledExecutor(task -> {
-			Thread thread = new Thread(task, "holy-empire-wom-sync");
-			thread.setDaemon(true);
-			return thread;
-		});
+		scheduler = Executors.newSingleThreadScheduledExecutor(daemonThreadFactory("holy-empire-wom-sync"));
 		// The persistent thirty-minute WOM cache ensures login events never repeat a
 		// full download while a fresh snapshot exists.
 		scheduler.scheduleWithFixedDelay(this::sync, 0, 15, TimeUnit.MINUTES);
@@ -853,37 +831,21 @@ public class FederationPlugin extends Plugin
 		// One ownership heartbeat every 40 seconds, never per game tick.
 		scheduler.scheduleWithFixedDelay(this::renewAttendanceLease, 40, 40, TimeUnit.SECONDS);
 		scheduler.scheduleWithFixedDelay(this::pollAttendanceEventStates, 12, 45, TimeUnit.SECONDS);
-		communicationsWorker = Executors.newSingleThreadScheduledExecutor(task -> {
-			Thread worker = new Thread(task, "holy-empire-communications");
-			worker.setDaemon(true);
-			return worker;
-		});
+		communicationsWorker = Executors.newSingleThreadScheduledExecutor(daemonThreadFactory("holy-empire-communications"));
 		communicationsWorker.scheduleWithFixedDelay(
 			this::pollEmpireCommunications,
 			java.util.concurrent.ThreadLocalRandom.current().nextInt(2, 17), 15, TimeUnit.SECONDS);
 		// Every plugin reads the same cached 24-hour achievement feed.
 		// Only the server-side collector contacts WOM (at most twice hourly).
-		achievementWorker = Executors.newSingleThreadScheduledExecutor(task -> {
-			Thread worker = new Thread(task, "holy-empire-achievements");
-			worker.setDaemon(true);
-			return worker;
-		});
+		achievementWorker = Executors.newSingleThreadScheduledExecutor(daemonThreadFactory("holy-empire-achievements"));
 		// Prime the spotlight immediately, concurrently with communications.
 		// The first pass also restores a recent validated local snapshot.
 		achievementWorker.scheduleWithFixedDelay(this::pollWomAchievements, 0, 5, TimeUnit.MINUTES);
 		// Recheck successful connections approximately every 15 minutes;
 		// transient Discord outages are retried automatically within a minute.
 		scheduler.scheduleWithFixedDelay(this::restoreRememberedDiscord, 1, 1, TimeUnit.MINUTES);
-		lfgWorker = Executors.newSingleThreadScheduledExecutor(task -> {
-			Thread thread = new Thread(task, "holy-empire-lfg");
-			thread.setDaemon(true);
-			return thread;
-		});
-		partySoundWorker = Executors.newSingleThreadExecutor(task -> {
-			Thread thread = new Thread(task, "holy-empire-chat-sound");
-			thread.setDaemon(true);
-			return thread;
-		});
+		lfgWorker = Executors.newSingleThreadScheduledExecutor(daemonThreadFactory("holy-empire-lfg"));
+		partySoundWorker = Executors.newSingleThreadExecutor(daemonThreadFactory("holy-empire-chat-sound"));
 		// There is no maximum queue age while RuneLite stays open: the server
 		// only removes entries if shutdown/Leave is sent or heartbeats stop.
 		lfgWorker.scheduleWithFixedDelay(this::heartbeatLfg, 15, 15, TimeUnit.SECONDS);
@@ -1027,11 +989,10 @@ public class FederationPlugin extends Plugin
 		if (notice == null)
 			return;
 		final String message = notice;
-		final String account = session.account();
-		final long generation = session.generation();
+		BooleanSupplier accountCurrent = session.eligibilityFence();
 		clientThread.invoke(() -> {
 			Report current = attendanceTracker.report();
-			if (!session.eligibleFor(account, generation) || current == null || !current.running ||
+			if (!accountCurrent.getAsBoolean() || current == null || !current.running ||
 				!current.reportId.equals(report.reportId))
 				return;
 			// Default behavior is always a game-chat reminder; no popup or
@@ -1048,19 +1009,18 @@ public class FederationPlugin extends Plugin
 		final MemberSession member = chapterEventMemberSession;
 		if (member == null || !member.valid(member.chapter))
 			return;
-		final String account = session.account();
-		final long generation = session.generation();
+		BooleanSupplier accountCurrent = session.eligibilityFence();
 		scheduler.execute(() -> {
 			try
 			{
 				Map<String, Integer> index =
 					HolyEmpireAttendanceReportClient.fetchIndex(member, httpClient);
-				if (session.eligibleFor(account, generation) && panel != null)
+				if (accountCurrent.getAsBoolean() && panel != null)
 					panel.displayAttendanceHistoryNumbers(index);
 			}
 			catch (Exception problem)
 			{
-				if (session.eligibleFor(account, generation) && panel != null)
+				if (accountCurrent.getAsBoolean() && panel != null)
 					panel.setAttendanceHistoryStatus(
 						"Attendance report numbers unavailable. Use Refresh to retry.");
 			}
@@ -1108,8 +1068,7 @@ public class FederationPlugin extends Plugin
 					"Discord verification is refreshing. Try again shortly.");
 			return;
 		}
-		final String account = session.account();
-		final long generation = session.generation();
+		BooleanSupplier accountCurrent = session.eligibilityFence();
 		if (panel != null)
 			panel.setAttendanceHistoryStatus("Loading saved attendance...");
 		scheduler.execute(() -> {
@@ -1117,12 +1076,12 @@ public class FederationPlugin extends Plugin
 			{
 				HolyEmpireAttendanceReportClient.Saved saved =
 					HolyEmpireAttendanceReportClient.fetch(eventId, member, httpClient);
-				if (session.eligibleFor(account, generation) && panel != null)
+				if (accountCurrent.getAsBoolean() && panel != null)
 					panel.copyArchivedAttendanceText(saved.text);
 			}
 			catch (Exception problem)
 			{
-				if (session.eligibleFor(account, generation) && panel != null)
+				if (accountCurrent.getAsBoolean() && panel != null)
 					panel.setAttendanceHistoryStatus(
 						"Event attendance unavailable: " +
 						(problem.getMessage() == null ? "Try again later." : problem.getMessage()));
@@ -1216,20 +1175,19 @@ public class FederationPlugin extends Plugin
 			}
 			return;
 		}
-		String account = session.account();
-		long generation = session.generation();
+		BooleanSupplier accountCurrent = session.eligibilityFence();
 		scheduler.execute(() -> {
 			try
 			{
 				T result = request.execute(member);
-				if (session.eligibleFor(account, generation) && panel != null)
+				if (accountCurrent.getAsBoolean() && panel != null)
 				{
 					success.accept(panel, result);
 				}
 			}
 			catch (Exception error)
 			{
-				if (session.eligibleFor(account, generation) && panel != null)
+				if (accountCurrent.getAsBoolean() && panel != null)
 				{
 					failure.accept(panel, error.getMessage() == null ? fallback : error.getMessage());
 				}
@@ -1295,13 +1253,12 @@ public class FederationPlugin extends Plugin
 		}
 		lastPointsProbeToken = member.token == null ? "" : member.token;
 		lastPointsProbeAtMs = now;
-		final String account = session.account();
-		final long generation = session.generation();
+		BooleanSupplier accountCurrent = session.eligibilityFence();
 		scheduler.execute(() -> {
 			try
 			{
 				HolyEmpirePointsClient.Overview ov = HolyEmpirePointsClient.fetchOverview(member, "", httpClient);
-				if (session.eligibleFor(account, generation) && panel != null)
+				if (accountCurrent.getAsBoolean() && panel != null)
 				{
 					panel.setPointsEligible(ov.enabled);
 					if (ov.enabled) panel.displayPointsOverview(ov);
@@ -1418,9 +1375,7 @@ public class FederationPlugin extends Plugin
 			return;
 		}
 		MemberSession owner = chapterEventMemberSession;
-		String account = session.account();
-		long generation = session.generation();
-		BooleanSupplier sameAccount = () -> session.eligibleFor(account, generation);
+		BooleanSupplier sameAccount = session.eligibilityFence();
 		BooleanSupplier stillAuthorized = () -> sameAccount.getAsBoolean() && permission.getAsBoolean();
 		BooleanSupplier successCurrent = requirePermissionForSuccess ? stillAuthorized : sameAccount;
 		communicationsWorker.execute(() -> {
@@ -1656,12 +1611,7 @@ public class FederationPlugin extends Plugin
 					clientThread.invoke(() -> {
 						if (stillConfirmed.getAsBoolean() && panel != null)
 						{
-							panel.setAdminEligible(false);
-							panel.setBroadcastEligible(false);
-							panel.setAttendanceEligible(false);
-							panel.setGlobalBanSearchEligible(false);
-							panel.setChapterConfigEligible(false);
-							lastPointsProbeToken = ""; lastPointsProbeAtMs = 0L; panel.setPointsEligible(false);
+							clearAdminEligibility();
 						}
 					});
 				}
@@ -2575,13 +2525,12 @@ public class FederationPlugin extends Plugin
 		MemberSession member = chapterEventMemberSession;
 		if (member == null || !member.valid(member.chapter))
 			return;
-		String account = session.account();
-		long generation = session.generation();
+		BooleanSupplier accountCurrent = session.eligibilityFence();
 		try
 		{
 			Map<String, HolyEmpireAttendanceEventStatusClient.State> states =
 				HolyEmpireAttendanceEventStatusClient.fetch(ids, member, httpClient);
-			if (session.eligibleFor(account, generation) && panel != null)
+			if (accountCurrent.getAsBoolean() && panel != null)
 				panel.displayAttendanceServerStates(states);
 		}
 		catch (Exception error)
@@ -3717,12 +3666,7 @@ public class FederationPlugin extends Plugin
 		if (panel != null)
 		{
 			panel.setOfficerSettingsEligible(false);
-			panel.setAdminEligible(false);
-			panel.setBroadcastEligible(false);
-			panel.setAttendanceEligible(false);
-			panel.setGlobalBanSearchEligible(false);
-							panel.setChapterConfigEligible(false);
-							lastPointsProbeToken = ""; lastPointsProbeAtMs = 0L; panel.setPointsEligible(false);
+			clearAdminEligibility();
 			panel.stopPrivateCacheTimer();
 		}
 		customRankIconIds.clear();
@@ -3736,6 +3680,18 @@ public class FederationPlugin extends Plugin
 		{
 			panel.showMessage("Holy Empire disconnected.");
 		}
+	}
+
+	private void clearAdminEligibility()
+	{
+		panel.setAdminEligible(false);
+		panel.setBroadcastEligible(false);
+		panel.setAttendanceEligible(false);
+		panel.setGlobalBanSearchEligible(false);
+		panel.setChapterConfigEligible(false);
+		lastPointsProbeToken = "";
+		lastPointsProbeAtMs = 0L;
+		panel.setPointsEligible(false);
 	}
 
 	private String currentAccount()

@@ -353,8 +353,8 @@ final class ChapterEventsClient
 			String chapter = info.get("chapter").getAsString();
 			String token = info.get("token").getAsString();
 			long expires = info.get("expires_at").getAsLong();
-			boolean isAdmin = info.has("admin") && info.get("admin").getAsBoolean();
-			boolean isOwner = info.has("owner") && info.get("owner").getAsBoolean();
+			boolean isAdmin = JsonFields.flag(info, "admin");
+			boolean isOwner = JsonFields.flag(info, "owner");
 			// The authenticated production role map can gain chapters before
 			// RuneLite's local default chapter list is refreshed.
 			if (!chapter.matches("[A-Za-z0-9][A-Za-z0-9 -]{0,79}") ||
