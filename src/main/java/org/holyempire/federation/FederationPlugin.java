@@ -18,7 +18,6 @@ import java.awt.Graphics2D;
 import java.awt.GraphicsEnvironment;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Instant;
@@ -46,9 +45,6 @@ import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import javax.inject.Inject;
-import javax.sound.sampled.AudioInputStream;
-import javax.sound.sampled.AudioSystem;
-import javax.sound.sampled.Clip;
 import javax.swing.JCheckBox;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
@@ -271,33 +267,18 @@ public class FederationPlugin extends Plugin
 
 	private void playPartyChatChime(byte[] customWav)
 	{
-		ExecutorService soundWorker = partySoundWorker;
+		java.util.concurrent.ExecutorService soundWorker = partySoundWorker;
 		if (soundWorker == null || soundWorker.isShutdown())
+		{
 			return;
+		}
 		final byte[] wav = buildPartyChatWav();
 		soundWorker.execute(() -> {
 			if (customWav != null && customWav.length > 0)
 			{
 				try
 				{
-					if (audioPlayer != null)
-					{
-						audioPlayer.play(new ByteArrayInputStream(customWav), 0.0f);
-						return;
-					}
-				}
-				catch (Exception ignored)
-				{
-				}
-				try (AudioInputStream ais =
-					AudioSystem.getAudioInputStream(new ByteArrayInputStream(customWav)))
-				{
-					Clip clip = AudioSystem.getClip();
-					clip.open(ais);
-					clip.start();
-					long waitMs = min(5000L, max(250L, clip.getMicrosecondLength() / 1000L + 50L));
-					Thread.sleep(waitMs);
-					clip.close();
+					audioPlayer.play(new java.io.ByteArrayInputStream(customWav), 0.0f);
 					return;
 				}
 				catch (Exception ignored)
@@ -306,33 +287,11 @@ public class FederationPlugin extends Plugin
 			}
 			try
 			{
-				if (audioPlayer != null)
-				{
-					audioPlayer.play(new ByteArrayInputStream(wav), 0.0f);
-					return;
-				}
+				audioPlayer.play(new java.io.ByteArrayInputStream(wav), 0.0f);
 			}
 			catch (Exception ignored)
 			{
-			}
-			try (AudioInputStream ais =
-				AudioSystem.getAudioInputStream(new ByteArrayInputStream(wav)))
-			{
-				Clip clip = AudioSystem.getClip();
-				clip.open(ais);
-				clip.start();
-				Thread.sleep(260);
-				clip.close();
-			}
-			catch (Exception ignored)
-			{
-				try
-				{
-					java.awt.Toolkit.getDefaultToolkit().beep();
-				}
-				catch (Exception ignored2)
-				{
-				}
+				java.awt.Toolkit.getDefaultToolkit().beep();
 			}
 		});
 	}
