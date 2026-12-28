@@ -20,7 +20,9 @@ import net.runelite.client.config.Units;
 public interface FederationConfig extends Config {
 	@ConfigSection(name = "Empire Indicators",
 				   description =
-					   "Default for Holy Empire dots, overhead names, and right-click CC tags.",
+					   "Default for Holy Empire dots, overhead names, and right-click CC tags. "
+					   + "Connects to Holy Empire third-party HTTPS services (roster, events, LFG, opt-in Parties); "
+					   + "requests expose your IP address.",
 				   position = 0)
 	String minimapDotSection = "minimapDotSection";
 
@@ -280,7 +282,9 @@ public interface FederationConfig extends Config {
 
 	@ConfigSection(
 		name = "Party",
-		description = "Customize Party message infoboxes and notification sounds.",
+		description = "Customize Party message infoboxes and notification sounds. "
+			+ "External service notice: Holy Empire connects to community-run HTTPS services "
+			+ "for rosters, events, LFG, opt-in Parties, and Discord-linked features, which exposes your IP address.",
 		position = 6, closedByDefault = true)
 	String partySettingsSection = "partySettingsSection";
 
