@@ -169,49 +169,66 @@ public class FederationPlugin extends Plugin
 		return wav;
 	}
 
-	static java.io.File resolvePartySoundFile(String rawPath)
+	static final long MAX_CUSTOM_SOUND_BYTES = 10L * 1024L * 1024L;
+	static final String CUSTOM_PARTY_SOUND_FILE = "party-notification.wav";
+	private volatile net.runelite.client.util.Filepath customPartySoundPath;
+
+	static byte[] readPartySoundBytes(net.runelite.client.util.Filepath path)
 	{
-		if (rawPath == null) return null;
-		String trimmed = rawPath.trim();
-		if (trimmed.isEmpty()) return null;
-		if (trimmed.length() >= 2 && ((trimmed.charAt(0) == '"' && trimmed.charAt(trimmed.length() - 1) == '"')
-			|| (trimmed.charAt(0) == '\'' && trimmed.charAt(trimmed.length() - 1) == '\'')))
+		if (path == null || !path.isFile())
 		{
-			trimmed = trimmed.substring(1, trimmed.length() - 1).trim();
+			return null;
 		}
-		if (trimmed.isEmpty()) return null;
-		if (trimmed.startsWith("~/") || trimmed.startsWith("~\\"))
+		try
 		{
-			String home = System.getProperty("user.home", "");
-			if (!home.isEmpty())
+			long size = path.size();
+			if (size <= 0L || size > MAX_CUSTOM_SOUND_BYTES)
 			{
-				trimmed = home + trimmed.substring(1);
+				return null;
+			}
+			try (java.io.InputStream in = path.openInputStream();
+				java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream((int) size))
+			{
+				byte[] buf = new byte[8192];
+				int read;
+				long total = 0L;
+				while ((read = in.read(buf)) != -1)
+				{
+					total += read;
+					if (total > MAX_CUSTOM_SOUND_BYTES)
+					{
+						return null;
+					}
+					out.write(buf, 0, read);
+				}
+				return total > 0L ? out.toByteArray() : null;
 			}
 		}
-		java.io.File file = new java.io.File(trimmed);
-		if (!file.isFile() || !file.canRead()) return null;
-		long len = file.length();
-		if (len <= 0L || len > 10L * 1024L * 1024L) return null;
-		return file;
+		catch (java.io.IOException ignored)
+		{
+			return null;
+		}
 	}
 
-	private void playPartyChatChime(java.io.File customFile)
+	private void playPartyChatChime(byte[] customWav)
 	{
 		final byte[] wav = buildPartyChatWav();
 		Thread t = new Thread(() -> {
-			if (customFile != null)
+			if (customWav != null && customWav.length > 0)
 			{
 				try
 				{
 					if (audioPlayer != null)
 					{
-						audioPlayer.play(customFile, 0.0f);
+						audioPlayer.play(new java.io.ByteArrayInputStream(customWav), 0.0f);
 						return;
 					}
 				}
-				catch (Exception ignored) {}
+				catch (Exception ignored)
+				{
+				}
 				try (javax.sound.sampled.AudioInputStream ais =
-						 javax.sound.sampled.AudioSystem.getAudioInputStream(customFile))
+					javax.sound.sampled.AudioSystem.getAudioInputStream(new java.io.ByteArrayInputStream(customWav)))
 				{
 					javax.sound.sampled.Clip clip = javax.sound.sampled.AudioSystem.getClip();
 					clip.open(ais);
@@ -221,7 +238,9 @@ public class FederationPlugin extends Plugin
 					clip.close();
 					return;
 				}
-				catch (Exception ignored) {}
+				catch (Exception ignored)
+				{
+				}
 			}
 			try
 			{
@@ -231,9 +250,11 @@ public class FederationPlugin extends Plugin
 					return;
 				}
 			}
-			catch (Exception ignored) {}
+			catch (Exception ignored)
+			{
+			}
 			try (javax.sound.sampled.AudioInputStream ais =
-					 javax.sound.sampled.AudioSystem.getAudioInputStream(new java.io.ByteArrayInputStream(wav)))
+				javax.sound.sampled.AudioSystem.getAudioInputStream(new java.io.ByteArrayInputStream(wav)))
 			{
 				javax.sound.sampled.Clip clip = javax.sound.sampled.AudioSystem.getClip();
 				clip.open(ais);
@@ -243,7 +264,13 @@ public class FederationPlugin extends Plugin
 			}
 			catch (Exception ignored)
 			{
-				try { java.awt.Toolkit.getDefaultToolkit().beep(); } catch (Exception ignored2) {}
+				try
+				{
+					java.awt.Toolkit.getDefaultToolkit().beep();
+				}
+				catch (Exception ignored2)
+				{
+				}
 			}
 		}, "holy-empire-chat-sound");
 		t.setDaemon(true);
@@ -288,7 +315,9 @@ public class FederationPlugin extends Plugin
 		boolean soundEnabled = config == null || config.partyMessageSound();
 		if (soundEnabled)
 		{
-			java.io.File customSound = config == null ? null : resolvePartySoundFile(config.partyMessageSoundFile());
+			boolean hasCustomLabel = config != null && config.partyMessageSoundFile() != null
+				&& !config.partyMessageSoundFile().trim().isEmpty();
+			byte[] customSound = hasCustomLabel ? readPartySoundBytes(customPartySoundPath) : null;
 			playPartyChatChime(customSound);
 			if (customSound == null)
 			{
@@ -373,7 +402,8 @@ public class FederationPlugin extends Plugin
 				g.drawLine(27, 23, 20, 16);
 				g.dispose();
 				int count=totalPending;
-				inviteBox=new net.runelite.client.ui.overlay.infobox.InfoBox(img,this){
+				inviteBox = new net.runelite.client.ui.overlay.infobox.InfoBox(img, this)
+				{
 					@Override public String getText(){return "";}
 					@Override public java.awt.Color getTextColor(){return HolyEmpireTheme.GOLD;}
 				};
@@ -387,7 +417,10 @@ public class FederationPlugin extends Plugin
 		if(!partySharing||client.getGameState()!=GameState.LOGGED_IN){partyState=null;return;}
 		com.google.gson.JsonObject state=new com.google.gson.JsonObject();
 		state.addProperty("world",client.getWorld());
-		for(net.runelite.api.InventoryID id:new net.runelite.api.InventoryID[]{net.runelite.api.InventoryID.INVENTORY,net.runelite.api.InventoryID.EQUIPMENT}){
+		net.runelite.api.InventoryID[] partyContainers =
+			new net.runelite.api.InventoryID[]{net.runelite.api.InventoryID.INVENTORY, net.runelite.api.InventoryID.EQUIPMENT};
+		for (net.runelite.api.InventoryID id : partyContainers)
+		{
 			com.google.gson.JsonArray slots=new com.google.gson.JsonArray();
 			net.runelite.api.ItemContainer container=client.getItemContainer(id);
 			if(container!=null)
@@ -671,7 +704,8 @@ public class FederationPlugin extends Plugin
 			new EventImageLoader(httpClient, () -> chapterEventMemberSession));
 		panel.setEventHistoryDays(config.eventHistoryDays());
 		panel.setEmergencyTickerEnabled(config.receiveEmergencyBroadcasts());
-		inlineHighlightSettings = new EmpireHighlightOrderSettings(configManager);
+		customPartySoundPath = pluginData.join(CUSTOM_PARTY_SOUND_FILE);
+		inlineHighlightSettings = new EmpireHighlightOrderSettings(configManager, customPartySoundPath);
 		inlineHighlightSettings.start();
 		panel.setOfficerSettingsOpener(() -> {
 			final String account = session.account();
@@ -4994,6 +5028,7 @@ public class FederationPlugin extends Plugin
 		// ban matches, and no chapter/reason is leaked to non-keys.
 		FederationBanDirectoryClient.Snapshot recruitBans =
 			officerAuthorized && panel != null ? panel.freshRecruitmentBanDirectory() : null;
+		boolean pvpSuppressed = HolyEmpirePvpPolicy.suppressPlayerIndicators(client);
 		for (MenuEntry menu : client.getMenu().getMenuEntries())
 		{
 			Player candidate = menu.getPlayer();
@@ -5009,7 +5044,7 @@ public class FederationPlugin extends Plugin
 			boolean privateMatch = officerAuthorized && recruitBans != null &&
 				!FederationRecruitmentGuard.matchingChapters(recruitBans, name).isEmpty();
 			boolean publicMatch = session.publicBanWarningMatch(currentAccount(), name);
-			boolean enemyMatch = EnemyClanDirectory.contains(enemyClanMembers, name);
+			boolean enemyMatch = !pvpSuppressed && EnemyClanDirectory.contains(enemyClanMembers, name);
 			String updated = HolyEmpirePlayerWarnings.append(menu.getTarget(),
 				privateMatch || publicMatch, enemyMatch);
 			if (updated != null && !updated.equals(menu.getTarget()))
@@ -5017,9 +5052,9 @@ public class FederationPlugin extends Plugin
 				menu.setTarget(updated);
 			}
 		}
-		// Suppress custom chapter tags and rank markers in all PvP areas.
+		// Suppress custom chapter tags, rank markers, and enemy-clan warnings in all PvP areas.
 		// Recruitment ban warnings above are unaffected.
-		if (HolyEmpirePvpPolicy.suppressPlayerIndicators(client))
+		if (pvpSuppressed)
 		{
 			return;
 		}

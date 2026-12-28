@@ -489,8 +489,19 @@ public class FederationPanel extends PluginPanel
 			String reqBlock=activityRequirementBlocks.getOrDefault(text,"");
 			if(!reqBlock.isEmpty()){failLfg(reqBlock);return;}
 		}
-		if(("create".equals(action)||"join".equals(action)||"accept".equals(action)||("invite".equals(action)&&(partySnapshot==null||!partySnapshot.inParty()))) &&
-			JOptionPane.showConfirmDialog(this,"Joining a party shares your world, inventory, equipment, active prayers and skill levels with current party members only. Continue?","Party sharing",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION)return;
+		boolean needsConsent = "create".equals(action) || "join".equals(action)
+			|| "accept".equals(action) || "request_join".equals(action)
+			|| ("invite".equals(action) && (partySnapshot == null || !partySnapshot.inParty()));
+		if (needsConsent && JOptionPane.showConfirmDialog(
+			this,
+			"Joining or requesting to join a party shares your world, combat level, inventory, equipment, "
+				+ "active and unlocked prayers, run energy, special attack energy, spellbook, and skill levels "
+				+ "with current party members only. Continue?",
+			"Party sharing",
+			JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION)
+		{
+			return;
+		}
 		partyAction.accept(action,value,text);
 	}
 	private final net.runelite.client.game.SkillIconManager lfgIcons = new net.runelite.client.game.SkillIconManager();
@@ -2505,7 +2516,8 @@ public class FederationPanel extends PluginPanel
 			BorderFactory.createMatteBorder(1, 0, 0, 0, HolyEmpireTheme.GOLD_EDGE),
 			BorderFactory.createEmptyBorder(4, 6, 3, 4)));
 		add(status, BorderLayout.SOUTH);
-		DocumentListener refreshOnSearch = new DocumentListener() {
+		DocumentListener refreshOnSearch = new DocumentListener()
+		{
 			public void insertUpdate(DocumentEvent e)
 			{
 				queueSearchRefresh();
@@ -2541,7 +2553,8 @@ public class FederationPanel extends PluginPanel
 		pointsSearchField.putClientProperty("JTextField.placeholderText", "Search member points");
 		HolyEmpireTheme.styleSearch(pointsSearchField);
 		pointsSearchTimer.setRepeats(false);
-		pointsSearchField.getDocument().addDocumentListener(new DocumentListener() {
+		pointsSearchField.getDocument().addDocumentListener(new DocumentListener()
+		{
 			public void insertUpdate(DocumentEvent e) { pointsSearchTimer.restart(); }
 			public void removeUpdate(DocumentEvent e) { pointsSearchTimer.restart(); }
 			public void changedUpdate(DocumentEvent e) { pointsSearchTimer.restart(); }
@@ -2556,7 +2569,8 @@ public class FederationPanel extends PluginPanel
 		announcementLink.putClientProperty("JTextField.placeholderText",
 										   "Optional Discord post link");
 		((javax.swing.text.AbstractDocument)announcementBody.getDocument())
-			.setDocumentFilter(new javax.swing.text.DocumentFilter() {
+			.setDocumentFilter(new javax.swing.text.DocumentFilter()
+			{
 				private void apply(javax.swing.text.DocumentFilter.FilterBypass fb, int offset,
 								   int length, String insert, javax.swing.text.AttributeSet attrs)
 					throws javax.swing.text.BadLocationException
@@ -2587,7 +2601,8 @@ public class FederationPanel extends PluginPanel
 		announcementCounter.setForeground(HolyEmpireTheme.MUTED);
 		announcementCounter.setHorizontalAlignment(SwingConstants.RIGHT);
 		announcementBody.getDocument().addDocumentListener(
-			new javax.swing.event.DocumentListener() {
+			new javax.swing.event.DocumentListener()
+			{
 				void count()
 				{
 					int size = announcementBody.getDocument().getLength();
@@ -3026,7 +3041,8 @@ public class FederationPanel extends PluginPanel
 
 	private static JButton linkButton(String name, String label, Icon icon, String url)
 	{
-		JButton button = new JButton() {
+		JButton button = new JButton()
+		{
 			@Override protected void paintComponent(Graphics graphics)
 			{
 				// RuneLite's Swing LAF paints a highlighted JButton's *content area*
@@ -3065,7 +3081,8 @@ public class FederationPanel extends PluginPanel
 			BorderFactory.createLineBorder(HolyEmpireTheme.GOLD_EDGE),
 			BorderFactory.createEmptyBorder(3, 3, 3, 3)));
 		// Explicit hover styling works with RuneLite's dark Swing look-and-feel.
-		button.addMouseListener(new java.awt.event.MouseAdapter() {
+		button.addMouseListener(new java.awt.event.MouseAdapter()
+		{
 			private void hover(boolean active)
 			{
 				button.putClientProperty("holyEmpireHover", active);
@@ -5674,7 +5691,8 @@ public class FederationPanel extends PluginPanel
 					card.revalidate();
 					card.repaint();
 				};
-				card.addComponentListener(new java.awt.event.ComponentAdapter() {
+				card.addComponentListener(new java.awt.event.ComponentAdapter()
+				{
 					@Override public void componentResized(java.awt.event.ComponentEvent event)
 					{
 						fit.run();
@@ -6176,7 +6194,8 @@ public class FederationPanel extends PluginPanel
 	private static void enforcePublisherBodyLimit(JTextArea field, int cap)
 	{
 		((javax.swing.text.AbstractDocument)field.getDocument()).setDocumentFilter(
-			new javax.swing.text.DocumentFilter() {
+			new javax.swing.text.DocumentFilter()
+			{
 				@Override public void insertString(FilterBypass fb, int offset, String text,
 					javax.swing.text.AttributeSet attrs) throws javax.swing.text.BadLocationException
 				{
@@ -6197,7 +6216,8 @@ public class FederationPanel extends PluginPanel
 	{
 		counter.setHorizontalAlignment(SwingConstants.RIGHT);
 		counter.setForeground(HolyEmpireTheme.MUTED);
-		field.getDocument().addDocumentListener(new DocumentListener() {
+		field.getDocument().addDocumentListener(new DocumentListener()
+		{
 			private void update()
 			{
 				int count = field.getDocument().getLength();
@@ -6442,54 +6462,6 @@ public class FederationPanel extends PluginPanel
 		actions.add(cancel);
 		addAligned(actions);
 		content.add(Box.createVerticalStrut(12));
-	}
-
-	private void showAnnouncementManagement()
-	{
-		JLabel heading = SwingTextSafety.plainLabel("Manage Announcements");
-		heading.setName("holyEmpireManageAnnouncementsHeading");
-		heading.setFont(heading.getFont().deriveFont(Font.BOLD, 16f));
-		heading.setForeground(HolyEmpireTheme.GOLD);
-		heading.setHorizontalAlignment(SwingConstants.CENTER);
-		heading.setMaximumSize(new Dimension(Integer.MAX_VALUE, 35));
-		heading.setBorder(BorderFactory.createEmptyBorder(9, 3, 5, 3));
-		addAligned(heading);
-		if (communications == null || communications.announcements.isEmpty())
-		{
-			addAligned(SwingTextSafety.plainLabel("No announcements to edit or remove."));
-			return;
-		}
-		boolean ready = ownerSessionReady != null &&
-						ownerSessionReady.getAsBoolean() && manageAnnouncementAction != null;
-		for (EmpireCommunicationsClient.Notice notice : communications.announcements)
-		{
-			JPanel group = new JPanel();
-			group.setOpaque(false);
-			group.setLayout(new BoxLayout(group, BoxLayout.Y_AXIS));
-			group.setAlignmentX(LEFT_ALIGNMENT);
-			group.setMaximumSize(new Dimension(Integer.MAX_VALUE, 72));
-			JLabel name = SwingTextSafety.plainLabel(notice.title);
-			name.setForeground(HolyEmpireTheme.TEXT);
-			name.setAlignmentX(CENTER_ALIGNMENT);
-			name.setHorizontalAlignment(SwingConstants.CENTER);
-			name.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
-			group.add(name);
-			JPanel buttons = new JPanel(new java.awt.GridLayout(1, 2, 5, 0));
-			buttons.setOpaque(false);
-			JButton edit = HolyEmpireTheme.button("Edit", false);
-			edit.setName("holyEmpireAnnouncementEdit:" + notice.id);
-			edit.setEnabled(ready);
-			edit.addActionListener(e -> editAnnouncement(notice));
-			JButton remove = HolyEmpireTheme.button("Remove", false);
-			remove.setName("holyEmpireAnnouncementRemove:" + notice.id);
-			remove.setEnabled(ready);
-			remove.addActionListener(e -> removeAnnouncement(notice));
-			buttons.add(edit);
-			buttons.add(remove);
-			group.add(buttons);
-			addAligned(group);
-			content.add(Box.createVerticalStrut(7));
-		}
 	}
 
 	static boolean meetsAttendanceMinimum(HolyEmpireAttendanceTracker.Entry entry, int minutes)

@@ -78,7 +78,8 @@ final class HolyEmpireLfgRaidCounts {
 			Matcher total=TOTAL.matcher(text);
 			Integer all=total.find()?Integer.parseInt(total.group(1).replace(",","")):null;
 			Map<String,Integer> modes=new LinkedHashMap<>();
-			for(String line:text.split("\\R")) {
+			for (String line : text.split("\\R"))
+			{
 				Matcher m=COUNT.matcher(line.trim());
 				if(!m.matches()) continue;
 				String label=m.group(1).trim().toLowerCase(Locale.ROOT);

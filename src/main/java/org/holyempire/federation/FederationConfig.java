@@ -301,7 +301,7 @@ public interface FederationConfig extends Config {
 	@ConfigItem(
 		keyName = "partyMessageSoundFile",
 		name = "Party notification sound file",
-		description = "Optional path to a custom WAV sound file (leave blank for the default chime).",
+		description = "Optional custom WAV sound file imported into plugin data (leave blank for the default chime).",
 		position = 2, section = partySettingsSection)
 	default String
 	partyMessageSoundFile()

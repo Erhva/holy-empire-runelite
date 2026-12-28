@@ -35,13 +35,21 @@ final class EmpireHighlightOrderSettings
 	static final String SOUND_PICKER_NAME = "holyEmpirePartySoundPicker";
 	private static final String CONFIG_PANEL = "net.runelite.client.plugins.config.ConfigPanel";
 	private final ConfigManager manager;
+	private final net.runelite.client.util.Filepath customPartySoundPath;
 	private final Map<JPanel, Component> originals = new WeakHashMap<>();
 	private Timer timer;
 	private volatile boolean running;
 
 	EmpireHighlightOrderSettings(ConfigManager manager)
 	{
+		this(manager, null);
+	}
+
+	EmpireHighlightOrderSettings(ConfigManager manager,
+		net.runelite.client.util.Filepath customPartySoundPath)
+	{
 		this.manager = manager;
+		this.customPartySoundPath = customPartySoundPath;
 	}
 
 	void start()
@@ -136,14 +144,15 @@ final class EmpireHighlightOrderSettings
 	{
 		String current = manager.getConfig(FederationConfig.class).partyMessageSoundFile();
 		Component previous = ((BorderLayout)row.getLayout()).getLayoutComponent(BorderLayout.SOUTH);
-		if (replaceSoundFilePlaceholder(row, current,
+		if (replaceSoundFilePlaceholder(row, current, customPartySoundPath,
 			value -> manager.setConfiguration("holyEmpireFederation", "partyMessageSoundFile", value)))
 		{
 			originals.put(row, previous);
 		}
 	}
 
-	static boolean replaceSoundFilePlaceholder(JPanel row, String currentPath,
+	static boolean replaceSoundFilePlaceholder(JPanel row, String currentName,
+		net.runelite.client.util.Filepath destinationPath,
 		java.util.function.Consumer<String> save)
 	{
 		if (row == null || !(row.getLayout() instanceof BorderLayout) || save == null)
@@ -161,13 +170,13 @@ final class EmpireHighlightOrderSettings
 		JPanel picker = new JPanel(new BorderLayout(4, 4));
 		picker.setName(SOUND_PICKER_NAME);
 		picker.setOpaque(false);
-		final String[] selectedPath = { currentPath == null ? "" : currentPath.trim() };
+		final String[] selectedName = { currentName == null ? "" : currentName.trim() };
 		JLabel fileLabel = new JLabel();
 		fileLabel.setFont(fileLabel.getFont().deriveFont(11f));
 		javax.swing.JButton browseBtn = new javax.swing.JButton("Browse...");
 		javax.swing.JButton clearBtn = new javax.swing.JButton("Clear");
 		Runnable syncLabel = () -> {
-			if (selectedPath[0].isEmpty())
+			if (selectedName[0].isEmpty())
 			{
 				fileLabel.setText("Default chime");
 				fileLabel.setToolTipText("Using built-in Party notification chime.");
@@ -175,35 +184,68 @@ final class EmpireHighlightOrderSettings
 			}
 			else
 			{
-				java.io.File f = new java.io.File(selectedPath[0]);
-				fileLabel.setText(f.getName().isEmpty() ? selectedPath[0] : f.getName());
-				fileLabel.setToolTipText(selectedPath[0]);
+				fileLabel.setText(selectedName[0]);
+				fileLabel.setToolTipText("Custom Party sound: " + selectedName[0]);
 				clearBtn.setEnabled(true);
 			}
 		};
 		syncLabel.run();
 		browseBtn.addActionListener(e -> {
-			javax.swing.JFileChooser chooser = new javax.swing.JFileChooser();
-			chooser.setDialogTitle("Select Party Notification Sound (.wav)");
-			chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("WAV Audio Files (*.wav)", "wav"));
-			if (!selectedPath[0].isEmpty())
+			if (destinationPath == null)
 			{
-				java.io.File cur = new java.io.File(selectedPath[0]);
-				if (cur.getParentFile() != null && cur.getParentFile().isDirectory())
-				{
-					chooser.setCurrentDirectory(cur.getParentFile());
-				}
+				return;
 			}
-			if (chooser.showOpenDialog(picker) == javax.swing.JFileChooser.APPROVE_OPTION
-				&& chooser.getSelectedFile() != null)
+			net.runelite.client.util.Filepath.Chooser chooser =
+				new net.runelite.client.util.Filepath.Chooser()
+					.setIsOpen()
+					.setAcceptsFiles()
+					.setDialogTitle("Select Party Notification Sound (.wav)")
+					.addExtensionFilter("WAV Audio Files (*.wav)", "wav");
+			java.util.List<net.runelite.client.util.Filepath> chosen = chooser.showDialog(picker);
+			if (chosen == null || chosen.isEmpty())
 			{
-				selectedPath[0] = chooser.getSelectedFile().getAbsolutePath();
-				save.accept(selectedPath[0]);
+				return;
+			}
+			net.runelite.client.util.Filepath selected = chosen.get(0);
+			try
+			{
+				if (!selected.isFile())
+				{
+					return;
+				}
+				long size = selected.size();
+				if (size <= 0L || size > FederationPlugin.MAX_CUSTOM_SOUND_BYTES)
+				{
+					return;
+				}
+				net.runelite.client.util.Filepath parent = destinationPath.getParent();
+				if (parent != null && !parent.exists())
+				{
+					parent.createDirectories();
+				}
+				selected.copyTo(destinationPath, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+				String displayName = selected.getFileName();
+				selectedName[0] = (displayName == null || displayName.isEmpty())
+					? FederationPlugin.CUSTOM_PARTY_SOUND_FILE : displayName;
+				save.accept(selectedName[0]);
 				syncLabel.run();
+			}
+			catch (java.io.IOException ignored)
+			{
 			}
 		});
 		clearBtn.addActionListener(e -> {
-			selectedPath[0] = "";
+			if (destinationPath != null)
+			{
+				try
+				{
+					destinationPath.deleteIfExists();
+				}
+				catch (java.io.IOException ignored)
+				{
+				}
+			}
+			selectedName[0] = "";
 			save.accept("");
 			syncLabel.run();
 		});

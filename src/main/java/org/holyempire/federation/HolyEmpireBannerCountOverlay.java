@@ -84,6 +84,7 @@ public class HolyEmpireBannerCountOverlay extends OverlayPanel
 	public Dimension render(Graphics2D graphics)
 	{
 		if (!config.showClanBannerCounts() || client.getGameState() != GameState.LOGGED_IN ||
+			HolyEmpirePvpPolicy.suppressPlayerIndicators(client) ||
 			plugin.members().isEmpty())
 		{
 			return null;

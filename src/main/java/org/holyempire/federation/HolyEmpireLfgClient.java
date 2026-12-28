@@ -520,7 +520,8 @@ final class HolyEmpireLfgClient
 		if(payload.has("parties")&&payload.get("parties").isJsonArray())
 		{
 			List<ActiveParty> activeParties=new ArrayList<>();
-			for(JsonElement el:payload.getAsJsonArray("parties")){
+			for (JsonElement el : payload.getAsJsonArray("parties"))
+			{
 				if(!el.isJsonObject())continue;
 				JsonObject po=el.getAsJsonObject();
 				String pid=po.has("id")&&!po.get("id").isJsonNull()?po.get("id").getAsString():"";
@@ -531,7 +532,8 @@ final class HolyEmpireLfgClient
 				List<PartyMemberSummary> pMembers=new ArrayList<>();
 				if(po.has("members")&&po.get("members").isJsonArray())
 				{
-					for(JsonElement mel:po.getAsJsonArray("members")){
+					for (JsonElement mel : po.getAsJsonArray("members"))
+					{
 						if(!mel.isJsonObject())continue;
 						JsonObject mo=mel.getAsJsonObject();
 						String mname=mo.has("name")&&!mo.get("name").isJsonNull()?mo.get("name").getAsString():"";
@@ -549,7 +551,8 @@ final class HolyEmpireLfgClient
 			}
 			snap.parties=Collections.unmodifiableList(activeParties);
 		}
-		if(payload.has("counts")&&payload.has("joined")){
+		if (payload.has("counts") && payload.has("joined"))
+		{
 			snap.counts=payload.getAsJsonObject("counts");
 			snap.joinedIds=new java.util.HashSet<>();
 			for(JsonElement id:payload.getAsJsonArray("joined"))if(activity(id.getAsString())!=null)snap.joinedIds.add(id.getAsString());
