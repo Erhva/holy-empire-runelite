@@ -248,4 +248,43 @@ public class HolyEmpireAdvancedOptionsTest
 		session.observe("outsider", "Holy Empire");
 		assertNull(session.rankFor("Captain"));
 	}
+
+	@Test public void holyMafiaCustomColorAndTagSettingsExist() throws Exception
+	{
+		FederationConfig defaults = new FederationConfig() {};
+		assertEquals(new Color(152, 200, 248), defaults.dotColorHolyMafia());
+		assertEquals("Holy Mafia", defaults.tagNameHolyMafia());
+
+		ConfigItem colorItem = FederationConfig.class.getMethod("dotColorHolyMafia")
+											.getAnnotation(ConfigItem.class);
+		ConfigItem tagItem = FederationConfig.class.getMethod("tagNameHolyMafia")
+										.getAnnotation(ConfigItem.class);
+		assertNotNull(colorItem);
+		assertNotNull(tagItem);
+		assertEquals("chapterDotsSection", colorItem.section());
+		assertEquals("chapterDotsSection", tagItem.section());
+		assertEquals(colorItem.position() + 1, tagItem.position());
+
+		FederationConfig custom = new FederationConfig()
+		{
+			@Override public boolean useChapterDotColors()
+			{
+				return true;
+			}
+			@Override public Color dotColorHolyMafia()
+			{
+				return Color.PINK;
+			}
+			@Override public String tagNameHolyMafia()
+			{
+				return "HM";
+			}
+		};
+		List<String> mafia = Collections.singletonList("Holy Mafia");
+		assertEquals(Color.PINK, ChapterIndicatorColors.dotColor(custom, mafia));
+		assertEquals(Color.PINK, ChapterIndicatorColors.overheadColor(custom, mafia));
+		assertEquals(Color.PINK, ChapterIndicatorColors.menuColor(custom, mafia));
+		assertEquals("HM", ChapterTagNames.affiliation(custom, mafia));
+		assertEquals("Holy Mafia", ChapterTagNames.affiliation(defaults, mafia));
+	}
 }

@@ -95,6 +95,8 @@ final class ChapterTagNames
 			return safe(config.tagNameUltramarines(), chapter);
 		case "Holy Chaos":
 			return safe(config.tagNameHolyChaos(), chapter);
+		case "Holy Mafia":
+			return safe(config.tagNameHolyMafia(), chapter);
 		default:
 			return chapter;
 		}

@@ -714,6 +714,24 @@ public interface FederationConfig extends Config {
 		return "Holy Chaos";
 	}
 
+	@ConfigItem(keyName = "dotColorHolyMafia", name = "Holy Mafia",
+				description = "Shared indicator color for Holy Mafia.", position = 35,
+				section = chapterDotsSection)
+	default Color
+	dotColorHolyMafia()
+	{
+		return FederationPalette.DEFAULT_DOT_COLOR;
+	}
+
+	@ConfigItem(keyName = "tagNameHolyMafia", name = "Holy Mafia tag",
+				description = "Custom name in right-click tags; defaults to Holy Mafia.",
+				position = 36, section = chapterDotsSection)
+	default String
+	tagNameHolyMafia()
+	{
+		return "Holy Mafia";
+	}
+
 
 	@ConfigItem(keyName = "banSyncEndpoint", name = "Protected sync endpoint",
 				description = "HTTPS URL of the privately authenticated central ban registry "
