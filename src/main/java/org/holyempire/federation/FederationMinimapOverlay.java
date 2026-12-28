@@ -50,9 +50,7 @@ public class FederationMinimapOverlay extends Overlay
 	@Override public Dimension render(Graphics2D g)
 	{
 		if (PvpPolicy.suppressPlayerIndicators(client) || !config.showFederationDots())
-		{
 			return null;
-		}
 		Map<String, List<String>> lookup = plugin.members();
 		Player local = client.getLocalPlayer();
 		int localTeam = local == null ? 0 : local.getTeam();
@@ -66,9 +64,7 @@ public class FederationMinimapOverlay extends Overlay
 		for (Player player : client.getTopLevelWorldView().players())
 		{
 			if (player == null || player == local || player.getName() == null)
-			{
 				continue;
-			}
 			String name = WomDirectoryClient.normalize(player.getName());
 			List<String> playerClans = lookup.getOrDefault(name, Collections.emptyList());
 			boolean same = SameChapterVisibility.isSameChapter(localChapters, playerClans);
@@ -85,18 +81,14 @@ public class FederationMinimapOverlay extends Overlay
 				empireEligible, priority, nativeCategory, empireParty);
 			boolean partyDot = empireParty && !empireDot;
 			if (!empireDot && !partyDot)
-			{
 				continue;
-			}
 			// Only explicitly elevated Empire dots cover the native
 			// friend/friends-chat/team/clan dot, except the existing independent
 			// same-chapter opt-in which can replace the native clan dot.
 			if (!partyDot && !DotPriority.allowFederationDot(
 					player.isFriend(), player.isFriendsChatMember(), player.isClanMember() && !same,
 					localTeam, player.getTeam(), priority))
-			{
 				continue;
-			}
 			net.runelite.api.Point location =
 				Perspective.localToMinimap(client, player.getLocalLocation());
 			if (location != null)

@@ -49,26 +49,18 @@ public final class FederationApplicantOverlay extends Overlay
 	@Override public Dimension render(Graphics2D graphics)
 	{
 		if (client.getGameState() != GameState.LOGGED_IN)
-		{
 			return null;
-		}
 		Widget frame = client.getWidget(InterfaceID.ClansApplicants.FRAME);
 		if (frame == null || frame.isHidden())
-		{
 			return null;
-		}
 		Rectangle bounds = frame.getBounds();
 		if (bounds == null || bounds.width < 150)
-		{
 			return null;
-		}
 		BanDirectoryClient.Snapshot approved = plugin.officerDirectoryForApplicants();
 		// Only paint confirmed matches. The old generic "checking applicants"
 		// banner obscured the game's invitation/selection controls on every screen.
 		if (approved == null)
-		{
 			return null;
-		}
 
 		Widget applicantList = client.getWidget(InterfaceID.ClansApplicants.LIST_CONTAINER);
 		Set<String> located = new HashSet<>();
@@ -129,9 +121,7 @@ public final class FederationApplicantOverlay extends Overlay
 	static Rectangle findSelectedNameBounds(Widget widget, Rectangle pane, String name, int depth)
 	{
 		if (widget == null || widget.isHidden() || depth > 7)
-		{
 			return null;
-		}
 		Rectangle best = null;
 		String text = ApplicantGuard.extractExactName(widget.getText());
 		Rectangle bounds = widget.getBounds();
@@ -169,9 +159,7 @@ public final class FederationApplicantOverlay extends Overlay
 		int estimatedRight = pane.x + pane.width / 2 + max(65, (int)(nameWidth * 1.15f)) + 12;
 		int x = estimatedRight;
 		if (nameBounds != null && nameBounds.width < pane.width * 0.55f)
-		{
 			x = max(estimatedRight, nameBounds.x + nameBounds.width + 9);
-		}
 		x = Math.min(pane.x + pane.width - badgeWidth - 8, max(pane.x + 8, x));
 		// The native name row is between the top Skill total button and the
 		// lower Skill total summary. Shift slightly below the pane top to align
@@ -185,15 +173,11 @@ public final class FederationApplicantOverlay extends Overlay
 								 int depth)
 	{
 		if (current == null || current.isHidden() || depth > 7 || seen.size() > 75)
-		{
 			return 0;
-		}
 		int count = 0;
 		String text = current.getText();
 		if (isNullOrEmpty(text))
-		{
 			text = current.getName();
-		}
 		String name = ApplicantGuard.extractExactName(text);
 		if (name != null &&
 			!RecruitmentGuard.matchingChapters(approved, name).isEmpty() &&
@@ -215,9 +199,7 @@ public final class FederationApplicantOverlay extends Overlay
 		if (children != null)
 		{
 			for (Widget child : children)
-			{
 				count += markApplicantRows(g, child, approved, seen, depth + 1);
-			}
 		}
 		return count;
 	}

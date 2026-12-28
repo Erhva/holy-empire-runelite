@@ -164,9 +164,7 @@ public class FederationPlugin extends Plugin
 	{
 		if (isNullOrEmpty(activityId)) return;
 		if (!watchedLfgActivities.remove(activityId))
-		{
 			watchedLfgActivities.add(activityId);
-		}
 		withPanel(currentPanel -> currentPanel.setWatchedLfgActivities(new HashSet<>(watchedLfgActivities)));
 	}
 
@@ -201,9 +199,7 @@ public class FederationPlugin extends Plugin
 	{
 		String raw = currentLoggedInRsn;
 		if (!isNullOrEmpty(raw) && (isNullOrEmpty(account) || raw.equalsIgnoreCase(account)))
-		{
 			return raw;
-		}
 		return nullToEmpty(account);
 	}
 
@@ -255,16 +251,12 @@ public class FederationPlugin extends Plugin
 	static byte[] readPartySoundBytes(Filepath path)
 	{
 		if (path == null || !path.isFile())
-		{
 			return null;
-		}
 		try
 		{
 			long size = path.size();
 			if (size <= 0L || size > MAX_CUSTOM_SOUND_BYTES)
-			{
 				return null;
-			}
 			try (InputStream in = path.openInputStream())
 			{
 				byte[] bytes = in.readNBytes((int) MAX_CUSTOM_SOUND_BYTES + 1);
@@ -281,9 +273,7 @@ public class FederationPlugin extends Plugin
 	{
 		ExecutorService soundWorker = partySoundWorker;
 		if (soundWorker == null || soundWorker.isShutdown())
-		{
 			return;
-		}
 		final byte[] wav = buildPartyChatWav();
 		soundWorker.execute(() -> {
 			if (customWav != null && customWav.length > 0)
@@ -374,9 +364,7 @@ public class FederationPlugin extends Plugin
 			if (line.id > maxId)
 			{
 				if (lastSeenPartyChatId >= 0L && !line.mine)
-				{
 					newlyReceived++;
-				}
 				maxId = line.id;
 			}
 		}
@@ -393,9 +381,7 @@ public class FederationPlugin extends Plugin
 			{
 				clientThread.invoke(() -> {
 					if (client.getGameState() == GameState.LOGGED_IN)
-					{
 						client.playSoundEffect(net.runelite.api.SoundEffectID.UI_BOOP);
-					}
 				});
 			}
 		}
@@ -414,7 +400,7 @@ public class FederationPlugin extends Plugin
 				inviteBoxes.removeInfoBox(partyChatBox);
 				partyChatBox = null;
 			}
-			BufferedImage img = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+			var img = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
 			Graphics2D g = img.createGraphics();
 			g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 			g.setColor(new Color(42, 66, 98));
@@ -521,18 +507,14 @@ public class FederationPlugin extends Plugin
 		state.addProperty("spellbook",spellbook);
 		Player localP = client.getLocalPlayer();
 		if (localP != null && localP.getCombatLevel() > 0)
-		{
 			state.addProperty("combat", localP.getCombatLevel());
-		}
 		int prayerLvl = client.getRealSkillLevel(Skill.PRAYER);
 		int defLvl = client.getRealSkillLevel(Skill.DEFENCE);
-		JsonArray unlocked = new JsonArray();
+		var unlocked = new JsonArray();
 		for (PartyPrayer prayer : PartyPrayer.values())
 		{
 			if (prayer.unlocked(prayerLvl, defLvl, client::getVarbitValue))
-			{
 				unlocked.add(prayer.name());
-			}
 		}
 		state.add("unlocked_prayers", unlocked);
 		partyState=state;
@@ -673,9 +655,7 @@ public class FederationPlugin extends Plugin
 	{
 		FederationPanel view = panel;
 		if (view != null)
-		{
 			action.accept(view);
-		}
 	}
 	private NavigationButton button;
 	private EmpireHighlightOrderSettings inlineHighlightSettings;
@@ -716,7 +696,7 @@ public class FederationPlugin extends Plugin
 	{
 		return task ->
 		{
-			Thread thread = new Thread(task, name);
+			var thread = new Thread(task, name);
 			thread.setDaemon(true);
 			return thread;
 		};
@@ -745,9 +725,7 @@ public class FederationPlugin extends Plugin
 		chapterImageWorker = Executors.newSingleThreadExecutor(daemonThreadFactory("holy-empire-chapter-images"));
 		// The old syncable ConfigManager key must never retain a bearer secret.
 		if (config.banSyncToken() != null && !config.banSyncToken().isEmpty())
-		{
 			configManager.unsetConfiguration("holyEmpireFederation", "banSyncToken");
-		}
 		overlayManager.add(overlay);
 		overlayManager.add(namesOverlay);
 		overlayManager.add(applicantOverlay);
@@ -768,9 +746,7 @@ public class FederationPlugin extends Plugin
 			final String account = session.account();
 			final long generation = session.generation();
 			if (!officerAuthorized || !session.eligibleFor(account, generation))
-			{
 				return;
-			}
 			beginDiscordOAuth(null, true);
 		});
 		panel.setBanDirectoryLoader(this::loadCombinedBans);
@@ -826,9 +802,7 @@ public class FederationPlugin extends Plugin
 		try (InputStream stream = getClass().getResourceAsStream("/holy-empire-icon.png"))
 		{
 			if (stream == null)
-			{
 				throw new IllegalStateException("Federation icon missing");
-			}
 			sourceIcon = javax.imageio.ImageIO.read(stream);
 		}
 		catch (IOException e)
@@ -899,15 +873,11 @@ public class FederationPlugin extends Plugin
 	private boolean anyEventReminderEnabled()
 	{
 		if (config.eventStartingNotification().isEnabled())
-		{
 			return true;
-		}
 		for (Slot slot : configuredReminders())
 		{
 			if (slot.notification != null && slot.notification.isEnabled())
-			{
 				return true;
-			}
 		}
 		return false;
 	}
@@ -926,9 +896,7 @@ public class FederationPlugin extends Plugin
 		{
 			DiscordEventsClient.Snapshot events = DiscordEventsClient.fetch(httpClient);
 			if (session.eligibleFor(account, generation))
-			{
 				eventReminders.publish(account, true, events.events);
-			}
 		}
 		catch (Exception unavailable)
 		{
@@ -936,26 +904,20 @@ public class FederationPlugin extends Plugin
 			eventReminders.clearFeed(true);
 		}
 		if (!session.eligibleFor(account, generation))
-		{
 			return;
-		}
 		try
 		{
 			List<DiscordEventsClient.Event> events =
 				ChapterEventsClient.readRoster(account, httpClient);
 			if (session.eligibleFor(account, generation))
-			{
 				eventReminders.publish(account, false, events);
-			}
 		}
 		catch (Exception unavailable)
 		{
 			eventReminders.clearFeed(false);
 		}
 		if (session.eligibleFor(account, generation))
-		{
 			checkEventReminderTimes();
-		}
 	}
 
 	private void checkEventReminderTimes()
@@ -1200,9 +1162,7 @@ public class FederationPlugin extends Plugin
 			scheduler.isShutdown() || member == null || !member.valid(member.chapter))
 		{
 			if (panel != null)
-			{
 				failure.accept(panel, authorizationError);
-			}
 			return;
 		}
 		BooleanSupplier accountCurrent = session.eligibilityFence();
@@ -1211,16 +1171,12 @@ public class FederationPlugin extends Plugin
 			{
 				T result = request.execute(member);
 				if (accountCurrent.getAsBoolean() && panel != null)
-				{
 					success.accept(panel, result);
-				}
 			}
 			catch (Exception error)
 			{
 				if (accountCurrent.getAsBoolean() && panel != null)
-				{
 					failure.accept(panel, error.getMessage() == null ? fallback : error.getMessage());
-				}
 			}
 		});
 	}
@@ -1273,14 +1229,10 @@ public class FederationPlugin extends Plugin
 			return;
 		}
 		if (scheduler == null || scheduler.isShutdown() || member == null || !member.valid(member.chapter))
-		{
 			return;
-		}
 		long now = currentTimeMillis();
 		if (member.token != null && member.token.equals(lastPointsProbeToken) && (now - lastPointsProbeAtMs) < 120_000L)
-		{
 			return;
-		}
 		lastPointsProbeToken = nullToEmpty(member.token);
 		lastPointsProbeAtMs = now;
 		BooleanSupplier accountCurrent = session.eligibilityFence();
@@ -1308,9 +1260,7 @@ public class FederationPlugin extends Plugin
 		requestAdmin(this::attendanceAuthority, "Verify Discord as a chapter admin first.",
 			request, (view, overview) -> {
 				if (updateEligibility)
-				{
 					view.setPointsEligible(overview.enabled);
-				}
 				view.displayPointsOverview(overview);
 			}, FederationPanel::failPointsOverview, fallback);
 	}
@@ -1396,9 +1346,7 @@ public class FederationPlugin extends Plugin
 		if (!permission.getAsBoolean() || communicationsWorker == null || communicationsWorker.isShutdown())
 		{
 			if (denialMessage != null && panel != null)
-			{
 				panel.showPublishStatus(denialMessage, session::isEligible);
-			}
 			return;
 		}
 		MemberSession owner = chapterEventMemberSession;
@@ -1407,9 +1355,7 @@ public class FederationPlugin extends Plugin
 		BooleanSupplier successCurrent = requirePermissionForSuccess ? stillAuthorized : sameAccount;
 		communicationsWorker.execute(() -> {
 			if (!stillAuthorized.getAsBoolean())
-			{
 				return;
-			}
 			try
 			{
 				String result = request.execute(owner);
@@ -1516,9 +1462,7 @@ public class FederationPlugin extends Plugin
 	private void pollEmpireCommunications()
 	{
 		if (currentTimeMillis() < communicationsRetryAfter)
-		{
 			return;
-		}
 		// The emergency notice is only fetched for a currently logged-in,
 		// roster-confirmed Holy Empire member. Rank previews cannot bypass it.
 		// The game thread updates EmpireSession on logout, login and
@@ -1631,9 +1575,7 @@ public class FederationPlugin extends Plugin
 				{
 					clientThread.invoke(() -> {
 						if (stillConfirmed.getAsBoolean() && panel != null)
-						{
 							clearAdminEligibility();
-						}
 					});
 				}
 			}
@@ -1787,9 +1729,7 @@ public class FederationPlugin extends Plugin
 		ScheduledFuture<?> pending = discordPollFuture;
 		discordPollFuture = null;
 		if (pending != null)
-		{
 			pending.cancel(false);
-		}
 		discordOAuthWindow = null;
 		discordVerificationInProgress.set(false);
 	}
@@ -1800,9 +1740,7 @@ public class FederationPlugin extends Plugin
 	{
 		withPanel(currentPanel -> currentPanel.rsvpResult(message, current));
 		if (feedback != null)
-		{
 			feedback.accept(message);
-		}
 	}
 
 	static long discordRenewalDelay(MemberSession member)
@@ -2136,9 +2074,7 @@ public class FederationPlugin extends Plugin
 				 chapter.equals(rsvpChapter())) &&
 				!session.account().isEmpty();
 		if (requireAdminRole && !officerAuthorized)
-		{
 			return;
-		}
 		Consumer<String> resultSink = requireAdminRole ? msg ->
 		{
 			withPanel(currentPanel -> currentPanel.showAdminVerificationStatus(
@@ -2290,9 +2226,7 @@ public class FederationPlugin extends Plugin
 					account, chapter, generation, requireAdminRole, request);
 				invokeLater(() -> {
 					if (current.getAsBoolean())
-					{
 						LinkBrowser.browse(request.browserUrl);
-					}
 				});
 				discordVerificationMessage(
 					uiText("authorize.holy.empire"),
@@ -2677,21 +2611,21 @@ public class FederationPlugin extends Plugin
 		configManager.setConfiguration("holyEmpireFederation", "attendanceArchiveHelpShown", true);
 		invokeLater(() -> {
 			if (panel == null || GraphicsEnvironment.isHeadless()) return;
-			JPanel instructions = new JPanel(new BorderLayout(0, 12));
-			JTextArea text = new JTextArea(attendanceArchiveInstructions(number));
+			var instructions = new JPanel(new BorderLayout(0, 12));
+			var text = new JTextArea(attendanceArchiveInstructions(number));
 			text.setEditable(false);
 			text.setLineWrap(true);
 			text.setWrapStyleWord(true);
 			text.setOpaque(false);
 			text.setColumns(48);
 			text.setRows(12);
-			JScrollPane instructionsScroll = new JScrollPane(text);
+			var instructionsScroll = new JScrollPane(text);
 			instructionsScroll.setBorder(null);
 			instructionsScroll.setPreferredSize(new java.awt.Dimension(540, 330));
 			instructions.add(instructionsScroll, BorderLayout.CENTER);
-			JCheckBox hide = new JCheckBox("Don't show this again");
+			var hide = new JCheckBox("Don't show this again");
 			instructions.add(hide, BorderLayout.SOUTH);
-			JOptionPane option = new JOptionPane(instructions,
+			var option = new JOptionPane(instructions,
 				JOptionPane.INFORMATION_MESSAGE);
 			javax.swing.JDialog dialog = option.createDialog(panel,
 				"Retrieving Attendance from Discord");
@@ -2837,9 +2771,7 @@ public class FederationPlugin extends Plugin
 		if (!attendanceTracker.active() || attendanceTracker.paused() || local == null ||
 			client.getGameState() != GameState.LOGGED_IN ||
 			!session.eligibleFor(report.host, session.generation()))
-		{
 			return;
-		}
 		WorldPoint origin = local.getWorldLocation();
 		if (origin == null)
 			return;
@@ -2872,9 +2804,7 @@ public class FederationPlugin extends Plugin
 		// On multi-chapter accounts it need not match the active native CC.
 		MemberSession verified = chapterEventMemberSession;
 		if (verified != null && verified.valid(verified.chapter))
-		{
 			return verified.chapter;
-		}
 		return session.nativeChapter();
 	}
 
@@ -2964,9 +2894,7 @@ public class FederationPlugin extends Plugin
 							missingRequirements(client, activity.id));
 						panel.setActivityRequirementBlock(activity.id, reqMsg);
 						if (activity.isQuest())
-						{
 							panel.setDetectedQuestGang(detectQuestGang());
-						}
 					}
 				});
 			}
@@ -2978,19 +2906,13 @@ public class FederationPlugin extends Plugin
 	private String detectQuestGang()
 	{
 		if (client == null || client.getGameState() != GameState.LOGGED_IN)
-		{
 			return "";
-		}
 		int phoenix = client.getVarpValue(VarPlayerID.PHOENIXGANG);
 		int blackArm = client.getVarpValue(VarPlayerID.BLACKARMGANG);
 		if (phoenix >= 4)
-		{
 			return "Phoenix Gang";
-		}
 		if (blackArm >= 1)
-		{
 			return "Black Arm Gang";
-		}
 		return "";
 	}
 
@@ -2999,9 +2921,7 @@ public class FederationPlugin extends Plugin
 		String account, long generation, Integer combatLevel, Count count, String gang)
 	{
 		if (!session.eligibleFor(account, generation))
-		{
 			return;
-		}
 		try
 		{
 			if ("join".equals(action) && activity.raid && (count == null || count.modes.size() < activity.modes().size()))
@@ -3115,9 +3035,7 @@ public class FederationPlugin extends Plugin
 						{
 							reqWarning = String.join(", ", missing);
 							if (reqWarning.length() > 300)
-							{
 								reqWarning = reqWarning.substring(0, 297) + "...";
-							}
 						}
 					}
 					final String finalReqWarning = reqWarning;
@@ -3189,15 +3107,11 @@ public class FederationPlugin extends Plugin
 	{
 		String key = normalize(account);
 		if (key.isEmpty() || isNullOrEmpty(savedCsv))
-		{
 			return false;
-		}
 		for (String part : savedCsv.split(","))
 		{
 			if (key.equals(normalize(part)))
-			{
 				return true;
-			}
 		}
 		return false;
 	}
@@ -3206,9 +3120,7 @@ public class FederationPlugin extends Plugin
 	{
 		String key = normalize(account);
 		if (key.isEmpty())
-		{
 			return nullToEmpty(savedCsv);
-		}
 		LinkedHashSet<String> accounts = new LinkedHashSet<>();
 		if (!isNullOrEmpty(savedCsv))
 		{
@@ -3216,9 +3128,7 @@ public class FederationPlugin extends Plugin
 			{
 				String norm = normalize(part);
 				if (!norm.isEmpty())
-				{
 					accounts.add(norm);
-				}
 			}
 		}
 		accounts.add(key);
@@ -3229,13 +3139,9 @@ public class FederationPlugin extends Plugin
 	{
 		String memberAccount = session.account();
 		if (!isNullOrEmpty(memberAccount))
-		{
 			return memberAccount;
-		}
 		if (!isNullOrEmpty(currentLoggedInRsn))
-		{
 			return currentLoggedInRsn;
-		}
 		return nullToEmpty(partyAccount);
 	}
 
@@ -3243,9 +3149,7 @@ public class FederationPlugin extends Plugin
 	{
 		String acct = activeConsentAccount();
 		if (acct.isEmpty() || configManager == null)
-		{
 			return false;
-		}
 		return hasAccountConsent(
 			configManager.getConfiguration("holyEmpireFederation", "telemetryConsentAccounts"), acct);
 	}
@@ -3254,9 +3158,7 @@ public class FederationPlugin extends Plugin
 	{
 		String acct = activeConsentAccount();
 		if (acct.isEmpty() || configManager == null)
-		{
 			return;
-		}
 		String existing = configManager.getConfiguration("holyEmpireFederation", "telemetryConsentAccounts");
 		configManager.setConfiguration("holyEmpireFederation", "telemetryConsentAccounts",
 			addAccountConsent(existing, acct));
@@ -3297,13 +3199,9 @@ public class FederationPlugin extends Plugin
 			{
 				String msg = error.getMessage() == null ? "Party request failed." : error.getMessage();
 				if ("invite".equals(action) || "request_join".equals(action))
-				{
 					panel.failLfg(msg);
-				}
 				else
-				{
 					panel.failParty(msg);
-				}
 			}
 		}
 	}
@@ -3327,9 +3225,7 @@ public class FederationPlugin extends Plugin
 		String account = lfgQueuedAccount;
 		if (account.isEmpty() || lfgJoinedActivities.isEmpty() ||
 			!session.isEligible() || !account.equals(session.account()))
-		{
 			return;
-		}
 		try
 		{
 			lifecycle("heartbeat", account, lfgClientKey, httpClient);
@@ -3344,15 +3240,11 @@ public class FederationPlugin extends Plugin
 	private void leaveLfgOnCharacterChange(String oldAccount, String newAccount)
 	{
 		if (oldAccount != null && !isNullOrEmpty(newAccount) && !oldAccount.equals(newAccount))
-		{
 			disconnectParty(oldAccount);
-		}
 		if (lfgWorker == null || lfgWorker.isShutdown() ||
 			isNullOrEmpty(oldAccount) ||
 			!oldAccount.equals(lfgQueuedAccount))
-		{
 			return;
-		}
 		lfgJoinedActivities.clear();
 		lfgQueuedAccount = "";
 		lfgWorker.execute(() -> {
@@ -3389,9 +3281,7 @@ public class FederationPlugin extends Plugin
 		try
 		{
 			if (!lfgWorker.awaitTermination(5000, TimeUnit.MILLISECONDS))
-			{
 				lfgWorker.shutdownNow();
-			}
 		}
 		catch (InterruptedException interrupted)
 		{
@@ -3439,16 +3329,12 @@ public class FederationPlugin extends Plugin
 	private void redeemChapterEventCode(String code)
 	{
 		if (scheduler == null || scheduler.isShutdown() || !session.isEligible())
-		{
 			return;
-		}
 		final String account = session.account();
 		final String chapter = rsvpChapter();
 		final long generation = session.generation();
 		if (isNullOrEmpty(chapter))
-		{
 			return;
-		}
 		scheduler.execute(() -> {
 			BooleanSupplier current =
 				() -> session.eligibleFor(account, generation) && chapter.equals(rsvpChapter());
@@ -3565,9 +3451,7 @@ public class FederationPlugin extends Plugin
 		}
 		withPanel(currentPanel -> currentPanel.closeEventImageLoader());
 		if (inGameBanSyncButton != null)
-		{
 			inGameBanSyncButton.clear(client);
-		}
 		inGameBanSyncButton = null;
 		overlayManager.remove(overlay);
 		overlayManager.remove(namesOverlay);
@@ -3576,17 +3460,11 @@ public class FederationPlugin extends Plugin
 		overlayManager.remove(bannerCountOverlay);
 		enemyClanMembers = emptySet();
 		if (button != null)
-		{
 			toolbar.removeNavigation(button);
-		}
 		if (scheduler != null)
-		{
 			scheduler.shutdownNow();
-		}
 		if (chapterImageWorker != null)
-		{
 			chapterImageWorker.shutdownNow();
-		}
 		EmpireAssets.useRemoteChapterImages(null);
 		EmpireAssets.useNativeRankImages(Collections.emptyMap());
 		nativeRankImagesReady = false;
@@ -3679,16 +3557,12 @@ public class FederationPlugin extends Plugin
 		if (!rawName.isEmpty())
 		{
 			if (!currentLoggedInRsn.isEmpty() && !currentLoggedInRsn.equalsIgnoreCase(rawName) && !partyAccount.isEmpty() && !partyAccount.equalsIgnoreCase(rawName))
-			{
 				disconnectParty(partyAccount);
-			}
 			currentLoggedInRsn = rawName;
 		}
 		String name = !rawName.isEmpty() ? normalize(rawName) : "";
 		if (!name.isEmpty())
-		{
 			refreshNativeRankImages();
-		}
 		lfgRaidCounts.observe(client, name);
 		capturePartyState();
 		if(panel!=null&&!name.isEmpty()&&!minigameIconsLoaded)
@@ -3714,9 +3588,7 @@ public class FederationPlugin extends Plugin
 		if (session.observe(name, nativeChapter))
 		{
 			if (!priorLfgAccount.equals(name))
-			{
 				leaveLfgOnCharacterChange(priorLfgAccount, name);
-			}
 			banResyncReminder.reset();
 			banLoginReminder.reset();
 			if (!name.isEmpty())
@@ -3797,9 +3669,7 @@ public class FederationPlugin extends Plugin
 		boolean wasOfficer = officerAuthorized;
 		officerAuthorized = permitted;
 		if (!permitted)
-		{
 			applicantBypass.clear();
-		}
 		if (panel != null)
 		{
 			// Only *confirmed* Discord admin/owner roles unlock admin panels;
@@ -3819,14 +3689,10 @@ public class FederationPlugin extends Plugin
 						panel.setChapterConfigEligible(chapterConfigSessionReady());
 						probePointsEligibility();
 			if (wasOfficer && !permitted)
-			{
 				panel.clearOfficerEvidence();
-			}
 		}
 		if (permitted)
-		{
 			checkBanLoginSyncStatus();
-		}
 		observeAttendance(name, local);
 		queuePendingVexillumRefresh();
 	}
@@ -3836,13 +3702,9 @@ public class FederationPlugin extends Plugin
 	{
 		if (!vexillumRefreshTrigger.onContainerChanged(
 				event.getContainerId(), event.getItemContainer(), currentTimeMillis()))
-		{
 			return;
-		}
 		if (client.getGameState() != GameState.LOGGED_IN)
-		{
 			return;
-		}
 		pendingVexillumBanRefresh = true;
 		queuePendingVexillumRefresh();
 	}
@@ -3851,14 +3713,10 @@ public class FederationPlugin extends Plugin
 	{
 		if (!pendingVexillumBanRefresh || client.getGameState() != GameState.LOGGED_IN ||
 			session.account().isEmpty() || scheduler == null || scheduler.isShutdown())
-		{
 			return;
-		}
 		pendingVexillumBanRefresh = false;
 		if (officerAuthorized && panel != null)
-		{
 			panel.refreshPrivateBansOnVexillumEquip();
-		}
 		// Uses the public CDN only; does not rescan WOM groups or game ban menus.
 		scheduler.execute(() -> sync(true));
 	}
@@ -3912,22 +3770,16 @@ public class FederationPlugin extends Plugin
 	private void checkBanLoginSyncStatus()
 	{
 		if (!officerAuthorized || scheduler == null || scheduler.isShutdown())
-		{
 			return;
-		}
 		final String account = session.account();
 		final long generation = session.generation();
 		final String chapter = session.nativeChapter();
 		if (currentBanBearer(account).isEmpty() || !banLoginReminder.claim(account, generation, chapter))
-		{
 			return;
-		}
 		scheduler.execute(() -> {
 			if (!session.eligibleFor(account, generation) || !officerAuthorized ||
 				!chapter.equals(session.nativeChapter()))
-			{
 				return;
-			}
 			final String endpoint = config.banSyncEndpoint();
 			final String credential = currentBanBearer(account);
 			if (!acceptedEndpoint(endpoint) ||
@@ -3940,9 +3792,7 @@ public class FederationPlugin extends Plugin
 				BanDirectoryClient.Snapshot data =
 					BanDirectoryClient.fetch(chapter, endpoint, credential, httpClient);
 				if (!BanLoginReminder.lacksConfirmedSync(data, chapter))
-				{
 					return;
-				}
 				clientThread.invoke(() -> {
 					if (client.getGameState() == GameState.LOGGED_IN &&
 						isOwnerOrDeputy(client) &&
@@ -4043,9 +3893,7 @@ public class FederationPlugin extends Plugin
 	@Subscribe public void onMenuOptionClicked(MenuOptionClicked event)
 	{
 		if (client.getGameState() != GameState.LOGGED_IN || !session.isEligible())
-		{
 			return;
-		}
 		// RuneLite has no definitive ban/expulsion-completed event.
 		// Prompt after an officer chooses an action, not after an ordinary departure.
 		// Jagex's Bans page uses "Add" and "Remove", rather than the
@@ -4074,9 +3922,7 @@ public class FederationPlugin extends Plugin
 		String name = RecruitmentGuard.recruitmentTarget(
 			event.getMenuOption(), player == null ? null : player.getName(), event.getMenuTarget());
 		if (name == null)
-		{
 			return;
-		}
 		final String account = session.account();
 		final long generation = session.generation();
 		boolean approved =
@@ -4092,39 +3938,27 @@ public class FederationPlugin extends Plugin
 									  name, chapters,
 									  snapshot != null || session.publicBanWarningAvailable(account));
 		if (message == null)
-		{
 			return;
-		}
 		long now = currentTimeMillis();
 		String key = normalize(name);
 		Long previous = recruitmentAlertTimes.get(key);
 		if (previous != null && now - previous < 5000)
-		{
 			return;
-		}
 		recruitmentAlertTimes.put(key, now);
 		if (recruitmentAlertTimes.size() > 50)
-		{
 			recruitmentAlertTimes.clear();
-		}
 		final boolean includesPrivateData = !chapters.isEmpty();
 		invokeLater(() -> {
 			if (!session.eligibleFor(account, generation) || panel == null)
-			{
 				return;
-			}
 			if (includesPrivateData &&
 				(!officerAuthorized || panel.freshRecruitmentBanDirectory() == null))
-			{
 				return;
-			}
 			showMessageDialog(panel, message, "Holy Empire Recruitment Warning",
 												JOptionPane.WARNING_MESSAGE);
 		});
 		if (approved && snapshot == null && panel != null)
-		{
 			panel.preloadBanDirectory();
-		}
 	}
 
 	/**
@@ -4134,20 +3968,14 @@ public class FederationPlugin extends Plugin
 	private static void selectedApplicantText(Widget widget, List<String> fields, int depth)
 	{
 		if (widget == null || widget.isHidden() || depth > 7 || fields.size() > 250)
-		{
 			return;
-		}
 		if (widget.getText() != null && !widget.getText().isBlank())
-		{
 			fields.add(widget.getText());
-		}
 		Widget[] children = widget.getChildren();
 		if (children != null)
 		{
 			for (Widget child : children)
-			{
 				selectedApplicantText(child, fields, depth + 1);
-			}
 		}
 	}
 
@@ -4194,16 +4022,12 @@ public class FederationPlugin extends Plugin
 		final String menuName = ApplicantGuard.extractExactName(event.getMenuTarget());
 		String identified = ApplicantGuard.selectedApplicantName(selected);
 		if (identified == null && !ApplicantGuard.hasSelectedIdentityEvidence(selected))
-		{
 			identified = menuName;
-		}
 
 		if (bans == null)
 		{
 			if (authorized && panel != null)
-			{
 				panel.preloadBanDirectory();
-			}
 			// Same unavailable-status advice as ordinary Recruit, but only if a
 			// real applicant name was available. No popup for an empty screen.
 			final String message = session.publicBanWarningMatch(account, identified)
@@ -4226,25 +4050,17 @@ public class FederationPlugin extends Plugin
 		}
 
 		if (!ApplicantGuard.hasSelectedIdentityEvidence(selected) && menuName != null)
-		{
 			selected.add(menuName);
-		}
 		final ApplicantGuard.Status status =
 			ApplicantGuard.status(bans, selected);
 		if (!ApplicantGuard.shouldCancelAccept(status))
-		{
 			return;
-		}
 		final String confirmed = ApplicantGuard.matchedBannedApplicant(bans, selected);
 		if (confirmed == null)
-		{
 			return;
-		}
 		final List<String> chapters = matchingChapters(bans, confirmed);
 		if (chapters.isEmpty())
-		{
 			return;
-		}
 		// Consume an explicit, single-use approval ONLY for this still-banned
 		// applicant in the same verified account, chapter and login generation.
 		final String chapter = session.nativeChapter();
@@ -4260,16 +4076,12 @@ public class FederationPlugin extends Plugin
 		invokeLater(() -> {
 			if (panel == null || !session.eligibleFor(account, generation) || !officerAuthorized ||
 				!chapter.equals(session.nativeChapter()))
-			{
 				return;
-			}
 			// A stale or revoked officer snapshot must never arm an override.
 			BanDirectoryClient.Snapshot current = panel.freshRecruitmentBanDirectory();
 			if (current == null ||
 				matchingChapters(current, confirmed).isEmpty())
-			{
 				return;
-			}
 			Object[] options = {"Keep Blocked", "Allow Once"};
 			int choice = EmpireDialogs.showOptionDialog(
 				panel, message, "Holy Empire — Banned Applicant",
@@ -4309,9 +4121,7 @@ public class FederationPlugin extends Plugin
 				force ? WomDirectoryClient.fetchFreshForVexillum(httpClient)
 					  : WomDirectoryClient.fetch(httpClient);
 			if (!session.publish(before, generation, snapshot))
-			{
 				return;
-			}
 			if (session.isEligible() && chapterImages != null && chapterImageWorker != null &&
 				!chapterImageWorker.isShutdown())
 			{
@@ -4321,9 +4131,7 @@ public class FederationPlugin extends Plugin
 				chapterImageWorker.execute(() -> {
 					boolean loaded = chapterImages.loadMissing();
 					if (loaded && panel != null)
-					{
 						panel.refreshChapterImages(() -> session.eligibleFor(before, generation));
-					}
 				});
 			}
 			if (panel != null)
@@ -4387,9 +4195,7 @@ public class FederationPlugin extends Plugin
 	{
 		long now = currentTimeMillis();
 		if (nativeRankImagesReady || now < nextNativeRankImagesRefresh)
-		{
 			return;
-		}
 		nextNativeRankImagesRefresh = now + 3_000L;
 		try
 		{
@@ -4426,14 +4232,10 @@ public class FederationPlugin extends Plugin
 	private int menuRankIcon(String playerName)
 	{
 		if (client.getModIcons() == null)
-		{
 			return -1;
-		}
 		ChapterMember member = session.rankFor(playerName);
 		if (member == null)
-		{
 			return -1;
-		}
 		boolean emperor = RankDisplay.isEmperor(member.name);
 		boolean nativeImage = !emperor && EmpireAssets.nativeRankImage(member.rank) != null;
 		String key = emperor ? "emperor" :
@@ -4445,9 +4247,7 @@ public class FederationPlugin extends Plugin
 			{
 				BufferedImage image = rankImage(member);
 				if (image == null)
-				{
 					return -1;
-				}
 				// Register an Empire-owned index using the native artwork, so
 				// deduplication never removes another plugin's native index.
 				id = chatIconManager.registerChatIcon(image);
@@ -4455,9 +4255,7 @@ public class FederationPlugin extends Plugin
 			}
 			int index = chatIconManager.chatIconIndex(id);
 			if (index >= 0)
-			{
 				renderedRankIconIndexes.add(index);
-			}
 			return index;
 		}
 		catch (RuntimeException failure)
@@ -4471,9 +4269,7 @@ public class FederationPlugin extends Plugin
 	{
 		if (!officerAuthorized || !session.isEligible() || scheduler == null ||
 			scheduler.isShutdown())
-		{
 			return;
-		}
 		final String account = session.account();
 		final long generation = session.generation();
 		final String chapter = session.nativeChapter();
@@ -4481,9 +4277,7 @@ public class FederationPlugin extends Plugin
 			-> officerAuthorized && session.eligibleFor(account, generation) &&
 				   chapter.equals(session.nativeChapter()) && liveAdminCapability("bans.sync");
 		if (!authorized.getAsBoolean())
-		{
 			return;
-		}
 		final String endpoint = config.banSyncEndpoint();
 		final String token = currentBanBearer(account);
 		if (!acceptedEndpoint(endpoint) || token.isEmpty())
@@ -4494,9 +4288,7 @@ public class FederationPlugin extends Plugin
 		}
 		scheduler.execute(() -> {
 			if (!authorized.getAsBoolean())
-			{
 				return;
-			}
 			try
 			{
 				BanDirectoryClient.Snapshot bans =
@@ -4524,9 +4316,7 @@ public class FederationPlugin extends Plugin
 	private void syncBanListFromGame()
 	{
 		if (banUploadInProgress)
-		{
 			return;
-		}
 		final String activeAccount = session.account();
 		final long activeGeneration = session.generation();
 		if (!session.isEligible() || activeAccount.isEmpty())
@@ -4585,9 +4375,7 @@ public class FederationPlugin extends Plugin
 			{
 				if (!currentOfficerCapture(session, activeAccount, activeGeneration, snapshot,
 										   officerAuthorized))
-				{
 					return;
-				}
 				receipt = BanUploadClient.sendReceipt(
 					snapshot, endpoint, token.trim(), httpClient);
 				result = receipt.message;
@@ -4786,9 +4574,7 @@ public class FederationPlugin extends Plugin
 	@Subscribe(priority = -1.0f) public void onMenuEntryAdded(MenuEntryAdded event)
 	{
 		if (!chatMenuIndicatorsAllowed())
-		{
 			return;
-		}
 		decorateChatMenuEntry(event.getMenuEntry(), members());
 	}
 
@@ -4796,33 +4582,23 @@ public class FederationPlugin extends Plugin
 	@Subscribe(priority = -1.0f) public void onMenuOpened(MenuOpened event)
 	{
 		if (!chatMenuIndicatorsAllowed())
-		{
 			return;
-		}
 		Map<String, List<String>> lookup = members();
 		if (lookup.isEmpty())
-		{
 			return;
-		}
 		for (MenuEntry entry : event.getMenuEntries())
 		{
 			if (!ChatMenuTags.isChatPlayerIdentityAction(
 				entry.getType(), entry.getParam1(), entry.getOption()))
-			{
 				continue;
-			}
 			String key = ChatMenuTags.rosterName(
 				entry.getTarget(), lookup, priorMenuTagLabels);
 			if (key == null)
-			{
 				continue;
-			}
 			String target = applyAffiliation(entry.getTarget(), key, lookup.get(key),
 				lookup.get(currentAccount()), true);
 			if (target == null)
-			{
 				return;
-			}
 			client.getMenu().createMenuEntry(-1)
 				.setOption("Holy Empire")
 				.setTarget(target)
@@ -4842,9 +4618,7 @@ public class FederationPlugin extends Plugin
 		boolean showRank = SameChapterVisibility.showRankIcon(config.showClanRankIcons(), same,
 			config.showSameChapterRankIcons(), MenuRankIcons.hasNativeRankIcon(previous, renderedRankIconIndexes));
 		if (separateRow && !showTag && !showRank)
-		{
 			return null;
-		}
 		return MenuRankIcons.apply(chapterMenuTag(previous, chapters, showTag),
 			showRank ? menuRankIcon(playerName) : -1, renderedRankIconIndexes, showRank);
 	}
@@ -4856,9 +4630,7 @@ public class FederationPlugin extends Plugin
 		Set<String> known =
 			priorMenuTagLabels.computeIfAbsent(canonical, ignored -> new HashSet<>());
 		if (known.size() >= 64)
-		{
 			known.clear();
-		}
 		known.add(canonical);
 		known.add(display);
 		return MenuTags.apply(existing, chapters,
@@ -4871,20 +4643,14 @@ public class FederationPlugin extends Plugin
 		if (entry == null || lookup == null || lookup.isEmpty() ||
 			!ChatMenuTags.isChatPlayerMenu(entry.getType(), entry.getParam1(),
 													 entry.getOption()))
-		{
 			return;
-		}
 		String old = entry.getTarget();
 		String key = ChatMenuTags.rosterName(old, lookup, priorMenuTagLabels);
 		if (key == null)
-		{
 			return;
-		}
 		String updated = applyAffiliation(old, key, lookup.get(key), lookup.get(currentAccount()), false);
 		if (updated != null && !updated.equals(old))
-		{
 			entry.setTarget(updated);
-		}
 	}
 
 	/** Observe only the native visible Bans page, without uploading the ban list. */
@@ -4935,14 +4701,10 @@ public class FederationPlugin extends Plugin
 	@Subscribe(priority = -1.0f) public void onClientTick(ClientTick e)
 	{
 		if (inGameBanSyncButton != null)
-		{
 			inGameBanSyncButton.update(client);
-		}
 		checkForNewNativeBans();
 		if (client.isMenuOpen())
-		{
 			return;
-		}
 		// Warn on EVERY world-player right-click, including when no Clan
 		// Vexillum is equipped and the native Recruit option is absent.
 		// Public ban warnings intentionally exclude current Empire roster
@@ -4955,14 +4717,10 @@ public class FederationPlugin extends Plugin
 		{
 			Player candidate = menu.getPlayer();
 			if (candidate == null || candidate.getName() == null)
-			{
 				continue;
-			}
 			String name = BanRegistry.validName(candidate.getName());
 			if (name == null)
-			{
 				continue;
-			}
 			boolean privateMatch = officerAuthorized && recruitBans != null &&
 				!matchingChapters(recruitBans, name).isEmpty();
 			boolean publicMatch = session.publicBanWarningMatch(currentAccount(), name);
@@ -4970,21 +4728,15 @@ public class FederationPlugin extends Plugin
 			String updated = PlayerWarnings.append(menu.getTarget(),
 				privateMatch || publicMatch, enemyMatch, config.enemyClanColor());
 			if (updated != null && !updated.equals(menu.getTarget()))
-			{
 				menu.setTarget(updated);
-			}
 		}
 		// Suppress custom chapter tags, rank markers, and enemy-clan warnings in all PvP areas.
 		// Recruitment ban warnings above are unaffected.
 		if (pvpSuppressed)
-		{
 			return;
-		}
 		Map<String, List<String>> lookup = members();
 		if (lookup.isEmpty())
-		{
 			return;
-		}
 		Player local = client.getLocalPlayer();
 		PlayerIndicatorsConfig indicators = configManager.getConfig(PlayerIndicatorsConfig.class);
 		boolean nativeMenuColors = indicators != null && indicators.colorPlayerMenu() &&
@@ -4998,14 +4750,10 @@ public class FederationPlugin extends Plugin
 			decorateChatMenuEntry(entry, lookup);
 			Player p = entry.getPlayer();
 			if (p == null || p.getName() == null)
-			{
 				continue;
-			}
 			List<String> clans = lookup.get(normalize(p.getName()));
 			if (clans == null || clans.isEmpty())
-			{
 				continue;
-			}
 			String old = entry.getTarget();
 			String updated = applyAffiliation(old, p.getName(), clans, lookup.get(currentAccount()), false);
 			if (local != null && local != p && indicators != null)
@@ -5027,9 +4775,7 @@ public class FederationPlugin extends Plugin
 				}
 			}
 			if (updated != null && !updated.equals(old))
-			{
 				entry.setTarget(updated);
-			}
 		}
 	}
 }

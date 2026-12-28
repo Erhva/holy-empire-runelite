@@ -60,15 +60,11 @@ public class HolyEmpireNamesOverlay extends Overlay
 	@Override public Dimension render(Graphics2D graphics)
 	{
 		if (PvpPolicy.suppressPlayerIndicators(client) || !config.showOverheadNames())
-		{
 			return null;
-		}
 		Map<String, List<String>> roster = plugin.members();
 		Player local = client.getLocalPlayer();
 		if (local == null)
-		{
 			return null;
-		}
 		boolean inPvp = client.getVarbitValue(VarbitID.INSIDE_WILDERNESS) == 1 ||
 						client.getVarbitValue(VarbitID.PVP_AREA_CLIENT) == 1;
 		int team = local.getTeam();
@@ -78,9 +74,7 @@ public class HolyEmpireNamesOverlay extends Overlay
 		EmpireHighlightPriority priority = EmpireHighlightPriority.selected(config.empireHighlightPriority());
 		WorldView worldView = client.getTopLevelWorldView();
 		if (worldView == null)
-		{
 			return null;
-		}
 		GuestIndicatorsCompatibility guest = config.respectGuestIndicators()
 			? GuestIndicatorsCompatibility.read(pluginManager, configManager, indicators) : null;
 		List<String> localChapters = roster.getOrDefault(
@@ -88,9 +82,7 @@ public class HolyEmpireNamesOverlay extends Overlay
 		for (Player player : worldView.players())
 		{
 			if (player == null || player == local || player.getName() == null)
-			{
 				continue;
-			}
 			List<String> playerClans = roster.getOrDefault(
 				WomDirectoryClient.normalize(player.getName()), Collections.emptyList());
 			boolean same = SameChapterVisibility.isSameChapter(localChapters, playerClans);
@@ -102,14 +94,10 @@ public class HolyEmpireNamesOverlay extends Overlay
 				plugin.isEmpirePartyMember(local.getName(), player.getName()),
 				indicatorsRunning, indicators, inPvp);
 			if (!empireEligible && !empireParty)
-			{
 				continue;
-			}
 			if (guest != null && guest.claimsName(player, client.getClanChannel(),
 					client.getGuestClanChannel(), team, inParty, indicators))
-			{
 				continue;
-			}
 			int nativeCategory = nativeNames && worldView.contains(player.getLocalLocation())
 				? EmpireHighlightPriority.activeCategory(player, team, inParty, indicators, inPvp) : 0;
 			boolean empireName = PartyIndicators.empireWins(
@@ -117,17 +105,13 @@ public class HolyEmpireNamesOverlay extends Overlay
 			boolean partyName = empireParty && nativeCategory != 6 && !empireName;
 			boolean rankEnabled = empireEligible && config.showOverheadRankIcons();
 			if (!empireName && !partyName && !rankEnabled)
-			{
 				continue;
-			}
 			int rankWidth = nativeCategory == 0 ? 0 :
 				PlayerIndicatorsNameLayout.rankWidth(client, chatIcons, player, indicators);
 			BufferedImage fallbackRank = PlayerIndicatorsNameLayout.needsFallbackRank(
 				rankEnabled, rankWidth) ? plugin.overheadRankImage(player.getName()) : null;
 			if (!empireName && !partyName && fallbackRank == null)
-			{
 				continue;
-			}
 			String name = net.runelite.client.util.Text.sanitize(player.getName());
 			// If RuneLite drew a name, preserve its exact position even when
 			// we supply a missing rank. For Empire-only names center the group.
@@ -136,9 +120,7 @@ public class HolyEmpireNamesOverlay extends Overlay
 			Point pos = PlayerIndicatorsNameLayout.textLocation(graphics, player, name,
 				PlayerIndicatorsNameLayout.positionFor(partyName ? 6 : nativeCategory, nativePosition), layoutWidth);
 			if (pos == null)
-			{
 				continue;
-			}
 			if (fallbackRank != null)
 			{
 				OverlayUtil.renderImageLocation(graphics,

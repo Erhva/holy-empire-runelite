@@ -98,25 +98,15 @@ public enum EmpireHighlightPriority
 									   boolean clan, boolean others)
 	{
 		if (party)
-		{
 			return 6;
-		}
 		if (friend)
-		{
 			return 5;
-		}
 		if (friendsChat)
-		{
 			return 4;
-		}
 		if (team)
-		{
 			return 3;
-		}
 		if (clan)
-		{
 			return 2;
-		}
 		return others ? 1 : 0;
 	}
 
@@ -158,9 +148,7 @@ public enum EmpireHighlightPriority
 		for (net.runelite.client.plugins.Plugin plugin : manager.getPlugins())
 		{
 			if (plugin instanceof PlayerIndicatorsPlugin)
-			{
 				return manager.isPluginActive(plugin);
-			}
 		}
 		return false;
 	}
@@ -170,18 +158,12 @@ public enum EmpireHighlightPriority
 								boolean playerIndicatorsRunning)
 	{
 		if (target == null)
-		{
 			return false;
-		}
 		// A disabled Player Indicators plugin cannot claim any priority slot.
 		if (!playerIndicatorsRunning)
-		{
 			return true;
-		}
 		if (config == null)
-		{
 			return false;
-		}
 		return selected(priority).mayHighlightCategory(
 			activeCategory(target, localTeam, inParty, config, inPvp));
 	}
@@ -190,9 +172,7 @@ public enum EmpireHighlightPriority
 							  PlayerIndicatorsConfig config, boolean inPvp)
 	{
 		if (target == null || config == null)
-		{
 			return 0;
-		}
 		boolean friend = target.isFriend();
 		boolean friendsChat = target.isFriendsChatMember();
 		boolean clan = target.isClanMember();

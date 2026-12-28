@@ -66,17 +66,11 @@ public class HolyEmpireBannerCountOverlay extends OverlayPanel
 		void add(int itemId, boolean empireMember)
 		{
 			if (style(itemId) == null)
-			{
 				return;
-			}
 			if (empireMember)
-			{
 				empire++;
-			}
 			else
-			{
 				other++;
-			}
 		}
 	}
 
@@ -86,30 +80,22 @@ public class HolyEmpireBannerCountOverlay extends OverlayPanel
 		if (!config.showClanBannerCounts() || client.getGameState() != GameState.LOGGED_IN ||
 			PvpPolicy.suppressPlayerIndicators(client) ||
 			plugin.members().isEmpty())
-		{
 			return null;
-		}
 		Player local = client.getLocalPlayer();
 		if (local == null || local.getWorldLocation() == null)
-		{
 			return null;
-		}
 		WorldPoint origin = local.getWorldLocation();
 		int radius = config.bannerCountRadius();
 		Map<String, List<String>> roster = plugin.members();
-		Counts counts = new Counts();
+		var counts = new Counts();
 		for (Player player : client.getTopLevelWorldView().players())
 		{
 			if (player == null || player.getWorldLocation() == null ||
 				player.getWorldLocation().distanceTo(origin) > radius)
-			{
 				continue;
-			}
 			PlayerComposition appearance = player.getPlayerComposition();
 			if (appearance == null)
-			{
 				continue;
-			}
 			int weapon = appearance.getEquipmentId(KitType.WEAPON);
 			counts.add(weapon, roster.containsKey(WomDirectoryClient.normalize(player.getName())));
 		}

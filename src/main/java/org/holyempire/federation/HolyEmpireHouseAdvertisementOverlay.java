@@ -66,18 +66,14 @@ public final class HolyEmpireHouseAdvertisementOverlay extends Overlay
 	static String plainHostName(String widgetText)
 	{
 		if (widgetText == null || widgetText.length() > 160)
-		{
 			return "";
-		}
 		return Text.removeTags(widgetText).replace('\u00a0', ' ').trim();
 	}
 
 	static boolean isRosterHost(String widgetText, Map<String, List<String>> roster)
 	{
 		if (roster == null || roster.isEmpty())
-		{
 			return false;
-		}
 		String name = WomDirectoryClient.normalize(plainHostName(widgetText));
 		return !name.isEmpty() && name.length() <= 12 && roster.containsKey(name) &&
 			!roster.get(name).isEmpty();
@@ -96,24 +92,18 @@ public final class HolyEmpireHouseAdvertisementOverlay extends Overlay
 									  Map<Widget, Integer> originalColors)
 	{
 		if (widget == null)
-		{
 			return;
-		}
 		if (empireHost)
 		{
 			originalColors.putIfAbsent(widget, widget.getTextColor());
 			if (widget.getTextColor() != TAG_COLOR.getRGB())
-			{
 				widget.setTextColor(TAG_COLOR.getRGB());
-			}
 		}
 		else
 		{
 			Integer original = originalColors.remove(widget);
 			if (original != null)
-			{
 				widget.setTextColor(original);
-			}
 		}
 	}
 
@@ -123,9 +113,7 @@ public final class HolyEmpireHouseAdvertisementOverlay extends Overlay
 		{
 			Widget widget = entry.getKey();
 			if (widget != null)
-			{
 				widget.setTextColor(entry.getValue());
-			}
 		}
 		originalNameColors.clear();
 	}
@@ -134,9 +122,7 @@ public final class HolyEmpireHouseAdvertisementOverlay extends Overlay
 	private static void drawTrim(Graphics2D g, Rectangle bounds, float strength, float cornerRadius)
 	{
 		if (bounds == null || bounds.width < 8 || bounds.height < 8)
-		{
 			return;
-		}
 		Stroke oldStroke = g.getStroke();
 		Composite oldComposite = g.getComposite();
 		Color oldColor = g.getColor();
@@ -172,9 +158,7 @@ public final class HolyEmpireHouseAdvertisementOverlay extends Overlay
 	static Rectangle alignedNameBox(Rectangle name, Rectangle scrolling)
 	{
 		if (name == null || scrolling == null)
-		{
 			return null;
-		}
 		// The name widget's scrolling bounds are inset from the native left
 		// column divider. Keep the border at the inner edge of the
 		// name column, without extending into the surrounding frame.
@@ -224,13 +208,9 @@ public final class HolyEmpireHouseAdvertisementOverlay extends Overlay
 		// Sorting is opt-in: every native column and click arrow must move
 		// together. Do it only while the board is mounted on the client.
 		if (config.pinEmpireHouseHostsFirst())
-		{
 			sorter.pinEmpireHosts(client, roster);
-		}
 		else
-		{
 			sorter.restore();
-		}
 		if (!config.markEmpireHouseHosts())
 		{
 			restoreHostColors();
@@ -264,20 +244,14 @@ public final class HolyEmpireHouseAdvertisementOverlay extends Overlay
 			for (Widget widget : hosts)
 			{
 				if (widget == null)
-				{
 					continue;
-				}
 				boolean member = !widget.isHidden() && isRosterHost(widget.getText(), roster);
 				colorNativeHostWidget(widget, member, originalNameColors);
 				if (!member)
-				{
 					continue;
-				}
 				Rectangle row = widget.getBounds();
 				if (row == null || row.height < 10 || !row.intersects(visible))
-				{
 					continue;
-				}
 				String name = plainHostName(widget.getText());
 				matchedHosts.add(WomDirectoryClient.normalize(name));
 
@@ -294,18 +268,12 @@ public final class HolyEmpireHouseAdvertisementOverlay extends Overlay
 				for (Widget button : entryButtons)
 				{
 					if (button == null || button.isHidden())
-					{
 						continue;
-					}
 					if (!matchedHosts.contains(enterButtonHost(button.getOnOpListener())))
-					{
 						continue;
-					}
 					Rectangle bounds = button.getBounds();
 					if (bounds == null || !bounds.intersects(visible))
-					{
 						continue;
-					}
 					drawGoldArrowTrim(graphics, bounds);
 				}
 			}
@@ -315,9 +283,7 @@ public final class HolyEmpireHouseAdvertisementOverlay extends Overlay
 			graphics.setColor(originalColor);
 			graphics.setClip(originalClip);
 			if (originalHint != null)
-			{
 				graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, originalHint);
-			}
 		}
 		return null;
 	}

@@ -47,3 +47,19 @@ Licensed under the [BSD 2-Clause License](LICENSE). RuneScape, Discord, and othe
 lfg-activities.tsv holds the activity display catalog. chapters.tsv holds the legacy chapter IDs, clan-chat aliases, descriptions and display order. These packaged tables contain data only; network-origin checks, membership gates, permissions, gameplay prerequisites and telemetry consent remain in Java.
 
 Long display and status messages are stored in ui-text.properties. A regression fixture checks that extraction preserves their original wording, Unicode characters, spacing and line breaks. The catalog contains text only and does not define permission checks, actions or protocol validation.
+
+## Source organization
+
+Related package-private implementations share domain compilation units. Their class names and compiled interfaces are preserved. Public plugin entry points remain in their own files. Single-statement control flow uses unbraced, indented statements; local constructor declarations use Java 11 inferred types where the type is explicit in the initializer.
+
+| Domain file | Internal types |
+| --- | --- |
+| AttendanceClients.java | AttendanceArchiveClient, AttendanceCumulative, AttendanceEventStatusClient, AttendanceRecoveryStore, AttendanceReminderPolicy, AttendanceReportClient, AttendanceSessionClient, AttendanceTracker |
+| BanClients.java | BanDirectoryClient, BanReasonClient, BanReasonDialog, BanRegistry, BanUploadClient, BanWidgetCapture, ChapterAdminRequest, BanLoginReminder, BanResyncReminder, InGameBanSyncButton, ApplicantGuard, ApplicantOneTimeBypass, RecruitmentClient, RecruitmentGuard, RecruitmentSignal, PublicBanWarnings |
+| ChapterAdministration.java | ChapterConfigClient, PointsClient |
+| EventFeeds.java | ChapterEventsClient, DiscordEventsClient, EmpireCommunicationsClient, EmpireCommunicationsInbox, EmpireCommunicationsChatMessages, EmpireEventChatMessages, EmpireEventLoginRefreshGate, EmpireEventReminders, EventHistory, EventImageLoader, EventTimeDisplay |
+| IndicatorPolicies.java | ChapterIndicatorColors, ChapterTagNames, ChatMenuTags, DotPriority, GuestIndicatorsCompatibility, MenuNameColor, MenuRankIcons, MenuTags, MinimapDot, NativeRankImages, PartyIndicators, PlayerIndicatorsNameLayout, PlayerWarnings, PvpPolicy, RankDisplay, SameChapterVisibility, HouseAdvertisementSorter, ClanVexillumEquipTrigger, EmpireChatText |
+| PanelSupport.java | EmpireAssets, EmpireDialogs, EmpirePalette, EmpireTheme, MoveArrow, SwingTextSafety, UiText, EmpireHighlightOrderDialog, EmpireHighlightOrderSettings, EmpireEmergencyTicker, WomAchievementRotator |
+| PartySupport.java | LfgClient, LfgRaidCounts, LfgRequirements, EmpirePartyClient, PartyPrayer |
+| RosterData.java | CentralRosterClient, ChapterCatalog, ChapterDirectory, ChapterRankIndex, EnemyClanDirectory, RosterIndex, WomDirectoryClient, WomSnapshotCache, InGameClanVerifier, EmpireSession, WomAchievementsClient, RemoteChapterImages |
+| TransportSupport.java | AtomicPluginFile, BoundedHttp, BundledTables, JsonFields, ValidationChecks, RosterEndpoint, OfficerCredentialStore, DiscordPendingStore |

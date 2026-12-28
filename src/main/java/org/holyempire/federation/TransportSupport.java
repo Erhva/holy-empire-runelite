@@ -1,0 +1,508 @@
+/*
+ * Copyright (c) 2026, Holy Empire
+ * All rights reserved.
+ * Licensed under the BSD 2-Clause License. See LICENSE.
+ */
+package org.holyempire.federation;
+
+import com.google.common.io.BaseEncoding;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.LinkOption;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.security.MessageDigest;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import net.runelite.client.util.Filepath;
+import okhttp3.MediaType;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.RequestBody;
+import okhttp3.Response;
+import okhttp3.ResponseBody;
+import org.holyempire.federation.ChapterEventsClient.OAuthAttempt;
+
+import static com.google.common.base.Strings.isNullOrEmpty;
+import static org.holyempire.federation.ValidationChecks.rejectIf;
+
+// Related package-private implementations share this compilation unit.
+// Each type retains its original class name and class-file identity.
+
+/*
+ * Copyright (c) 2026, Holy Empire
+ * All rights reserved.
+ *
+ * Licensed under the BSD 2-Clause License. See LICENSE.
+ */
+
+/** Atomic replacement within RuneLite's plugin storage; callers validate content and paths. */
+final class AtomicPluginFile
+{
+	private AtomicPluginFile()
+	{
+	}
+
+	static void write(Filepath directory, Filepath target, byte[] bytes, String prefix, boolean durable)
+		throws IOException
+	{
+		Filepath temporary = directory.createTempFile(prefix, ".tmp");
+		try
+		{
+			if (durable)
+			{
+				// Preserve the owner-only mode of the temporary file and flush critical data.
+				try (FileChannel channel = temporary.openFileChannel(
+					StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING))
+				{
+					ByteBuffer buffer = ByteBuffer.wrap(bytes);
+					while (buffer.hasRemaining())
+						channel.write(buffer);
+					channel.force(true);
+				}
+			}
+			else
+				temporary.write(bytes, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING);
+			try
+			{
+				temporary.moveTo(target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+			}
+			catch (AtomicMoveNotSupportedException unsupported)
+			{
+				temporary.moveTo(target, StandardCopyOption.REPLACE_EXISTING);
+			}
+		}
+		finally
+		{
+			temporary.deleteIfExists();
+		}
+	}
+}
+
+/*
+ * Copyright (c) 2026, Holy Empire
+ * All rights reserved.
+ *
+ * Licensed under the BSD 2-Clause License. See LICENSE.
+ */
+
+/** Shared transport safeguards. Endpoints, authentication and response limits remain caller-owned. */
+final class BoundedHttp
+{
+	private BoundedHttp()
+	{
+	}
+
+	static OkHttpClient client(OkHttpClient http, int connectSeconds, int readSeconds)
+	{
+		return http.newBuilder()
+			.followRedirects(false)
+			.followSslRedirects(false)
+			.connectTimeout(connectSeconds, TimeUnit.SECONDS)
+			.readTimeout(readSeconds, TimeUnit.SECONDS)
+			.build();
+	}
+
+	/** The caller must validate its trusted endpoint and bearer before building the request. */
+	static Request authorizedJsonPost(String url, String bearer, RequestBody body)
+	{
+		return new Request.Builder().url(url)
+			.header("Authorization", "Bearer " + bearer)
+			.header("Accept", "application/json")
+			.post(body).build();
+	}
+
+	static RequestBody jsonBody(byte[] bytes)
+	{
+		return RequestBody.create(MediaType.parse("application/json"), bytes);
+	}
+
+	static RequestBody utf8JsonBody(byte[] bytes)
+	{
+		return RequestBody.create(MediaType.parse("application/json; charset=utf-8"), bytes);
+	}
+
+	static void requireOk(Response response, String prefix, String suffix) throws IOException
+	{
+		if (response.code() != 200)
+			throw new IOException(prefix + response.code() + suffix);
+	}
+
+	static byte[] read(ResponseBody body, int limit, String missing, String oversized) throws IOException
+	{
+		if (body == null || body.contentLength() > limit)
+			throw new IOException(missing);
+		byte[] raw;
+		try (InputStream stream = body.byteStream())
+		{
+			raw = stream.readNBytes(limit + 1);
+		}
+		if (raw.length > limit)
+			throw new IOException(oversized);
+		return raw;
+	}
+}
+
+/*
+ * Copyright (c) 2026, Holy Empire
+ * All rights reserved.
+ * Licensed under the BSD 2-Clause License. See LICENSE.
+ */
+
+/** Read only packaged data tables, never user-provided or downloaded definitions. */
+final class BundledTables
+{
+	private BundledTables() {}
+
+	static List<String[]> rows(String resource, int columns)
+	{
+		List<String[]> rows = new ArrayList<>();
+		try (InputStream stream = BundledTables.class.getResourceAsStream("/" + resource))
+		{
+			if (stream == null) throw new IOException("Missing bundled table: " + resource);
+			var reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8));
+			String line;
+			while ((line = reader.readLine()) != null)
+			{
+				if (line.startsWith("#") || line.isEmpty()) continue;
+				String[] row = line.split("\\t", -1);
+				if (row.length != columns) throw new IOException("Invalid bundled table: " + resource);
+				rows.add(row);
+			}
+			if (rows.isEmpty()) throw new IOException("Empty bundled table: " + resource);
+			return Collections.unmodifiableList(rows);
+		}
+		catch (IOException error)
+		{
+			throw new ExceptionInInitializerError(error);
+		}
+	}
+}
+
+/*
+ * Copyright (c) 2026, Holy Empire
+ * All rights reserved.
+ *
+ * Licensed under the BSD 2-Clause License. See LICENSE.
+ */
+
+/** Missing and JSON-null optional fields use defaults; malformed values still fail parsing. */
+final class JsonFields
+{
+	private JsonFields()
+	{
+	}
+
+	static int optionalInt(JsonObject object, String key, int fallback)
+	{
+		JsonElement value = object.get(key);
+		return value == null || value.isJsonNull() ? fallback : value.getAsInt();
+	}
+
+	static long optionalLong(JsonObject object, String key, long fallback)
+	{
+		JsonElement value = object.get(key);
+		return value == null || value.isJsonNull() ? fallback : value.getAsLong();
+	}
+
+	static String optionalString(JsonObject object, String key, String fallback)
+	{
+		JsonElement value = object.get(key);
+		return value == null || value.isJsonNull() ? fallback : value.getAsString();
+	}
+	/** Absent flags are false; a present null or malformed flag remains an error. */
+	static boolean flag(JsonObject object, String key)
+	{
+		return object.has(key) && object.get(key).getAsBoolean();
+	}
+
+	/** Parse the same UTF-8 JSON object format used by the service clients. */
+	static JsonObject parseObject(byte[] bytes)
+	{
+		return parseObject(new String(bytes, StandardCharsets.UTF_8));
+	}
+
+	static JsonObject parseObject(String text)
+	{
+		return new JsonParser().parse(text).getAsJsonObject();
+	}
+
+	/** Required values retain Gson's existing missing/null/malformed failure behavior. */
+	static String requiredString(JsonObject object, String key)
+	{
+		return object.get(key).getAsString();
+	}
+
+	static int requiredInt(JsonObject object, String key)
+	{
+		return object.get(key).getAsInt();
+	}
+
+	static long requiredLong(JsonObject object, String key)
+	{
+		return object.get(key).getAsLong();
+	}
+
+	static boolean requiredBoolean(JsonObject object, String key)
+	{
+		return object.get(key).getAsBoolean();
+	}
+
+}
+
+/*
+ * Copyright (c) 2026, Holy Empire
+ * All rights reserved.
+ *
+ * Licensed under the BSD 2-Clause License. See LICENSE.
+ */
+
+/** Fail closed when a protocol or input validation condition is violated. */
+final class ValidationChecks
+{
+	private ValidationChecks()
+	{
+	}
+
+	static void rejectIf(boolean invalid, String message) throws IOException
+	{
+		if (invalid)
+			throw new IOException(message);
+	}
+}
+
+/*
+ * Copyright (c) 2026, Holy Empire
+ * All rights reserved.
+ *
+ * Licensed under the BSD 2-Clause License. See LICENSE.
+ */
+
+/** Production roster origin is fixed in audited Java source. */
+final class RosterEndpoint
+{
+	private static final String ROSTER_ORIGIN = "https://roster.holyempireosrs.cc";
+
+	private RosterEndpoint()
+	{
+	}
+
+	static String baseUrl()
+	{
+		return ROSTER_ORIGIN;
+	}
+}
+
+/*
+ * Copyright (c) 2026, Holy Empire
+ * All rights reserved.
+ *
+ * Licensed under the BSD 2-Clause License. See LICENSE.
+ */
+
+/**
+ * Local-only, per-game-account officer credentials, using RuneLite's bounded
+ * plugin data API. Tokens are never placed in the RuneLite syncable config.
+ */
+final class OfficerCredentialStore
+{
+	private final Filepath root;
+
+	OfficerCredentialStore(Filepath directory)
+	{
+		root = directory;
+	}
+
+	private static String keyFor(String account) throws IOException
+	{
+		String normalized = WomDirectoryClient.normalize(account);
+		rejectIf(isNullOrEmpty(normalized) || normalized.length() > 32, "Verified officer account required");
+		try
+		{
+			byte[] digest = MessageDigest.getInstance("SHA-256").digest(
+				normalized.getBytes(StandardCharsets.UTF_8));
+			return BaseEncoding.base16().lowerCase().encode(digest) + ".key";
+		}
+		catch (java.security.NoSuchAlgorithmException ex)
+		{
+			throw new IOException("Secure credential hashing unavailable", ex);
+		}
+	}
+
+	private Filepath pathFor(String account) throws IOException
+	{
+		return root.joinSegment(keyFor(account));
+	}
+
+	private static boolean valid(char[] token)
+	{
+		if (token == null || token.length < 24 || token.length > 256)
+			return false;
+		for (char c : token)
+		{
+			if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+				  c == '_' || c == '-'))
+				return false;
+		}
+		return true;
+	}
+
+	synchronized void save(String account, char[] credential) throws IOException
+	{
+		rejectIf(!valid(credential), "Invalid credential format or length");
+		Filepath target = pathFor(account);
+		root.createDirectories();
+		byte[] raw = new String(credential).getBytes(StandardCharsets.UTF_8);
+		try
+		{
+			AtomicPluginFile.write(root, target, raw, ".officer-", true);
+		}
+		finally
+		{
+			Arrays.fill(raw, (byte)0);
+		}
+	}
+
+	/**
+	 * An OAuth completion and a background silent refresh may overlap. A late
+	 * refresh must not overwrite a newer, valid OAuth credential. Save the
+	 * rotated value under the ORIGINAL account even if the player switches
+	 * characters while the server is processing the refresh.
+	 */
+	synchronized boolean replaceIfUnchanged(String account, String expected,
+		char[] replacement) throws IOException
+	{
+		if (!valid(expected == null ? null : expected.toCharArray()) ||
+			!valid(replacement) || !expected.equals(read(account)))
+			return false;
+		save(account, replacement);
+		return true;
+	}
+
+	synchronized String read(String account)
+	{
+		try
+		{
+			Filepath path = pathFor(account);
+			if (!path.isFile() || path.size() < 24 || path.size() > 256)
+				return "";
+			// A malformed or externally symlinked file may never redirect reads.
+			try (FileChannel input =
+					 path.openFileChannel(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS))
+			{
+				long length = input.size();
+				if (length < 24 || length > 256)
+					return "";
+				ByteBuffer bytes = ByteBuffer.allocate((int)length);
+				while (bytes.hasRemaining())
+				{
+					if (input.read(bytes) < 0)
+						return "";
+				}
+				var token = new String(bytes.array(), StandardCharsets.UTF_8);
+				return valid(token.toCharArray()) ? token : "";
+			}
+		}
+		catch (IOException | RuntimeException ignored)
+		{
+			return "";
+		}
+	}
+
+	synchronized void clear(String account) throws IOException
+	{
+		pathFor(account).deleteIfExists();
+	}
+}
+
+/*
+ * Copyright (c) 2026, Holy Empire
+ * All rights reserved.
+ *
+ * Licensed under the BSD 2-Clause License. See LICENSE.
+ */
+
+/** Owner-only, account-specific local OAuth ticket recovery; never sync tickets. */
+final class DiscordPendingStore
+{
+	private final OfficerCredentialStore privateData;
+
+	DiscordPendingStore(OfficerCredentialStore store)
+	{
+		privateData = store;
+	}
+
+	synchronized void save(String rsn, String chapter, OAuthAttempt ticket)
+		throws IOException
+	{
+		rejectIf(chapter == null || chapter.length() > 64 ||
+			chapter.indexOf('\n') != -1 || chapter.indexOf('\r') != -1, "Invalid pending chapter");
+		String text = ticket.id + "\n" + ticket.claim + "\n" + chapter + "\n" +
+			ticket.expiresAt;
+		byte[] raw = text.getBytes(StandardCharsets.UTF_8);
+		try
+		{
+			String value = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
+			rejectIf(value.length() > 256, "Pending ticket exceeds private storage limit");
+			privateData.save(rsn, value.toCharArray());
+		}
+		finally
+		{
+			Arrays.fill(raw, (byte)0);
+		}
+	}
+
+	synchronized OAuthAttempt read(String rsn, String chapter)
+	{
+		try
+		{
+			String encoded = privateData.read(rsn);
+			if (encoded.isEmpty())
+				return null;
+			byte[] raw = Base64.getUrlDecoder().decode(encoded);
+			if (raw.length > 192)
+				return null;
+			String[] lines = new String(raw, StandardCharsets.UTF_8).split("\n", -1);
+			Arrays.fill(raw, (byte)0);
+			if (lines.length != 4 || !chapter.equals(lines[2]) ||
+				!lines[0].matches("[a-f0-9]{32}") ||
+				!lines[1].matches("[A-Za-z0-9_-]{32,128}"))
+				return null;
+			long expires = Long.parseLong(lines[3]);
+			long now = Instant.now().getEpochSecond();
+			if (expires <= now || expires > now + 3L * 86400L + 60L)
+				return null;
+			return new OAuthAttempt(
+				lines[0], lines[1], "", expires);
+		}
+		catch (RuntimeException error)
+		{
+			return null;
+		}
+	}
+
+	synchronized void clear(String rsn)
+	{
+		try
+		{
+			privateData.clear(rsn);
+		}
+		catch (IOException ignored)
+		{
+		}
+	}
+}
