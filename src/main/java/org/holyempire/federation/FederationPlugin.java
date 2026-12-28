@@ -226,24 +226,7 @@ public class FederationPlugin extends Plugin
 			{
 				try
 				{
-					if (audioPlayer != null)
-					{
-						audioPlayer.play(new java.io.ByteArrayInputStream(customWav), 0.0f);
-						return;
-					}
-				}
-				catch (Exception ignored)
-				{
-				}
-				try (javax.sound.sampled.AudioInputStream ais =
-					javax.sound.sampled.AudioSystem.getAudioInputStream(new java.io.ByteArrayInputStream(customWav)))
-				{
-					javax.sound.sampled.Clip clip = javax.sound.sampled.AudioSystem.getClip();
-					clip.open(ais);
-					clip.start();
-					long waitMs = Math.min(5000L, Math.max(250L, clip.getMicrosecondLength() / 1000L + 50L));
-					Thread.sleep(waitMs);
-					clip.close();
+					audioPlayer.play(new java.io.ByteArrayInputStream(customWav), 0.0f);
 					return;
 				}
 				catch (Exception ignored)
@@ -252,33 +235,11 @@ public class FederationPlugin extends Plugin
 			}
 			try
 			{
-				if (audioPlayer != null)
-				{
-					audioPlayer.play(new java.io.ByteArrayInputStream(wav), 0.0f);
-					return;
-				}
+				audioPlayer.play(new java.io.ByteArrayInputStream(wav), 0.0f);
 			}
 			catch (Exception ignored)
 			{
-			}
-			try (javax.sound.sampled.AudioInputStream ais =
-				javax.sound.sampled.AudioSystem.getAudioInputStream(new java.io.ByteArrayInputStream(wav)))
-			{
-				javax.sound.sampled.Clip clip = javax.sound.sampled.AudioSystem.getClip();
-				clip.open(ais);
-				clip.start();
-				Thread.sleep(260);
-				clip.close();
-			}
-			catch (Exception ignored)
-			{
-				try
-				{
-					java.awt.Toolkit.getDefaultToolkit().beep();
-				}
-				catch (Exception ignored2)
-				{
-				}
+				java.awt.Toolkit.getDefaultToolkit().beep();
 			}
 		});
 	}
