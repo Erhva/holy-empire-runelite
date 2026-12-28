@@ -30,8 +30,8 @@ public class HolyEmpireChapterConfigClientTest
             + "\"recruitment\":{\"channel_id\":\"1540034566847471716\"},"
             + "\"attendance\":{\"channel_id\":\"123456789012345678\"}"
             + "}";
-        HolyEmpireChapterConfigClient.Config cfg =
-            HolyEmpireChapterConfigClient.parse(new JsonParser().parse(raw).getAsJsonObject());
+        ChapterConfigClient.Config cfg =
+            ChapterConfigClient.parse(new JsonParser().parse(raw).getAsJsonObject());
         assertEquals("Holy Chaos", cfg.chapter);
         assertTrue(cfg.pointsOptedIn);
         assertEquals("bronze", cfg.defaultRank);

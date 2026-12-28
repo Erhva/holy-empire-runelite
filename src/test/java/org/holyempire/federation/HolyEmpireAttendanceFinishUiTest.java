@@ -38,7 +38,7 @@ public class HolyEmpireAttendanceFinishUiTest
 
 	private static String tooltip(JButton button)
 	{
-		// HolyEmpireTheme wraps tooltips in RuneLite's HTML table markup.
+		// EmpireTheme wraps tooltips in RuneLite's HTML table markup.
 		// Check the exact readable wording rather than implementation HTML.
 		return button.getToolTipText()
 			.replace("<br>", " ")

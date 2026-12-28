@@ -47,13 +47,13 @@ public class FederationApplicantOverlayTest
 											  });
 	}
 
-	private static FederationBanDirectoryClient.Snapshot directory()
+	private static BanDirectoryClient.Snapshot directory()
 	{
-		Map<String, FederationBanDirectoryClient.Chapter> chapters = new LinkedHashMap<>();
+		Map<String, BanDirectoryClient.Chapter> chapters = new LinkedHashMap<>();
 		chapters.put("Holy Chaos",
-					 new FederationBanDirectoryClient.Chapter("Holy Chaos", 1795000000L, 8));
-		return new FederationBanDirectoryClient.Snapshot(
-			Arrays.asList(new FederationBanDirectoryClient.Entry("Holy Chaos", "Harohad", "tracked",
+					 new BanDirectoryClient.Chapter("Holy Chaos", 1795000000L, 8));
+		return new BanDirectoryClient.Snapshot(
+			Arrays.asList(new BanDirectoryClient.Entry("Holy Chaos", "Harohad", "tracked",
 																 1795000000L, "", "", "", false)),
 			chapters);
 	}

@@ -26,9 +26,9 @@ public class ChapterTagNamesTest
 
 	@Test public void allSeventeenChaptersHaveEditableTagsDefaultingToRealNames() throws Exception
 	{
-		assertEquals(17, HolyEmpireChapterCatalog.ORDERED.size());
+		assertEquals(17, ChapterCatalog.ORDERED.size());
 		Set<Integer> positions = new HashSet<>();
-		for (HolyEmpireChapterCatalog.Chapter chapter : HolyEmpireChapterCatalog.ORDERED)
+		for (ChapterCatalog.Chapter chapter : ChapterCatalog.ORDERED)
 		{
 			String suffix = "";
 			for (String segment : chapter.name.split(" "))
@@ -99,16 +99,16 @@ public class ChapterTagNamesTest
 		known.add("Holy Empire");
 		known.add("HE");
 		String base = "<img=4><col=ffffff>Erhva</col>";
-		String old = FederationMenuTags.apply(base, empire, Color.BLUE, true, "Holy Empire", known);
+		String old = MenuTags.apply(base, empire, Color.BLUE, true, "Holy Empire", known);
 		assertTrue(old.endsWith("[Holy Empire]</col>"));
-		String next = FederationMenuTags.apply(old, empire, Color.BLUE, true, "HE", known);
+		String next = MenuTags.apply(old, empire, Color.BLUE, true, "HE", known);
 		assertTrue(next.endsWith("[HE]</col>"));
 		assertFalse(next.contains("[Holy Empire]"));
-		assertEquals(next, FederationMenuTags.apply(next, empire, Color.BLUE, true, "HE", known));
-		assertEquals(base, FederationMenuTags.apply(next, empire, Color.BLUE, false, "HE", known));
+		assertEquals(next, MenuTags.apply(next, empire, Color.BLUE, true, "HE", known));
+		assertEquals(base, MenuTags.apply(next, empire, Color.BLUE, false, "HE", known));
 		assertEquals("Do not remove unrelated menu decorations",
 					 base + " <col=ff0000>[Some Other Plugin]</col> <col=0000ff>[HE]</col>",
-					 FederationMenuTags.apply(base + " <col=ff0000>[Some Other Plugin]</col>",
+					 MenuTags.apply(base + " <col=ff0000>[Some Other Plugin]</col>",
 											  empire, Color.BLUE, true, "HE", known));
 	}
 
@@ -119,15 +119,15 @@ public class ChapterTagNamesTest
 		Map<String, Set<String>> known = new HashMap<>();
 		known.put("Holy Empire", new HashSet<>(Arrays.asList("Holy Empire", "HE", "Empire")));
 		assertEquals("erhva",
-					 FederationChatMenuTags.rosterName(
+					 ChatMenuTags.rosterName(
 						 "<col=ffffff>Erhva</col> <col=98c8f8>[HE]</col>", members, known));
 		assertEquals("erhva",
-					 FederationChatMenuTags.rosterName(
+					 ChatMenuTags.rosterName(
 						 "<col=ffffff>Erhva</col> <col=98c8f8>[Empire]</col>", members, known));
 		assertNull("An unknown suffix cannot impersonate an Empire tag",
-				   FederationChatMenuTags.rosterName(
+				   ChatMenuTags.rosterName(
 					   "<col=ffffff>Erhva</col> <col=98c8f8>[Fake]</col>", members, known));
-		assertNull(FederationChatMenuTags.rosterName(
+		assertNull(ChatMenuTags.rosterName(
 			"<col=ffffff>Not Member</col> <col=98c8f8>[HE]</col>", members, known));
 	}
 }

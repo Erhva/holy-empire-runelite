@@ -1,0 +1,123 @@
+/*
+ * Copyright (c) 2026, Holy Empire
+ * All rights reserved.
+ *
+ * Licensed under the BSD 2-Clause License. See LICENSE.
+ */
+
+package org.holyempire.federation;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+
+import static org.holyempire.federation.ValidationChecks.rejectIf;
+
+/** Private aggregate status, never exposes other observers' identities. */
+final class AttendanceEventStatusClient
+{
+	@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
+	static final class State
+	{
+		final String status;
+		final int activeCount;
+		final long scheduledEnd;
+		final long endedAt;
+		final String scope;
+		final String chapter;
+		final String title;
+		final String location;
+		final String url;
+		final long startsAt;
+
+
+		boolean trackerActive()
+		{
+			return activeCount > 0;
+		}
+	}
+
+	private AttendanceEventStatusClient()
+	{
+	}
+
+	static Map<String, State> fetch(List<String> ids, ChapterEventsClient.MemberSession member,
+									OkHttpClient client) throws IOException
+	{
+		rejectIf(member == null || !member.valid(member.chapter), "Verified Discord session required");
+		String origin = ChapterEventsClient.origin();
+		rejectIf(!ChapterEventsClient.acceptedChapterOrigin(origin), "Trusted Holy Empire event service required");
+		rejectIf(ids == null || ids.size() > 80, "Invalid event status request");
+		JsonArray events = new JsonArray();
+		for (String id : ids)
+		{
+			if (id == null || !id.matches("(?:[0-9]{15,22}|[0-9a-f]{32})"))
+				throw new IOException("Invalid event ID");
+			events.add(id);
+		}
+		JsonObject request = new JsonObject();
+		request.add("events", events);
+		OkHttpClient bounded = BoundedHttp.client(client, 5, 10);
+		Request post =
+			BoundedHttp.authorizedJsonPost(origin + "/v1/attendance/states", member.token,
+			BoundedHttp.jsonBody(request.toString().getBytes(StandardCharsets.UTF_8)));
+		try (Response response = bounded.newCall(post).execute())
+		{
+			BoundedHttp.requireOk(response, "Event status HTTP ", "");
+			byte[] raw = BoundedHttp.read(response.body(), 16000,
+				"Invalid attendance status response", "Attendance status too large");
+			try
+			{
+				JsonObject root = JsonFields.parseObject(raw);
+				JsonObject result = root.getAsJsonObject("events");
+				rejectIf(result == null || result.entrySet().size() > 80, "Invalid event status map");
+				Map<String, State> map = new LinkedHashMap<>();
+				for (Map.Entry<String, JsonElement> item : result.entrySet())
+				{
+					String id = item.getKey();
+					if (!id.matches("(?:[0-9]{15,22}|[0-9a-f]{32})") || !ids.contains(id))
+						throw new IOException("Unexpected event status");
+					JsonObject event = item.getValue().getAsJsonObject();
+					String status = event.get("status").getAsString();
+					int count = event.get("active_count").getAsInt();
+					long scheduled = event.get("scheduled_end_at").getAsLong();
+					long ended = event.get("ended_at").getAsLong();
+					rejectIf(!("ongoing".equals(status) || "ended".equals(status) ||
+						  "pending".equals(status) || "idle".equals(status)) ||
+						count < 0 || count > 2000 || scheduled < 0 || ended < 0, "Invalid event state");
+					String scope = event.has("scope") ? event.get("scope").getAsString() : "";
+					String chapter = event.has("chapter") ? event.get("chapter").getAsString() : "";
+					String title = event.has("name") ? event.get("name").getAsString() : "";
+					String location =
+						event.has("location") ? event.get("location").getAsString() : "";
+					String url = event.has("url") ? event.get("url").getAsString() : "";
+					long starts = event.has("starts_at") ? event.get("starts_at").getAsLong() : 0L;
+					rejectIf(title.length() > 100 || chapter.length() > 80 || location.length() > 120 ||
+						url.length() > 220 || starts < 0 ||
+						!(scope.isEmpty() || "chapter".equals(scope) || "empire".equals(scope)), "Invalid event metadata");
+					map.put(id, new State(status, count, scheduled, ended, scope, chapter, title,
+										  location, url, starts));
+				}
+				return map;
+			}
+			catch (IOException error)
+			{
+				throw error;
+			}
+			catch (RuntimeException error)
+			{
+				throw new IOException("Malformed attendance status", error);
+			}
+		}
+	}
+}

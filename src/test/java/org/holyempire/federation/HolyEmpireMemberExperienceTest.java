@@ -162,10 +162,10 @@ public class HolyEmpireMemberExperienceTest
 			assertNotNull(rank.getIcon());
 			assertEquals(GOLD, rank.getForeground());
 			assertEquals("Emperor",
-						 HolyEmpireRankDisplay.title(
+						 RankDisplay.title(
 							 new WomDirectoryClient.ChapterMember("Not Needed", "unranked", false, "")));
-			assertTrue(HolyEmpireRankDisplay.isEmperor("  NOT   NEEDED  "));
-			assertFalse(HolyEmpireRankDisplay.isEmperor("Not Needed Alt"));
+			assertTrue(RankDisplay.isEmperor("  NOT   NEEDED  "));
+			assertFalse(RankDisplay.isEmperor("Not Needed Alt"));
 
 			search.setText("captain");
 			for (String clan : Arrays.asList("Holy Guard", "Holy Empire"))

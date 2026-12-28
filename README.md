@@ -41,3 +41,7 @@ For bugs or feature requests, open an [issue on GitHub](https://github.com/Erhva
 ## License
 
 Licensed under the [BSD 2-Clause License](LICENSE). RuneScape, Discord, and other third-party names, artwork, and trademarks remain the property of their respective owners.
+
+## Bundled catalogs
+
+lfg-activities.tsv holds the activity display catalog. chapters.tsv holds the legacy chapter IDs, clan-chat aliases, descriptions and display order. These packaged tables contain data only; network-origin checks, membership gates, permissions, gameplay prerequisites and telemetry consent remain in Java.

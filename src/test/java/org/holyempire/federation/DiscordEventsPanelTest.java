@@ -102,13 +102,13 @@ public class DiscordEventsPanelTest
 						(javax.swing.border.LineBorder)bell.getBorder();
 					if ("going".equals(rsvp))
 					{
-						assertEquals(HolyEmpireTheme.RSVP_GOING_EDGE, border.getLineColor());
+						assertEquals(EmpireTheme.RSVP_GOING_EDGE, border.getLineColor());
 						assertEquals(2, border.getThickness());
 						assertTrue(bell.getToolTipText().contains("Discord: You marked Interested"));
 					}
 					else
 					{
-						assertEquals(HolyEmpireTheme.SILVER_EDGE, border.getLineColor());
+						assertEquals(EmpireTheme.SILVER_EDGE, border.getLineColor());
 						assertEquals(1, border.getThickness());
 						assertTrue(bell.getToolTipText().contains("Discord: Interested status not confirmed"));
 					}
@@ -133,8 +133,8 @@ public class DiscordEventsPanelTest
 				((JToggleButton)named(panel, "holyEmpireEventsTab")).doClick());
 			String[] responses = {"going", "maybe", "declined"};
 			String[] symbols = {"✓", "?", "✕"};
-			java.awt.Color[] colors = {HolyEmpireTheme.RSVP_GOING_EDGE,
-				HolyEmpireTheme.GOLD, HolyEmpireTheme.RSVP_DECLINED_EDGE};
+			java.awt.Color[] colors = {EmpireTheme.RSVP_GOING_EDGE,
+				EmpireTheme.GOLD, EmpireTheme.RSVP_DECLINED_EDGE};
 			for (int i = 0; i < responses.length; i++)
 			{
 				Instant start = Instant.now().plusSeconds(7200);
@@ -181,9 +181,9 @@ public class DiscordEventsPanelTest
 		Instant ends = now.plusSeconds(3600);
 		assertEquals("HAPPENING NOW",
 			FederationPanel.collapsedEventTime(started, ends, now));
-		assertEquals(HolyEmpireTheme.RSVP_GOING_EDGE,
+		assertEquals(EmpireTheme.RSVP_GOING_EDGE,
 			FederationPanel.eventTimeColor("HAPPENING NOW"));
-		assertEquals(HolyEmpireTheme.MUTED,
+		assertEquals(EmpireTheme.MUTED,
 			FederationPanel.eventTimeColor("Starts in 2h"));
 		assertNotEquals("HAPPENING NOW",
 			FederationPanel.collapsedEventTime(now.plusSeconds(600), ends, now));
@@ -221,12 +221,12 @@ public class DiscordEventsPanelTest
 					assertNotNull(compact);
 					assertNotNull(toggle);
 					assertEquals("HAPPENING NOW", expanded.getText());
-					assertEquals(HolyEmpireTheme.RSVP_GOING_EDGE, expanded.getForeground());
+					assertEquals(EmpireTheme.RSVP_GOING_EDGE, expanded.getForeground());
 					assertFalse(compact.isVisible());
 					toggle.doClick();
 					assertTrue(compact.isVisible());
 					assertEquals("HAPPENING NOW", compact.getText());
-					assertEquals(HolyEmpireTheme.RSVP_GOING_EDGE, compact.getForeground());
+					assertEquals(EmpireTheme.RSVP_GOING_EDGE, compact.getForeground());
 					toggle.doClick();
 					assertFalse(compact.isVisible());
 				});
@@ -665,8 +665,8 @@ public class DiscordEventsPanelTest
 					(javax.swing.border.LineBorder)((javax.swing.border.CompoundBorder)
 														red.getBorder())
 						.getOutsideBorder();
-				assertEquals(HolyEmpireTheme.RSVP_GOING_EDGE, goingBorder.getLineColor());
-				assertEquals(HolyEmpireTheme.RSVP_DECLINED_EDGE, declinedBorder.getLineColor());
+				assertEquals(EmpireTheme.RSVP_GOING_EDGE, goingBorder.getLineColor());
+				assertEquals(EmpireTheme.RSVP_DECLINED_EDGE, declinedBorder.getLineColor());
 				assertEquals(2, goingBorder.getThickness());
 				assertEquals(2, declinedBorder.getThickness());
 				for (java.awt.event.MouseListener listener : green.getMouseListeners())
@@ -679,7 +679,7 @@ public class DiscordEventsPanelTest
 					(javax.swing.border.LineBorder)((javax.swing.border.CompoundBorder)
 														green.getBorder())
 						.getOutsideBorder();
-				assertEquals("Hover preserves RSVP green status", HolyEmpireTheme.RSVP_GOING_EDGE,
+				assertEquals("Hover preserves RSVP green status", EmpireTheme.RSVP_GOING_EDGE,
 							 hover.getLineColor());
 			});
 		}
@@ -869,10 +869,10 @@ public class DiscordEventsPanelTest
 				JTextArea empireTitle =
 					(JTextArea)named(panel, "holyEmpireEventName:234567890123456789");
 				JTextArea chapterTitle = (JTextArea)named(panel, "holyEmpireEventName:" + id);
-				assertEquals(HolyEmpireTheme.GOLD, empire.getForeground());
-				assertEquals(HolyEmpireTheme.GOLD, empireTitle.getForeground());
-				assertEquals(HolyEmpireTheme.SILVER, chapter.getForeground());
-				assertEquals(HolyEmpireTheme.SILVER, chapterTitle.getForeground());
+				assertEquals(EmpireTheme.GOLD, empire.getForeground());
+				assertEquals(EmpireTheme.GOLD, empireTitle.getForeground());
+				assertEquals(EmpireTheme.SILVER, chapter.getForeground());
+				assertEquals(EmpireTheme.SILVER, chapterTitle.getForeground());
 				JButton link = (JButton)named(panel, "holyEmpireEventDiscordPost:" + id);
 				assertNotNull("Chapter announcement has its real Discord link", link);
 				assertEquals(post, link.getClientProperty("holyEmpireEventURL"));
@@ -959,7 +959,7 @@ public class DiscordEventsPanelTest
 				assertEquals(new JTextArea().getFont().getSize2D() + 2f, body.getFont().getSize2D(),
 							 .05f);
 				assertEquals(
-					HolyEmpireTheme.button("Event Details / RSVP", false).getFont().getSize2D(),
+					EmpireTheme.button("Event Details / RSVP", false).getFont().getSize2D(),
 					link.getFont().getSize2D(), .05f);
 			});
 		}

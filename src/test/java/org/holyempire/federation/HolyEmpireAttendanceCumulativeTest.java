@@ -47,16 +47,16 @@ public class HolyEmpireAttendanceCumulativeTest
 
 	@Test public void laterTrackingSessionAddsPriorTimeWithoutChangingLocalUpload()
 	{
-		HolyEmpireAttendanceTracker tracker=new HolyEmpireAttendanceTracker();
+		AttendanceTracker tracker=new AttendanceTracker();
 		tracker.start(EVENT,"empire","","Event","host",roster(),20000);
 		tracker.observe(Collections.singleton("alice"),20600);
 		tracker.observe(Collections.singleton("alice"),21200);
 		tracker.observe(Collections.singleton("bob"),21800);
-		HolyEmpireAttendanceTracker.Report local=tracker.report();
-		HolyEmpireAttendanceCumulative.Previous saved=
-			HolyEmpireAttendanceCumulative.fromServer(previous(EVENT,10),9);
-		List<HolyEmpireAttendanceCumulative.Member> combined=
-			HolyEmpireAttendanceCumulative.forDisplay(saved,local);
+		AttendanceTracker.Report local=tracker.report();
+		AttendanceCumulative.Previous saved=
+			AttendanceCumulative.fromServer(previous(EVENT,10),9);
+		List<AttendanceCumulative.Member> combined=
+			AttendanceCumulative.forDisplay(saved,local);
 		Assert.assertEquals(2,combined.size());
 		Assert.assertEquals("alice",combined.get(0).name);
 		Assert.assertEquals(102L,combined.get(0).ticks);
@@ -69,24 +69,24 @@ public class HolyEmpireAttendanceCumulativeTest
 
 	@Test public void overlappingObservationIsNotAddedTwice()
 	{
-		HolyEmpireAttendanceTracker tracker=new HolyEmpireAttendanceTracker();
+		AttendanceTracker tracker=new AttendanceTracker();
 		tracker.start(EVENT,"empire","","Event","host",roster(),20000);
 		tracker.observe(Collections.singleton("alice"),20600);
-		HolyEmpireAttendanceCumulative.Previous saved=
-			HolyEmpireAttendanceCumulative.fromServer(previous(EVENT,24),9);
+		AttendanceCumulative.Previous saved=
+			AttendanceCumulative.fromServer(previous(EVENT,24),9);
 		Assert.assertEquals(100L,
-			HolyEmpireAttendanceCumulative.forDisplay(saved,tracker.report()).get(0).ticks);
+			AttendanceCumulative.forDisplay(saved,tracker.report()).get(0).ticks);
 	}
 
 	@Test public void priorAttendanceNeverCrossesEventOrManualBoundary()
 	{
-		HolyEmpireAttendanceTracker tracker=new HolyEmpireAttendanceTracker();
+		AttendanceTracker tracker=new AttendanceTracker();
 		tracker.start("123456789012345679","empire","","Another event","host",roster(),20000);
 		tracker.observe(Collections.singleton("bob"),20600);
-		HolyEmpireAttendanceCumulative.Previous saved=
-			HolyEmpireAttendanceCumulative.fromServer(previous(EVENT,10),9);
-		List<HolyEmpireAttendanceCumulative.Member> rows=
-			HolyEmpireAttendanceCumulative.forDisplay(saved,tracker.report());
+		AttendanceCumulative.Previous saved=
+			AttendanceCumulative.fromServer(previous(EVENT,10),9);
+		List<AttendanceCumulative.Member> rows=
+			AttendanceCumulative.forDisplay(saved,tracker.report());
 		Assert.assertEquals(1,rows.size());
 		Assert.assertEquals("bob",rows.get(0).name);
 		Assert.assertEquals(1,rows.get(0).ticks);

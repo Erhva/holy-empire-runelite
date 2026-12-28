@@ -27,8 +27,8 @@ public class FederationOfficerCredentialStoreTest
 	@Test public void localKeysAreAccountScopedAndPrivate() throws Exception
 	{
 		Path root = tmp.getRoot().toPath().resolve("officers");
-		FederationOfficerCredentialStore store =
-			new FederationOfficerCredentialStore(Filepath.Unchecked.getRooted(root));
+		OfficerCredentialStore store =
+			new OfficerCredentialStore(Filepath.Unchecked.getRooted(root));
 		store.save("Erhva", SAMPLE.toCharArray());
 		assertEquals(SAMPLE, store.read("ERHVA"));
 		assertEquals("", store.read("AnotherUser"));
@@ -49,8 +49,8 @@ public class FederationOfficerCredentialStoreTest
 		throws Exception
 	{
 		Path root = tmp.getRoot().toPath().resolve("discord-remembered");
-		FederationOfficerCredentialStore store =
-			new FederationOfficerCredentialStore(Filepath.Unchecked.getRooted(root));
+		OfficerCredentialStore store =
+			new OfficerCredentialStore(Filepath.Unchecked.getRooted(root));
 		String first = "A".repeat(64);
 		String rotated = "B".repeat(64);
 		String newerOAuth = "C".repeat(64);
@@ -69,8 +69,8 @@ public class FederationOfficerCredentialStoreTest
 	@Test public void invalidTokensCannotBeSaved() throws Exception
 	{
 		Path dir = tmp.getRoot().toPath().resolve("officer-private");
-		FederationOfficerCredentialStore store =
-			new FederationOfficerCredentialStore(Filepath.Unchecked.getRooted(dir));
+		OfficerCredentialStore store =
+			new OfficerCredentialStore(Filepath.Unchecked.getRooted(dir));
 		try
 		{
 			store.save("Erhva", "short".toCharArray());
@@ -93,8 +93,8 @@ public class FederationOfficerCredentialStoreTest
 	@Test public void symlinkCredentialIsRejected() throws Exception
 	{
 		Path dir = tmp.getRoot().toPath().resolve("officer-private");
-		FederationOfficerCredentialStore store =
-			new FederationOfficerCredentialStore(Filepath.Unchecked.getRooted(dir));
+		OfficerCredentialStore store =
+			new OfficerCredentialStore(Filepath.Unchecked.getRooted(dir));
 		store.save("Erhva", SAMPLE.toCharArray());
 		try (java.util.stream.Stream<Path> entries = Files.list(dir))
 		{

@@ -239,11 +239,11 @@ public class FederationPanelUiTest
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(
 				() -> { ((JToggleButton)named(panel[0], "holyEmpireBanListTab")).doClick(); });
-			Map<String, FederationBanDirectoryClient.Chapter> chapters = new LinkedHashMap<>();
+			Map<String, BanDirectoryClient.Chapter> chapters = new LinkedHashMap<>();
 			chapters.put("Holy Chaos",
-						 new FederationBanDirectoryClient.Chapter("Holy Chaos", 1795000000, 2));
+						 new BanDirectoryClient.Chapter("Holy Chaos", 1795000000, 2));
 			panel[0].displayBanDirectory(
-				new FederationBanDirectoryClient.Snapshot(Collections.emptyList(), chapters),
+				new BanDirectoryClient.Snapshot(Collections.emptyList(), chapters),
 				() -> true);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() -> {
@@ -287,18 +287,18 @@ public class FederationPanelUiTest
 			panel[0].setOfficerSettingsEligible(true);
 			SwingUtilities.invokeAndWait(() ->
 				((JToggleButton)named(panel[0], "holyEmpireBanListTab")).doClick());
-			Map<String,FederationBanDirectoryClient.Chapter> chapters = new LinkedHashMap<>();
+			Map<String,BanDirectoryClient.Chapter> chapters = new LinkedHashMap<>();
 			chapters.put("Holy Chaos",
-				new FederationBanDirectoryClient.Chapter("Holy Chaos", 1795000000, 7));
+				new BanDirectoryClient.Chapter("Holy Chaos", 1795000000, 7));
 			chapters.put("Holy Empire",
-				new FederationBanDirectoryClient.Chapter("Holy Empire", 1795000000, 8));
-			FederationBanDirectoryClient.Snapshot snapshot =
-				new FederationBanDirectoryClient.Snapshot(Arrays.asList(
-					new FederationBanDirectoryClient.Entry("Holy Chaos", "Annotated A",
+				new BanDirectoryClient.Chapter("Holy Empire", 1795000000, 8));
+			BanDirectoryClient.Snapshot snapshot =
+				new BanDirectoryClient.Snapshot(Arrays.asList(
+					new BanDirectoryClient.Entry("Holy Chaos", "Annotated A",
 						"tracked", 1795000000, "Other", "Entered by mistake", "Officer", false),
-					new FederationBanDirectoryClient.Entry("Holy Chaos", "No Reason B",
+					new BanDirectoryClient.Entry("Holy Chaos", "No Reason B",
 						"tracked", 1795000000, "", "", "", false),
-					new FederationBanDirectoryClient.Entry("Holy Empire", "Annotated C",
+					new BanDirectoryClient.Entry("Holy Empire", "Annotated C",
 						"tracked", 1795000000, "Begging", "", "Other Officer", true)),
 					chapters);
 			panel[0].displayBanDirectory(snapshot, () -> true);
@@ -342,15 +342,15 @@ public class FederationPanelUiTest
 			assertEquals(1, loads[0]);
 			assertFalse(forced[0]);
 		});
-		Map<String, FederationBanDirectoryClient.Chapter> chapters = new LinkedHashMap<>();
+		Map<String, BanDirectoryClient.Chapter> chapters = new LinkedHashMap<>();
 		chapters.put("Holy Chaos",
-					 new FederationBanDirectoryClient.Chapter("Holy Chaos", 1795000000, 1));
+					 new BanDirectoryClient.Chapter("Holy Chaos", 1795000000, 1));
 		chapters.put("Holy Empire",
-					 new FederationBanDirectoryClient.Chapter("Holy Empire", 1795000001, 2));
-		FederationBanDirectoryClient.Snapshot snapshot = new FederationBanDirectoryClient.Snapshot(
-			Arrays.asList(new FederationBanDirectoryClient.Entry("Holy Chaos", "Example One",
+					 new BanDirectoryClient.Chapter("Holy Empire", 1795000001, 2));
+		BanDirectoryClient.Snapshot snapshot = new BanDirectoryClient.Snapshot(
+			Arrays.asList(new BanDirectoryClient.Entry("Holy Chaos", "Example One",
 																 "tracked", 1795000000, "", "", "", false),
-						  new FederationBanDirectoryClient.Entry("Holy Empire", "Example Two",
+						  new BanDirectoryClient.Entry("Holy Empire", "Example Two",
 																 "unresolved", 1795000001, "", "", "", false)),
 			chapters);
 		panel[0].displayBanDirectory(snapshot, () -> true);

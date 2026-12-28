@@ -8,19 +8,21 @@
 package org.holyempire.federation;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Container;
 import java.awt.Cursor;
 import java.awt.Dimension;
-import java.awt.Event;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.Graphics;
+import java.awt.GraphicsEnvironment;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.GridLayout;
@@ -29,9 +31,18 @@ import java.awt.Insets;
 import java.awt.LayoutManager;
 import java.awt.Point;
 import java.awt.RenderingHints;
+import java.awt.Toolkit;
+import java.awt.datatransfer.StringSelection;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.geom.Path2D;
 import java.awt.image.BufferedImage;
+import java.text.ParseException;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -39,20 +50,23 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+import java.util.function.Predicate;
 import javax.swing.BoxLayout;
 import javax.swing.ButtonGroup;
 import javax.swing.Icon;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
@@ -74,42 +88,41 @@ import javax.swing.text.AttributeSet;
 import javax.swing.text.BadLocationException;
 import javax.swing.text.DefaultCaret;
 import javax.swing.text.DocumentFilter;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import lombok.Setter;
+import net.runelite.api.EquipmentInventorySlot;
+import net.runelite.api.ItemID;
 import net.runelite.api.Skill;
 import net.runelite.api.SpriteID;
+import net.runelite.client.callback.ClientThread;
+import net.runelite.client.game.ItemManager;
+import net.runelite.client.game.SkillIconManager;
+import net.runelite.client.game.SpriteManager;
 import net.runelite.client.hiscore.HiscoreSkill;
 import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.PluginPanel;
+import net.runelite.client.util.LinkBrowser;
+import org.holyempire.federation.AttendanceCumulative.Previous;
+import org.holyempire.federation.AttendanceReportClient.ManualEntry;
+import org.holyempire.federation.AttendanceTracker.Report;
+import org.holyempire.federation.BanDirectoryClient.Entry;
+import org.holyempire.federation.ChapterCatalog.Chapter;
+import org.holyempire.federation.ChapterConfigClient.RankThreshold;
+import org.holyempire.federation.DiscordEventsClient.Event;
 import org.holyempire.federation.EmpireCommunicationsClient.Notice;
-import org.holyempire.federation.HolyEmpireAttendanceCumulative.Previous;
-import org.holyempire.federation.HolyEmpireAttendanceReportClient.ManualEntry;
-import org.holyempire.federation.HolyEmpireAttendanceTracker.Report;
-import org.holyempire.federation.HolyEmpireChapterCatalog.Chapter;
-import org.holyempire.federation.HolyEmpireChapterConfigClient.RankThreshold;
-import org.holyempire.federation.HolyEmpireLfgClient.Activity;
-import org.holyempire.federation.HolyEmpirePartyClient.Person;
-import org.holyempire.federation.HolyEmpirePointsClient.Overview;
+import org.holyempire.federation.EmpirePartyClient.Person;
+import org.holyempire.federation.LfgClient.Activity;
+import org.holyempire.federation.PointsClient.Overview;
 import org.holyempire.federation.WomDirectoryClient.ChapterMember;
-import static javax.swing.JOptionPane.PLAIN_MESSAGE;
-import static javax.swing.JOptionPane.YES_OPTION;
-import static javax.swing.JOptionPane.YES_NO_OPTION;
-import static javax.swing.BoxLayout.Y_AXIS;
+
+import static com.google.common.base.Strings.isNullOrEmpty;
+import static com.google.common.base.Strings.nullToEmpty;
+import static java.awt.BorderLayout.CENTER;
+import static java.awt.BorderLayout.EAST;
 import static java.awt.BorderLayout.SOUTH;
 import static java.awt.BorderLayout.WEST;
-import static java.awt.BorderLayout.EAST;
-import static java.awt.BorderLayout.CENTER;
 import static java.awt.Font.BOLD;
-import static org.holyempire.federation.HolyEmpireTheme.CRIMSON;
-import static org.holyempire.federation.HolyEmpireTheme.GOLD;
-import static org.holyempire.federation.HolyEmpireTheme.GOLD_EDGE;
-import static org.holyempire.federation.HolyEmpireTheme.MUTED;
-import static org.holyempire.federation.HolyEmpireTheme.PANEL;
-import static org.holyempire.federation.HolyEmpireTheme.RSVP_DECLINED_EDGE;
-import static org.holyempire.federation.HolyEmpireTheme.RSVP_GOING_EDGE;
-import static org.holyempire.federation.HolyEmpireTheme.SILVER;
-import static org.holyempire.federation.HolyEmpireTheme.SILVER_EDGE;
-import static org.holyempire.federation.HolyEmpireTheme.STEEL;
-import static org.holyempire.federation.HolyEmpireTheme.TEXT;
-import static org.holyempire.federation.SwingTextSafety.plainLabel;
 import static java.lang.Math.max;
 import static java.lang.Math.min;
 import static java.lang.Math.round;
@@ -122,14 +135,35 @@ import static javax.swing.BorderFactory.createEmptyBorder;
 import static javax.swing.BorderFactory.createLineBorder;
 import static javax.swing.BorderFactory.createMatteBorder;
 import static javax.swing.Box.createVerticalStrut;
+import static javax.swing.BoxLayout.Y_AXIS;
+import static javax.swing.JOptionPane.PLAIN_MESSAGE;
+import static javax.swing.JOptionPane.YES_NO_OPTION;
+import static javax.swing.JOptionPane.YES_OPTION;
 import static javax.swing.SwingUtilities.getAncestorOfClass;
 import static javax.swing.SwingUtilities.invokeLater;
-import static org.holyempire.federation.HolyEmpireTheme.button;
-import static org.holyempire.federation.HolyEmpireTheme.styleSearch;
-import static org.holyempire.federation.HolyEmpireTheme.tab;
+import static org.holyempire.federation.EmpireAssets.chapterIcon;
+import static org.holyempire.federation.EmpireTheme.CRIMSON;
+import static org.holyempire.federation.EmpireTheme.GOLD;
+import static org.holyempire.federation.EmpireTheme.GOLD_EDGE;
+import static org.holyempire.federation.EmpireTheme.MUTED;
+import static org.holyempire.federation.EmpireTheme.PANEL;
+import static org.holyempire.federation.EmpireTheme.RSVP_DECLINED_EDGE;
+import static org.holyempire.federation.EmpireTheme.RSVP_GOING_EDGE;
+import static org.holyempire.federation.EmpireTheme.SILVER;
+import static org.holyempire.federation.EmpireTheme.SILVER_EDGE;
+import static org.holyempire.federation.EmpireTheme.STEEL;
+import static org.holyempire.federation.EmpireTheme.TEXT;
+import static org.holyempire.federation.EmpireTheme.accentBorder;
+import static org.holyempire.federation.EmpireTheme.button;
+import static org.holyempire.federation.EmpireTheme.styleRow;
+import static org.holyempire.federation.EmpireTheme.styleSearch;
+import static org.holyempire.federation.EmpireTheme.styleSection;
+import static org.holyempire.federation.EmpireTheme.tab;
+import static org.holyempire.federation.LfgClient.activity;
+import static org.holyempire.federation.RankDisplay.isEmperor;
+import static org.holyempire.federation.SwingTextSafety.escapeHtml;
+import static org.holyempire.federation.SwingTextSafety.plainLabel;
 import static org.holyempire.federation.WomDirectoryClient.normalize;
-import static com.google.common.base.Strings.isNullOrEmpty;
-import static com.google.common.base.Strings.nullToEmpty;
 
 /** Holy Empire home screen and one-level-deep chapter rosters. No nested scroll panes. */
 public class FederationPanel extends PluginPanel
@@ -214,11 +248,21 @@ public class FederationPanel extends PluginPanel
 		return component;
 	}
 
+	private static JLabel styledLabel(String text, int style, float size, Color color)
+	{
+		return styledLabel(plainLabel(text), style, size, color);
+	}
+
 	private static JLabel styledLabel(JLabel label, int style, float size, Color color)
 	{
 		font(label, style, size);
 		label.setForeground(color);
 		return label;
+	}
+
+	private static JLabel styledLabel(String text, float size, Color color)
+	{
+		return styledLabel(plainLabel(text), size, color);
 	}
 
 	private static JLabel styledLabel(JLabel label, float size, Color color)
@@ -228,11 +272,21 @@ public class FederationPanel extends PluginPanel
 		return label;
 	}
 
+	private static JLabel leftLabel(String text, int style, float size, Color color)
+	{
+		return leftLabel(plainLabel(text), style, size, color);
+	}
+
 	private static JLabel leftLabel(JLabel label, int style, float size, Color color)
 	{
 		label = styledLabel(label, style, size, color);
 		label.setAlignmentX(LEFT_ALIGNMENT);
 		return label;
+	}
+
+	private static JLabel leftLabel(String text, float size, Color color)
+	{
+		return leftLabel(plainLabel(text), size, color);
 	}
 
 	private static JLabel leftLabel(JLabel label, float size, Color color)
@@ -262,12 +316,9 @@ public class FederationPanel extends PluginPanel
 		fullWidth(component, component.getPreferredSize().height);
 	}
 
+	@Setter(AccessLevel.PACKAGE)
 	private EventImageLoader eventImageLoader;
 
-	void setEventImageLoader(EventImageLoader loader)
-	{
-		eventImageLoader = loader;
-	}
 
 	void closeEventImageLoader()
 	{
@@ -278,9 +329,11 @@ public class FederationPanel extends PluginPanel
 		}
 	}
 
-	private final FederationBanRegistry banRegistry = new FederationBanRegistry();
+	private final BanRegistry banRegistry = new BanRegistry();
 	private Set<String> publicBanHashes = emptySet();
+	@Setter(AccessLevel.PACKAGE)
 	private Runnable officerSettingsOpener;
+	@Setter(AccessLevel.PACKAGE)
 	private Consumer<Boolean> banDirectoryLoader;
 	private volatile boolean officerSettingsRequested;
 	private final JToggleButton rosterTab = tab("Roster", false);
@@ -292,8 +345,8 @@ public class FederationPanel extends PluginPanel
 	private String selectedLfgActivity = "";
 	private final Set<String> joinedQueues=new HashSet<>();
 	private JsonObject queueCounts=new JsonObject();
-	private net.runelite.client.game.SpriteManager partySprites;
-	private net.runelite.client.game.ItemManager partyItems;
+	private SpriteManager partySprites;
+	private ItemManager partyItems;
 	private final JTextField partyChatInput=new JTextField();
 	private JTextArea partyChatHistory;
 	private volatile String visibleQueue="";
@@ -301,15 +354,15 @@ public class FederationPanel extends PluginPanel
 	private final Set<String> collapsedPartyMembers = new HashSet<>();
 	private final Map<String, Integer> partyMemberTabs = new HashMap<>();
 	private final Set<String> watchedLfgActivities = new HashSet<>();
+	@Setter(AccessLevel.PACKAGE)
 	private Consumer<String> lfgWatchAction;
 	private BooleanSupplier guestPartyReady = () -> false;
 	private boolean partyNavigationResetPending;
 	private boolean lfgNavigationResetPending;
-	void setLfgWatchAction(Consumer<String> action){lfgWatchAction=action;}
 	void setWatchedLfgActivities(Set<String> watched){invokeLater(()->{watchedLfgActivities.clear();if(watched!=null)watchedLfgActivities.addAll(watched);refreshIf(showingLfg);});}
 	void setGuestPartyReady(BooleanSupplier ready){guestPartyReady=ready!=null?ready:()->false;}
+	@Setter(AccessLevel.PACKAGE)
 	private Runnable partyChatViewedAction;
-	void setPartyChatViewedAction(Runnable action){partyChatViewedAction=action;}
 	private volatile boolean sidebarActivated = true;
 	@Override public void onActivate()
 	{
@@ -335,7 +388,7 @@ public class FederationPanel extends PluginPanel
 		{
 			guestPartyIcon = loadActivityIcon("guest-party");
 		}
-		return guestPartyIcon == null ? HolyEmpireAssets.chapterIcon("holy-empire") : guestPartyIcon;
+		return guestPartyIcon == null ? chapterIcon("holy-empire") : guestPartyIcon;
 	}
 	private static final Color OSRS_BAG_BG = new Color(62, 53, 41);
 	private static final Color OSRS_YELLOW = new Color(255, 255, 0);
@@ -482,13 +535,13 @@ public class FederationPanel extends PluginPanel
 			target.setIcon(icon);
 		}
 	}
-	private net.runelite.client.callback.ClientThread partyClientThread;
+	private ClientThread partyClientThread;
 	private int barbarianIcon=-1,pestIcon=-1;
 	void setMinigameIcons(int ba,int pc)
 	{
 		invokeLater(()->{barbarianIcon=ba;pestIcon=pc;refreshIf(showingLfg&&selectedLfgActivity.isEmpty());});
 	}
-	void setPartyAssets(net.runelite.client.game.SpriteManager sprites,net.runelite.client.game.ItemManager items,net.runelite.client.callback.ClientThread thread){partySprites=sprites;partyItems=items;partyClientThread=thread;}
+	void setPartyAssets(SpriteManager sprites,ItemManager items,ClientThread thread){partySprites=sprites;partyItems=items;partyClientThread=thread;}
 	private int queueCount(String id){return queueCounts.has(id)?queueCounts.get(id).getAsInt():0;}
 	private Icon inviteBadge(int count)
 	{
@@ -499,38 +552,26 @@ public class FederationPanel extends PluginPanel
 	}
 	private void activityIcon(JButton button,Activity activity)
 	{
-		String key=activity.id.toUpperCase(Locale.ROOT);
+		String key=activity.iconKey;
 		switch(activity.id)
 		{
-			case "gwd_graardor":key="GENERAL_GRAARDOR";break;
-			case "gwd_zilyana":key="COMMANDER_ZILYANA";break;
-			case "gwd_kree_arra":key="KREEARRA";break;
-			case "gwd_kril_tsutsaroth":key="KRIL_TSUTSAROTH";break;
-			case "hueycoatl":key="THE_HUEYCOATL";break;
-			case "royal_titans":key="THE_ROYAL_TITANS";break;
-			case "guardians_of_the_rift":key="RIFTS_CLOSED";break;
 			case "barbarian_assault":case "pest_control":
 				int sprite=activity.id.equals("barbarian_assault")?barbarianIcon:pestIcon;
 				if(sprite<0)sprite=SpriteID.MAP_ICON_MINIGAME;
 				if(partySprites!=null)partySprites.getSpriteAsync(sprite,0,img->{if(img!=null)invokeLater(()->button.setIcon(new ImageIcon(img.getScaledInstance(29,29,Image.SCALE_SMOOTH))));});
 				return;
-			case "chambers_of_xeric_cm":key="CHAMBERS_OF_XERIC_CHALLENGE_MODE";break;
-			case "theatre_of_blood_hard":key="THEATRE_OF_BLOOD_HARD_MODE";break;
-			case "theatre_of_blood_entry":key="THEATRE_OF_BLOOD";break;
-			case "tombs_of_amascut_expert":key="TOMBS_OF_AMASCUT_EXPERT";break;
-			case "tombs_of_amascut_entry":key="TOMBS_OF_AMASCUT";break;
 			case "dagannoth_kings":
 				applyDagannothKingsIcon(button);
 				return;
 			case "volcanic_mine":
 				ImageIcon vmIc = volcanicMineIcon();
 				if (vmIc != null) { button.setIcon(vmIc); return; }
-				key="MINING";break;
+				break;
 			case "shield_of_arrav":
-				applyItemActivityIcon(button, net.runelite.api.ItemID.SHIELD_OF_ARRAV);
+				applyItemActivityIcon(button, ItemID.SHIELD_OF_ARRAV);
 				return;
 			case "heroes_quest":
-				applyItemActivityIcon(button, net.runelite.api.ItemID.PETES_CANDLESTICK);
+				applyItemActivityIcon(button, ItemID.PETES_CANDLESTICK);
 				return;
 		}
 		try
@@ -539,7 +580,7 @@ public class FederationPanel extends PluginPanel
 			if(partySprites!=null && sprite>=0)partySprites.addSpriteTo(button,sprite,0);
 		}catch(IllegalArgumentException ignored){}
 	}
-	private HolyEmpireLfgClient.Snapshot lfgSnapshot;
+	private LfgClient.Snapshot lfgSnapshot;
 	private String lfgStatus = "Select an activity to see available members.";
 	private boolean lfgStatusIsError;
 	private long lfgErrorExpiresAtMs;
@@ -592,10 +633,10 @@ public class FederationPanel extends PluginPanel
 	private BiConsumer<String, String> lfgAction;
 	private BooleanSupplier lfgSessionReady = () -> false;
 	@FunctionalInterface interface PartyAction { void accept(String action,String value,String text); }
+	@Setter(AccessLevel.PACKAGE)
 	private PartyAction partyAction;
-	private HolyEmpirePartyClient.Snapshot partySnapshot;
+	private EmpirePartyClient.Snapshot partySnapshot;
 	private String partyStatus="";
-	void setPartyAction(PartyAction action){partyAction=action;}
 	void clearParty()
 	{
 		invokeLater(() -> {
@@ -603,7 +644,7 @@ public class FederationPanel extends PluginPanel
 			refreshIf(showingParty || showingLfg);
 		});
 	}
-	void displayParty(HolyEmpirePartyClient.Snapshot result,String action,BooleanSupplier current)
+	void displayParty(EmpirePartyClient.Snapshot result,String action,BooleanSupplier current)
 	{
 		invokeLater(() -> {
 			if(!current.getAsBoolean())return;
@@ -715,7 +756,7 @@ public class FederationPanel extends PluginPanel
 		}
 		partyAction.accept(action,value,text);
 	}
-	private final net.runelite.client.game.SkillIconManager lfgIcons = new net.runelite.client.game.SkillIconManager();
+	private final SkillIconManager lfgIcons = new SkillIconManager();
 
 	void setLfgAction(BiConsumer<String, String> action,
 		BooleanSupplier sessionReady)
@@ -724,7 +765,7 @@ public class FederationPanel extends PluginPanel
 		lfgSessionReady = sessionReady == null ? () -> false : sessionReady;
 	}
 
-	void displayLfg(HolyEmpireLfgClient.Snapshot result)
+	void displayLfg(LfgClient.Snapshot result)
 	{
 		invokeLater(() -> {
 			if(result==null || !verified)return;
@@ -879,10 +920,10 @@ public class FederationPanel extends PluginPanel
 
 	private boolean showingAdminChapterConfig;
 	private boolean chapterConfigEligible;
-	private HolyEmpireChapterConfigClient.Config chapterConfigData;
+	private ChapterConfigClient.Config chapterConfigData;
 	private String chapterConfigStatus = "";
 	private boolean chapterConfigLoading;
-	private final javax.swing.JCheckBox cfgPointsOptIn = new javax.swing.JCheckBox("Enable Points System");
+	private final JCheckBox cfgPointsOptIn = new JCheckBox("Enable Points System");
 	private final JTextField cfgDefaultRank = new JTextField();
 	private final JTextField cfgDiscordJoinRank = new JTextField();
 	private final List<JTextField[]> cfgRankRows = new ArrayList<>();
@@ -924,7 +965,7 @@ public class FederationPanel extends PluginPanel
 		});
 	}
 
-	void displayChapterConfig(HolyEmpireChapterConfigClient.Config cfg, String statusMsg)
+	void displayChapterConfig(ChapterConfigClient.Config cfg, String statusMsg)
 	{
 		invokeLater(() -> {
 			chapterConfigLoading = false;
@@ -981,15 +1022,12 @@ public class FederationPanel extends PluginPanel
 	private int attendanceNumber;
 	private int lastManualReportNumber;
 	private boolean showingManualAttendanceHistory;
+	@Setter(AccessLevel.PACKAGE)
 	private Runnable manualAttendanceHistoryLoader;
 	private String manualAttendanceHistoryStatus;
 	private List<ManualEntry> manualAttendanceHistory =
 		emptyList();
 
-	void setManualAttendanceHistoryLoader(Runnable loader)
-	{
-		manualAttendanceHistoryLoader = loader;
-	}
 
 	void displayManualAttendanceHistory(List<ManualEntry> reports)
 	{
@@ -1011,13 +1049,15 @@ public class FederationPanel extends PluginPanel
 	}
 
 	private Previous attendancePrior;
-	private DiscordEventsClient.Event trackedAttendanceEvent;
+	private Event trackedAttendanceEvent;
 	@FunctionalInterface
 	interface AttendanceHistoryAction
 	{
 		void copy(String eventId);
 	}
+	@Setter(AccessLevel.PACKAGE)
 	private AttendanceHistoryAction attendanceHistoryAction;
+	@Setter(AccessLevel.PACKAGE)
 	private Runnable attendanceHistoryLoader;
 	private Map<String, Integer> eventAttendanceNumbers =
 		emptyMap();
@@ -1025,7 +1065,7 @@ public class FederationPanel extends PluginPanel
 	private final JTextField attendanceTitle = new JTextField();
 	private final JSpinner attendanceMinimumMinutes = new JSpinner(attendanceMinimumModel());
 	private boolean attendanceMinimumInitialized;
-	private java.util.function.IntConsumer attendanceMinimumChanged;
+	private IntConsumer attendanceMinimumChanged;
 	@FunctionalInterface
 	interface AttendanceStartAction
 	{
@@ -1036,15 +1076,6 @@ public class FederationPanel extends PluginPanel
 	private Runnable attendanceSave;
 	private Runnable attendancePause;
 
-	void setAttendanceHistoryAction(AttendanceHistoryAction action)
-	{
-		attendanceHistoryAction = action;
-	}
-
-	void setAttendanceHistoryLoader(Runnable loader)
-	{
-		attendanceHistoryLoader = loader;
-	}
 
 	void displayAttendanceHistoryNumbers(Map<String, Integer> numbers)
 	{
@@ -1086,12 +1117,12 @@ public class FederationPanel extends PluginPanel
 		if (trackedAttendanceEvent != null && id.equals(trackedAttendanceEvent.id) &&
 			trackedAttendanceEvent.end != null)
 			return trackedAttendanceEvent.end.toEpochMilli();
-		for (DiscordEventsClient.Event event :
-			 eventFeed == null ? Collections.<DiscordEventsClient.Event>emptyList()
+		for (Event event :
+			 eventFeed == null ? Collections.<Event>emptyList()
 							   : eventFeed.events)
 			if (event.id.equals(id) && event.end != null)
 				return event.end.toEpochMilli();
-		for (DiscordEventsClient.Event event : chapterEventFeed)
+		for (Event event : chapterEventFeed)
 			if (event.id.equals(id) && event.end != null)
 				return event.end.toEpochMilli();
 		return 0L;
@@ -1116,8 +1147,8 @@ public class FederationPanel extends PluginPanel
 			return;
 		try
 		{
-			java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(
-				new java.awt.datatransfer.StringSelection(text), null);
+			Toolkit.getDefaultToolkit().getSystemClipboard().setContents(
+				new StringSelection(text), null);
 			attendanceCopyStatus = "Attendance copied to clipboard.";
 		}
 		catch (java.awt.HeadlessException | IllegalStateException error)
@@ -1311,6 +1342,7 @@ public class FederationPanel extends PluginPanel
 	private final JLabel emergencyCounter = new JLabel("0 / 200 characters");
 	private boolean showingEvents;
 	private boolean showingEventHistory;
+	@Setter(AccessLevel.PACKAGE)
 	private Runnable eventsLoader;
 	private DiscordEventsClient.Snapshot eventFeed;
 	// A successful Empire feed is authoritative. Never resurrect a deleted
@@ -1318,7 +1350,7 @@ public class FederationPanel extends PluginPanel
 	// Null until the first successful fetch; temporary network errors must not
 	// erase previously displayed events.
 	private Set<String> authoritativeEmpireEventIds;
-	private final Map<String, DiscordEventsClient.Event> attendanceKnownEvents =
+	private final Map<String, Event> attendanceKnownEvents =
 		new LinkedHashMap<>();
 	// Successful chapter reads are authoritative. Attendance history must not
 	// resurrect an event that the server has since deleted or canceled.
@@ -1326,7 +1358,7 @@ public class FederationPanel extends PluginPanel
 		new LinkedHashMap<>();
 	private volatile List<String> attendanceStatusIds = emptyList();
 	private java.util
-		.Map<String, HolyEmpireAttendanceEventStatusClient.State> attendanceServerStates =
+		.Map<String, AttendanceEventStatusClient.State> attendanceServerStates =
 		emptyMap();
 	private long attendanceStatusesFetchedAt;
 
@@ -1336,19 +1368,19 @@ public class FederationPanel extends PluginPanel
 	}
 
 	void displayAttendanceServerStates(
-		Map<String, HolyEmpireAttendanceEventStatusClient.State> states)
+		Map<String, AttendanceEventStatusClient.State> states)
 	{
-		final Map<String, HolyEmpireAttendanceEventStatusClient.State> safe =
+		final Map<String, AttendanceEventStatusClient.State> safe =
 			new LinkedHashMap<>(states);
 		invokeLater(() -> {
 			attendanceServerStates = Collections.unmodifiableMap(safe);
 			attendanceStatusesFetchedAt = currentTimeMillis();
-			List<DiscordEventsClient.Event> discovered = new ArrayList<>();
-			for (Map.Entry<String, HolyEmpireAttendanceEventStatusClient.State> item :
+			List<Event> discovered = new ArrayList<>();
+			for (Map.Entry<String, AttendanceEventStatusClient.State> item :
 				 safe.entrySet())
 			{
-				HolyEmpireAttendanceEventStatusClient.State state = item.getValue();
-				DiscordEventsClient.Event previous = attendanceKnownEvents.get(item.getKey());
+				AttendanceEventStatusClient.State state = item.getValue();
+				Event previous = attendanceKnownEvents.get(item.getKey());
 				if ((state.trackerActive() || state.endedAt > 0) && !state.scope.isEmpty() &&
 					!state.title.isEmpty() && state.startsAt > 0 &&
 					(previous == null || previous.end == null && state.endedAt > 0))
@@ -1357,7 +1389,7 @@ public class FederationPanel extends PluginPanel
 					long effective = state.endedAt > 0		  ? state.endedAt
 									 : state.scheduledEnd > 0 ? state.scheduledEnd
 															  : state.startsAt + 86400;
-					discovered.add(new DiscordEventsClient.Event(
+					discovered.add(new Event(
 						state.scope, state.chapter, item.getKey(), state.title, "",
 						state.trackerActive() ? "active" : "completed", state.location, started,
 						Instant.ofEpochSecond(max(effective, state.startsAt + 1)),
@@ -1372,14 +1404,14 @@ public class FederationPanel extends PluginPanel
 
 	private boolean trackingEvent(String id)
 	{
-		HolyEmpireAttendanceEventStatusClient.State state = attendanceServerStates.get(id);
+		AttendanceEventStatusClient.State state = attendanceServerStates.get(id);
 		return (state != null && state.trackerActive() &&
 				currentTimeMillis() - attendanceStatusesFetchedAt < 120_000L) ||
 			(attendanceReport != null && attendanceReport.running &&
 			 id.equals(attendanceReport.eventId));
 	}
 
-	private boolean absentFromAuthoritativeChapterFeed(DiscordEventsClient.Event event)
+	private boolean absentFromAuthoritativeChapterFeed(Event event)
 	{
 		if (event == null || !"chapter".equals(event.scope))
 			return false;
@@ -1387,7 +1419,7 @@ public class FederationPanel extends PluginPanel
 		return current != null && !current.contains(event.id);
 	}
 
-	private boolean absentFromAuthoritativeEventFeed(DiscordEventsClient.Event event)
+	private boolean absentFromAuthoritativeEventFeed(Event event)
 	{
 		return event != null && (
 			("empire".equals(event.scope) && authoritativeEmpireEventIds != null &&
@@ -1397,77 +1429,64 @@ public class FederationPanel extends PluginPanel
 
 	/** Active or completed attendance is still meaningful after Discord retires
 	 * a scheduled event. Do not mistake that history for a deleted event. */
-	private boolean retainAbsentEmpireAttendance(DiscordEventsClient.Event event)
+	private boolean retainAbsentEmpireAttendance(Event event)
 	{
 		if (event == null || !"empire".equals(event.scope))
 			return false;
 		if (trackingEvent(event.id))
 			return true;
-		HolyEmpireAttendanceEventStatusClient.State state =
+		AttendanceEventStatusClient.State state =
 			attendanceServerStates.get(event.id);
 		return state != null && state.endedAt > 0 &&
 			EventHistory.isHistorical(event, Instant.now(), eventHistoryDays);
 	}
 
-	private boolean pruneAbsentEvent(DiscordEventsClient.Event event)
+	private boolean pruneAbsentEvent(Event event)
 	{
 		return absentFromAuthoritativeEventFeed(event) &&
 			!retainAbsentEmpireAttendance(event);
 	}
 
-	private void reconcileEmpireEvents(List<DiscordEventsClient.Event> fresh)
+	private void reconcileEmpireEvents(List<Event> fresh)
 	{
 		Set<String> ids = new HashSet<>();
-		for (DiscordEventsClient.Event event : fresh)
+		for (Event event : fresh)
 			if ("empire".equals(event.scope))
 				ids.add(event.id);
 		authoritativeEmpireEventIds = Collections.unmodifiableSet(ids);
-		Set<String> removed = new HashSet<>();
-		attendanceKnownEvents.entrySet().removeIf(entry -> {
-			if (!pruneAbsentEvent(entry.getValue()))
-				return false;
-			removed.add(entry.getKey());
-			return true;
-		});
-		for (String id : removed)
-		{
-			eventCardCache.remove("next:empire:" + id);
-			eventCardCache.remove("past:empire:" + id);
-		}
-		refreshAttendanceStatusIds();
+		pruneEventCards(this::pruneAbsentEvent, "empire");
 	}
 
 	private void reconcileChapterEvents(String chapter,
-							  List<DiscordEventsClient.Event> events)
+							  List<Event> events)
 	{
 		if (isNullOrEmpty(chapter))
 			return;
 		Set<String> ids = new HashSet<>();
-		for (DiscordEventsClient.Event event : events)
+		for (Event event : events)
 		{
 			if ("chapter".equals(event.scope) && chapter.equals(event.chapter))
 				ids.add(event.id);
 		}
 		authoritativeChapterEventIds.put(chapter,
 			Collections.unmodifiableSet(ids));
-		Set<String> removed = new HashSet<>();
+		pruneEventCards(this::absentFromAuthoritativeChapterFeed, "chapter");
+	}
+
+	private void pruneEventCards(java.util.function.Predicate<Event> absent, String scope)
+	{
 		attendanceKnownEvents.entrySet().removeIf(entry -> {
-			if (!absentFromAuthoritativeChapterFeed(entry.getValue()))
-				return false;
-			removed.add(entry.getKey());
+			if (!absent.test(entry.getValue())) return false;
+			eventCardCache.remove("next:" + scope + ":" + entry.getKey());
+			eventCardCache.remove("past:" + scope + ":" + entry.getKey());
 			return true;
 		});
-		for (String id : removed)
-		{
-			eventCardCache.remove("next:chapter:" + id);
-			eventCardCache.remove("past:chapter:" + id);
-		}
 		refreshAttendanceStatusIds();
 	}
 
-	private void rememberEvents(List<DiscordEventsClient.Event> events)
+	private void rememberEvents(List<Event> events)
 	{
-		for (DiscordEventsClient.Event event : events)
+		for (Event event : events)
 		{
 			if (!pruneAbsentEvent(event))
 				attendanceKnownEvents.put(event.id, event);
@@ -1482,8 +1501,8 @@ public class FederationPanel extends PluginPanel
 
 	private void refreshAttendanceStatusIds()
 	{
-		java.util.LinkedHashSet<String> ids =
-			new java.util.LinkedHashSet<>(attendanceKnownEvents.keySet());
+		LinkedHashSet<String> ids =
+			new LinkedHashSet<>(attendanceKnownEvents.keySet());
 		List<String> recent = new ArrayList<>(ids);
 		if (recent.size() > 80)
 			recent = recent.subList(recent.size() - 80, recent.size());
@@ -1491,13 +1510,13 @@ public class FederationPanel extends PluginPanel
 			Collections.unmodifiableList(new ArrayList<>(recent));
 	}
 
-	private void supplementRememberedEvents(List<DiscordEventsClient.Event> entries)
+	private void supplementRememberedEvents(List<Event> entries)
 	{
 		Set<String> displayed = new HashSet<>();
-		for (DiscordEventsClient.Event e : entries)
+		for (Event e : entries)
 			displayed.add(e.id);
 		Instant cutoff = Instant.now().minusSeconds(31L * 86400L);
-		for (DiscordEventsClient.Event e : attendanceKnownEvents.values())
+		for (Event e : attendanceKnownEvents.values())
 		{
 			if (pruneAbsentEvent(e) ||
 				displayed.contains(e.id) || (e.end == null && !trackingEvent(e.id)) ||
@@ -1516,9 +1535,9 @@ public class FederationPanel extends PluginPanel
 	private long eventLastAttemptAt;
 	private boolean eventsLoading;
 	private String eventsError;
-	private final Map<JLabel, DiscordEventsClient.Event> activeEventClocks = new LinkedHashMap<>();
+	private final Map<JLabel, Event> activeEventClocks = new LinkedHashMap<>();
 	private final Map<String, CachedEventCard> eventCardCache = new LinkedHashMap<>();
-	private final java.util.LinkedHashSet<String> collapsedEventIds = new java.util.LinkedHashSet<>();
+	private final LinkedHashSet<String> collapsedEventIds = new LinkedHashSet<>();
 	private Consumer<String> saveCollapsedEvents = value -> {};
 
 	void setEventCollapsePersistence(String saved, Consumer<String> onSave)
@@ -1576,6 +1595,7 @@ public class FederationPanel extends PluginPanel
 	}
 
 
+	@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 	private static final class CachedEventCard
 	{
 		final JPanel panel;
@@ -1583,16 +1603,10 @@ public class FederationPanel extends PluginPanel
 		final JLabel compactTime;
 		final List<Object> signature;
 
-		CachedEventCard(JPanel panel, JLabel time, JLabel compactTime, List<Object> signature)
-		{
-			this.panel = panel;
-			this.time = time;
-			this.compactTime = compactTime;
-			this.signature = signature;
-		}
+
 	}
 
-	private static List<Object> eventSignature(DiscordEventsClient.Event event)
+	private static List<Object> eventSignature(Event event)
 	{
 		return Arrays.asList(event.scope, event.chapter, event.id, event.name, event.description,
 							 event.status, event.location, event.start, event.end, event.url,
@@ -1648,7 +1662,7 @@ public class FederationPanel extends PluginPanel
 				g.setColor(color);
 				g.setStroke(new BasicStroke(1.8f, BasicStroke.CAP_ROUND,
 					BasicStroke.JOIN_ROUND));
-				java.awt.geom.Path2D bell = new java.awt.geom.Path2D.Double();
+				Path2D bell = new Path2D.Double();
 				bell.moveTo(4, 14);
 				bell.curveTo(5.5, 12, 6, 11, 6, 8);
 				bell.curveTo(6, 4.7, 7.5, 3.5, 10, 3.5);
@@ -1681,8 +1695,8 @@ public class FederationPanel extends PluginPanel
 			"declined".equals(status) ? "Your RSVP: Not Attending" : null);
 	}
 
-	private static boolean rsvpOnlyFeedChange(List<DiscordEventsClient.Event> before,
-		List<DiscordEventsClient.Event> after)
+	private static boolean rsvpOnlyFeedChange(List<Event> before,
+		List<Event> after)
 	{
 		if (before.size() != after.size()) return false;
 		for (int i = 0; i < before.size(); i++)
@@ -1704,9 +1718,9 @@ public class FederationPanel extends PluginPanel
 		return null;
 	}
 
-	private boolean updateRsvpCardsWithoutReload(List<DiscordEventsClient.Event> events)
+	private boolean updateRsvpCardsWithoutReload(List<Event> events)
 	{
-		for (DiscordEventsClient.Event e : events)
+		for (Event e : events)
 		{
 			CachedEventCard old = eventCardCache.get("next:chapter:" + e.id);
 			// Finished events may remain in the feed without a visible card.
@@ -1726,9 +1740,9 @@ public class FederationPanel extends PluginPanel
 			button.setText("RSVP" + status + arrow);
 			button.setBorder(button("RSVP", false).getBorder());
 			if ("going".equals(e.myRsvp))
-				HolyEmpireTheme.accentBorder(button, RSVP_GOING_EDGE);
+				accentBorder(button, RSVP_GOING_EDGE);
 			else if ("declined".equals(e.myRsvp))
-				HolyEmpireTheme.accentBorder(button, RSVP_DECLINED_EDGE);
+				accentBorder(button, RSVP_DECLINED_EDGE);
 			JLabel badge = findRsvpControl(old.panel,
 				"holyEmpireEventPersonalRsvp:" + e.id, JLabel.class);
 			if (badge == null) return false;
@@ -1747,8 +1761,8 @@ public class FederationPanel extends PluginPanel
 		return true;
 	}
 
-	private static boolean sameEvents(List<DiscordEventsClient.Event> a,
-									  List<DiscordEventsClient.Event> b)
+	private static boolean sameEvents(List<Event> a,
+									  List<Event> b)
 	{
 		if (a.size() != b.size())
 			return false;
@@ -1763,7 +1777,7 @@ public class FederationPanel extends PluginPanel
 	private boolean chapterEventsLoading;
 	private long chapterEventsLastAttemptAt;
 	private String chapterEventsError;
-	private List<DiscordEventsClient.Event> chapterEventFeed = emptyList();
+	private List<Event> chapterEventFeed = emptyList();
 	private Consumer<String> chapterCodeRedeemer;
 	private Runnable chapterEventsLoader;
 	private BiConsumer<String, String> chapterRsvpHandler;
@@ -1778,15 +1792,15 @@ public class FederationPanel extends PluginPanel
 	private boolean nativeClanDetected;
 	private BooleanSupplier discordSessionReady;
 	private final JTextField banSearch = new JTextField();
-	private BiConsumer<FederationBanDirectoryClient.Entry, Integer>
+	private BiConsumer<Entry, Integer>
 		banReasonClearAction;
-	private java.util.function.Predicate<FederationBanDirectoryClient.Entry>
+	private Predicate<Entry>
 		banReasonClearAuthorized = entry -> false;
 	private final JTextField banChapterSearch = new JTextField();
 	private final JLabel banChapterTitle = plainLabel("");
 	private boolean showingBans = false;
 	private String selectedBanChapter = null;
-	private volatile FederationBanDirectoryClient.Snapshot banDirectory = null;
+	private volatile BanDirectoryClient.Snapshot banDirectory = null;
 	private volatile long banDirectoryCachedAt = 0;
 	private boolean banDirectoryLoading = false;
 	private String banDirectoryError = null;
@@ -1794,7 +1808,7 @@ public class FederationPanel extends PluginPanel
 	private final Timer searchDebounceTimer =
 		new Timer(175, e -> refresh());
 	private Map<String, Integer> cachedBanCounts = emptyMap();
-	private List<FederationBanDirectoryClient.Entry> sortedBanEntries = emptyList();
+	private List<Entry> sortedBanEntries = emptyList();
 	private volatile boolean officerSettingsEligible;
 	// Global search-only must not result in downloading private chapter lists.
 	private volatile boolean globalBanSearchEligible;
@@ -1807,11 +1821,6 @@ public class FederationPanel extends PluginPanel
 			adminVerificationStatus = message;
 			refresh();
 		});
-	}
-
-	void setOfficerSettingsOpener(Runnable opener)
-	{
-		officerSettingsOpener = opener;
 	}
 
 
@@ -1969,7 +1978,7 @@ public class FederationPanel extends PluginPanel
 		}
 		else
 		{
-			net.runelite.client.util.LinkBrowser.browse(JOIN_URL);
+			LinkBrowser.browse(JOIN_URL);
 		}
 	}
 
@@ -2067,10 +2076,6 @@ public class FederationPanel extends PluginPanel
 		});
 	}
 
-	void setEventsLoader(Runnable loader)
-	{
-		eventsLoader = loader;
-	}
 
 	void setChapterEventsHandlers(Consumer<String> redeem, Runnable load)
 	{
@@ -2165,7 +2170,7 @@ public class FederationPanel extends PluginPanel
 			if (!shouldPopupDiscordVerificationError(verified, discordOnboardingCandidate,
 					stillAuthorized.getAsBoolean(), connected, message))
 				return;
-			if (java.awt.GraphicsEnvironment.isHeadless())
+			if (GraphicsEnvironment.isHeadless())
 				return;
 			JTextArea text = readableText(message);
 			text.setColumns(34);
@@ -2294,14 +2299,14 @@ public class FederationPanel extends PluginPanel
 		chapterEventsLoader.run();
 	}
 
-	void displayChapterEvents(List<DiscordEventsClient.Event> events,
+	void displayChapterEvents(List<Event> events,
 							  BooleanSupplier stillAuthorized)
 	{
 		// Backward-compatible helper for callers with no authenticated scope.
 		displayChapterEvents(events, "", stillAuthorized);
 	}
 
-	void displayChapterEvents(List<DiscordEventsClient.Event> events,
+	void displayChapterEvents(List<Event> events,
 							  String authorizedChapter,
 							  BooleanSupplier stillAuthorized)
 	{
@@ -2405,15 +2410,11 @@ public class FederationPanel extends PluginPanel
 		});
 	}
 
-	void setBanDirectoryLoader(Consumer<Boolean> callback)
-	{
-		banDirectoryLoader = callback;
-	}
 
 	/** Clear only current-chapter private reasons with independently verified officer access. */
 	void setBanReasonClearAction(
-		BiConsumer<FederationBanDirectoryClient.Entry, Integer> action,
-		java.util.function.Predicate<FederationBanDirectoryClient.Entry> authorized)
+		BiConsumer<Entry, Integer> action,
+		Predicate<Entry> authorized)
 	{
 		banReasonClearAction = action;
 		banReasonClearAuthorized = authorized == null ? entry -> false : authorized;
@@ -2422,7 +2423,7 @@ public class FederationPanel extends PluginPanel
 	private boolean banCacheFresh()
 	{
 		return banDirectory != null && currentTimeMillis() - banDirectoryCachedAt <
-										   FederationBanDirectoryClient.CACHE_MILLIS;
+										   BanDirectoryClient.CACHE_MILLIS;
 	}
 
 	private void requestBanDirectory(boolean force)
@@ -2463,18 +2464,18 @@ public class FederationPanel extends PluginPanel
 		banChapterSearch.setText("");
 	}
 
-	void displayBanDirectory(FederationBanDirectoryClient.Snapshot snapshot,
+	void displayBanDirectory(BanDirectoryClient.Snapshot snapshot,
 							 BooleanSupplier stillAuthorized)
 	{
 		invokeWhen(() -> verified && officerSettingsEligible && stillAuthorized.getAsBoolean(), () -> {
 			banDirectory = snapshot;
 			Map<String, Integer> counts = new HashMap<>();
-			List<FederationBanDirectoryClient.Entry> sorted = new ArrayList<>(snapshot.entries);
+			List<Entry> sorted = new ArrayList<>(snapshot.entries);
 			sorted.sort(Comparator
-							.comparing((FederationBanDirectoryClient.Entry e)
+							.comparing((Entry e)
 										   -> normalize(e.name))
 							.thenComparing(e -> e.chapter));
-			for (FederationBanDirectoryClient.Entry entry : sorted)
+			for (Entry entry : sorted)
 			{
 				counts.merge(entry.chapter, 1, Integer::sum);
 			}
@@ -2497,7 +2498,7 @@ public class FederationPanel extends PluginPanel
 		});
 	}
 
-	FederationBanDirectoryClient.Snapshot freshRecruitmentBanDirectory()
+	BanDirectoryClient.Snapshot freshRecruitmentBanDirectory()
 	{
 		if (!verified || !officerSettingsEligible || !banCacheFresh())
 		{
@@ -2571,7 +2572,7 @@ public class FederationPanel extends PluginPanel
 		});
 	}
 
-	FederationBanRegistry banRegistry()
+	BanRegistry banRegistry()
 	{
 		return banRegistry;
 	}
@@ -2632,6 +2633,35 @@ public class FederationPanel extends PluginPanel
 		showingBans = tab == banListTab;
 		showingAnnouncements = tab == announcementsTab;
 		showingAdmin = tab == adminTab;
+		if (tab != rosterTab) selectedChapter = null;
+		if (tab != banListTab) selectedBanChapter = null;
+		if (!showingLfg && !showingParty) showingEventHistory = false;
+	}
+
+	private void loadPointsIfNeeded()
+	{
+		if (pointsOverview == null && !pointsLoading && pointsLoader != null)
+		{
+			pointsLoading = true;
+			pointsLoader.accept("");
+		}
+	}
+
+	private void loadChapterConfigIfNeeded()
+	{
+		if (chapterConfigData == null && !chapterConfigLoading && chapterConfigLoader != null)
+		{
+			chapterConfigLoading = true;
+			chapterConfigLoader.run();
+		}
+	}
+
+	private static void configureSearch(JTextField field, String name, String placeholder, DocumentListener listener)
+	{
+		field.setName(name);
+		field.putClientProperty("JTextField.placeholderText", placeholder);
+		styleSearch(field);
+		field.getDocument().addDocumentListener(listener);
 	}
 
 	public FederationPanel()
@@ -2649,29 +2679,12 @@ public class FederationPanel extends PluginPanel
 			createEmptyBorder(4, 6, 3, 4)));
 		add(status, SOUTH);
 		DocumentListener refreshOnSearch = documentChanges(this::queueSearchRefresh);
-		globalSearch.setName("holyEmpireGlobalSearch");
-		globalSearch.putClientProperty("JTextField.placeholderText", "Search player names");
-		globalSearch.getDocument().addDocumentListener(refreshOnSearch);
-		chapterSearch.setName("holyEmpireChapterSearch");
-		chapterSearch.putClientProperty("JTextField.placeholderText",
-										"Search this chapter's roster");
-		chapterSearch.getDocument().addDocumentListener(refreshOnSearch);
-		banSearch.setName("holyEmpireBanGlobalSearch");
-		banSearch.putClientProperty("JTextField.placeholderText", "Search all synchronized bans");
-		banSearch.getDocument().addDocumentListener(refreshOnSearch);
-		banChapterSearch.setName("holyEmpireBanChapterSearch");
-		banChapterSearch.putClientProperty("JTextField.placeholderText",
-										   "Search this chapter's bans");
-		banChapterSearch.getDocument().addDocumentListener(refreshOnSearch);
-		styleSearch(globalSearch);
-		styleSearch(chapterSearch);
-		styleSearch(banSearch);
-		styleSearch(banChapterSearch);
-		pointsSearchField.setName("holyEmpirePointsSearch");
-		pointsSearchField.putClientProperty("JTextField.placeholderText", "Search member points");
-		styleSearch(pointsSearchField);
+		configureSearch(globalSearch, "holyEmpireGlobalSearch", "Search player names", refreshOnSearch);
+		configureSearch(chapterSearch, "holyEmpireChapterSearch", "Search this chapter's roster", refreshOnSearch);
+		configureSearch(banSearch, "holyEmpireBanGlobalSearch", "Search all synchronized bans", refreshOnSearch);
+		configureSearch(banChapterSearch, "holyEmpireBanChapterSearch", "Search this chapter's bans", refreshOnSearch);
 		pointsSearchTimer.setRepeats(false);
-		pointsSearchField.getDocument().addDocumentListener(documentChanges(pointsSearchTimer::restart));
+		configureSearch(pointsSearchField, "holyEmpirePointsSearch", "Search member points", documentChanges(pointsSearchTimer::restart));
 		pointsMembersBox.setLayout(new BoxLayout(pointsMembersBox, Y_AXIS));
 		pointsMembersBox.setOpaque(false);
 		pointsMembersBox.setAlignmentX(LEFT_ALIGNMENT);
@@ -2695,7 +2708,7 @@ public class FederationPanel extends PluginPanel
 			editor.setWrapStyleWord(true);
 			editor.setBackground(PANEL);
 			editor.setForeground(TEXT);
-			editor.setCaretColor(HolyEmpireTheme.BLUE);
+			editor.setCaretColor(EmpireTheme.BLUE);
 			editor.setBorder(paddedBorder(GOLD_EDGE, 5, 5, 5, 5));
 		}
 		buildHeaders();
@@ -2705,7 +2718,7 @@ public class FederationPanel extends PluginPanel
 		top.setName("holyEmpireTop");
 		top.add(buildSocialLinks());
 		JLabel empireName = named(new JLabel("Holy Empire", SwingConstants.CENTER), "holyEmpireHeader");
-		JPanel empireBanner = HolyEmpireTheme.banner(empireName, "For the Emperor!", false);
+		JPanel empireBanner = EmpireTheme.banner(empireName, "For the Emperor!", false);
 		// Increase only the permanent Empire brand, not shared banner styles
 		// used for the Ban List or restricted-member screens.
 		font(empireName, BOLD, 20f);
@@ -2777,11 +2790,7 @@ public class FederationPanel extends PluginPanel
 				return;
 			selectAdminSubtab(AdminSubtab.POINTS);
 			pointsVisibleLimit = 30;
-			if (pointsOverview == null && !pointsLoading && pointsLoader != null)
-			{
-				pointsLoading = true;
-				pointsLoader.accept("");
-			}
+			loadPointsIfNeeded();
 			refresh();
 		});
 		adminChapterConfigTab.addActionListener(e -> {
@@ -2790,11 +2799,7 @@ public class FederationPanel extends PluginPanel
 			chapterConfigScrollTopPending = true;
 			selectAdminSubtab(AdminSubtab.CHAPTER_CONFIG);
 			chapterConfigStatus = "";
-			if (chapterConfigData == null && !chapterConfigLoading && chapterConfigLoader != null)
-			{
-				chapterConfigLoading = true;
-				chapterConfigLoader.run();
-			}
+			loadChapterConfigIfNeeded();
 			refresh();
 		});
 		// Stable preferred order: Attendance, Points, Chapter Config, Announcements, Broadcasts.
@@ -2807,17 +2812,12 @@ public class FederationPanel extends PluginPanel
 		rosterTab.setSelected(true);
 		rosterTab.addActionListener(e -> {
 			showMainTab(rosterTab);
-			showingEventHistory = false;
 
-			selectedBanChapter = null;
 			refresh();
 		});
 		eventsTab.addActionListener(e -> {
 			showMainTab(eventsTab);
-			showingEventHistory = false;
 
-			selectedChapter = null;
-			selectedBanChapter = null;
 			refresh();
 			requestEvents(false);
 			requestChapterEvents();
@@ -2828,9 +2828,7 @@ public class FederationPanel extends PluginPanel
 				return;
 			}
 			showMainTab(banListTab);
-			showingEventHistory = false;
 
-			selectedChapter = null;
 			refresh();
 			requestBanDirectory(false);
 		});
@@ -2838,9 +2836,6 @@ public class FederationPanel extends PluginPanel
 			showMainTab(announcementsTab);
 			announcementsNavigationResetPending = true;
 
-			showingEventHistory = false;
-			selectedChapter = null;
-			selectedBanChapter = null;
 			refresh();
 		});
 		adminTab.addActionListener(e -> {
@@ -2863,21 +2858,10 @@ public class FederationPanel extends PluginPanel
 						   : canAnnouncements ? AdminSubtab.ANNOUNCEMENTS
 											  : AdminSubtab.BROADCASTS;
 			showAdminSubtab(selected);
-			if (showingAdminPoints && pointsOverview == null && !pointsLoading && pointsLoader != null)
-			{
-				pointsLoading = true;
-				pointsLoader.accept("");
-			}
-			if (showingAdminChapterConfig && chapterConfigData == null && !chapterConfigLoading && chapterConfigLoader != null)
-			{
-				chapterConfigLoading = true;
-				chapterConfigLoader.run();
-			}
+			if (showingAdminPoints) loadPointsIfNeeded();
+			if (showingAdminChapterConfig) loadChapterConfigIfNeeded();
 			publishStatus = null;
 			showMainTab(adminTab);
-			showingEventHistory = false;
-			selectedChapter = null;
-			selectedBanChapter = null;
 			refresh();
 		});
 		lfgTab.setName("holyEmpireLookingForGroupTab");
@@ -2887,11 +2871,9 @@ public class FederationPanel extends PluginPanel
 			showMainTab(lfgTab);
 			lfgNavigationResetPending = true;
 
-			selectedChapter = null;
-			selectedBanChapter = null;
 			selectedLfgActivity="";lfgSnapshot=null;lfgStatus="";
 			refresh();
-			if (lfgAction != null) lfgAction.accept("summary", "");
+			requestLfg("summary", "");
 		});
 		partyTab.setName("holyEmpirePartyTab");
 		partyTab.setToolTipText("Form parties and send direct messages.");
@@ -2900,7 +2882,6 @@ public class FederationPanel extends PluginPanel
 			showMainTab(partyTab);
 			partyNavigationResetPending=true;
 
-			selectedChapter=null;selectedBanChapter=null;
 			if(partyChatViewedAction!=null)partyChatViewedAction.run();
 			refresh();
 			partyCommand("poll","","");
@@ -2944,10 +2925,10 @@ public class FederationPanel extends PluginPanel
 			if (verified && showingEvents)
 			{
 				Instant now = Instant.now();
-				for (Map.Entry<JLabel, DiscordEventsClient.Event> clock :
+				for (Map.Entry<JLabel, Event> clock :
 					 activeEventClocks.entrySet())
 				{
-					DiscordEventsClient.Event ev = clock.getValue();
+					Event ev = clock.getValue();
 					String label = trackingEvent(ev.id)
 									   ? "ONGOING · TRACKING"
 									   : EventTimeDisplay.label(ev.start, ev.end, now,
@@ -3024,9 +3005,9 @@ public class FederationPanel extends PluginPanel
 		links.setOpaque(false);
 		links.setBorder(createEmptyBorder(2, 2, 3, 4));
 		links.add(linkButton("holyEmpireDiscordLink", "Discord",
-							 HolyEmpireAssets.socialIcon("discord"), JOIN_URL));
+							 EmpireAssets.socialIcon("discord"), JOIN_URL));
 		links.add(linkButton("holyEmpireClanFinderLink", "ClanFinder",
-							 HolyEmpireAssets.socialIcon("clanfinder"), CLANFINDER_URL));
+							 EmpireAssets.socialIcon("clanfinder"), CLANFINDER_URL));
 		return links;
 	}
 
@@ -3044,7 +3025,7 @@ public class FederationPanel extends PluginPanel
 					Graphics2D surface = (Graphics2D)graphics.create();
 					try
 					{
-						surface.setColor(HolyEmpireTheme.HOVER);
+						surface.setColor(EmpireTheme.HOVER);
 						surface.fillRect(0, 0, getWidth(), getHeight());
 					}
 					finally
@@ -3070,30 +3051,30 @@ public class FederationPanel extends PluginPanel
 		button.putClientProperty("holyEmpireHover", Boolean.FALSE);
 		button.setBorder(paddedBorder(GOLD_EDGE, 3, 3, 3, 3));
 		// Explicit hover styling works with RuneLite's dark Swing look-and-feel.
-		button.addMouseListener(new java.awt.event.MouseAdapter()
+		button.addMouseListener(new MouseAdapter()
 		{
 			private void hover(boolean active)
 			{
 				button.putClientProperty("holyEmpireHover", active);
-				button.setBackground(active ? HolyEmpireTheme.HOVER : STEEL);
+				button.setBackground(active ? EmpireTheme.HOVER : STEEL);
 				button.setBorder(createCompoundBorder(
 					createLineBorder(active ? GOLD
 														  : GOLD_EDGE),
 					createEmptyBorder(3, 3, 3, 3)));
 				button.repaint();
 			}
-			@Override public void mouseEntered(java.awt.event.MouseEvent e)
+			@Override public void mouseEntered(MouseEvent e)
 			{
 				hover(true);
 			}
-			@Override public void mouseExited(java.awt.event.MouseEvent e)
+			@Override public void mouseExited(MouseEvent e)
 			{
 				hover(false);
 			}
 		});
 		button.setPreferredSize(new Dimension(31, 31));
 		button.setMinimumSize(new Dimension(31, 31));
-		button.addActionListener(e -> net.runelite.client.util.LinkBrowser.browse(url));
+		button.addActionListener(e -> LinkBrowser.browse(url));
 		return button;
 	}
 
@@ -3137,7 +3118,7 @@ public class FederationPanel extends PluginPanel
 		JLabel banHeader = named(new JLabel("Chapter Ban-Lists", SwingConstants.CENTER), "holyEmpireBanListHeader");
 		banSearch.setAlignmentX(Component.CENTER_ALIGNMENT);
 		fitWidth(banSearch);
-		banHome.add(HolyEmpireTheme.banner(banHeader, "Restricted Chapter Records", true));
+		banHome.add(EmpireTheme.banner(banHeader, "Restricted Chapter Records", true));
 		addSpaced(banHome, 7, banSearch);
 		headerCards.add(banHome, "bans");
 		JPanel chapterBans = verticalPanel();
@@ -3153,7 +3134,7 @@ public class FederationPanel extends PluginPanel
 		font(banChapterTitle, BOLD, 17f);
 		banChapterTitle.setForeground(GOLD);
 		banChapterTitle.setBorder(createCompoundBorder(
-			createMatteBorder(0, 0, 1, 0, HolyEmpireTheme.CRIMSON_EDGE),
+			createMatteBorder(0, 0, 1, 0, EmpireTheme.CRIMSON_EDGE),
 			createEmptyBorder(8, 3, 5, 3)));
 		chapterBans.add(banChapterTitle);
 		leftWidth(banChapterSearch, 32);
@@ -3247,7 +3228,7 @@ public class FederationPanel extends PluginPanel
 			denied = false;
 			members = new HashMap<>(roster);
 			chapters = new HashMap<>(chapterRosters);
-			chapterRankIndex = HolyEmpireChapterRankIndex.build(chapters);
+			chapterRankIndex = ChapterRankIndex.build(chapters);
 			publicBanHashes = safeHashes;
 			cachedStale = stale;
 			emptyMessage = "No roster loaded";
@@ -3382,6 +3363,33 @@ public class FederationPanel extends PluginPanel
 		return area;
 	}
 
+	private void requestLfg(String action, String activityId)
+	{
+		if (lfgAction != null)
+		{
+			lfgAction.accept(action, activityId);
+		}
+	}
+
+	private void addLfgWarning(String message, int padding, float size, int height)
+	{
+		JPanel box = new JPanel(new BorderLayout());
+		box.setBackground(new Color(52, 22, 22));
+		box.setBorder(paddedBorder(new Color(215, 68, 68), 1, padding, 7, padding, 7));
+		JTextArea text = readableText(message);
+		text.setForeground(new Color(255, 110, 110));
+		font(text, BOLD, size);
+		box.add(text, CENTER);
+		fullWidth(box, height);
+		gap(4);
+		addAligned(box);
+	}
+
+	private void addNotice(String message)
+	{
+		addAligned(readableText(message));
+	}
+
 	private JTextArea readableText(String message)
 	{
 		JTextArea area = wrappedTextArea(message);
@@ -3401,7 +3409,7 @@ public class FederationPanel extends PluginPanel
 	{
 		JLabel label = plainLabel(text);
 		font(label, BOLD, (float)size);
-		HolyEmpireTheme.styleSection(label);
+		styleSection(label);
 		label.setBorder(createEmptyBorder(8, 3, 5, 3));
 		addAligned(label);
 	}
@@ -3411,7 +3419,7 @@ public class FederationPanel extends PluginPanel
 	{
 		JLabel label = named(plainLabel(text), name);
 		font(label, BOLD, (float)size);
-		HolyEmpireTheme.styleSection(label);
+		styleSection(label);
 		label.setBorder(createEmptyBorder(8, 3, 5, 3));
 		label.setHorizontalAlignment(SwingConstants.CENTER);
 		// In BoxLayout, CENTER on a label with only preferred text width
@@ -3422,13 +3430,13 @@ public class FederationPanel extends PluginPanel
 	/** Rank details come from the same verified chapter rosters as chapter rows. */
 	private ChapterMember findRank(String player, String clan)
 	{
-		return HolyEmpireChapterRankIndex.find(chapterRankIndex, clan, player);
+		return ChapterRankIndex.find(chapterRankIndex, clan, player);
 	}
 
 	private void addGlobalResult(String name)
 	{
 		JPanel row = named(verticalPanel(), "holyEmpireGlobalRow:" + name);
-		HolyEmpireTheme.styleRow(row, HolyEmpireRankDisplay.isEmperor(name), false);
+		styleRow(row, isEmperor(name), false);
 		String altSubtitle = "";
 		for (String clan : members.getOrDefault(name, emptyList()))
 		{
@@ -3447,7 +3455,7 @@ public class FederationPanel extends PluginPanel
 		}
 		JLabel rsn = plainLabel(name);
 		font(rsn, BOLD);
-		rsn.setForeground(HolyEmpireRankDisplay.isEmperor(name) ? HolyEmpireRankDisplay.GOLD
+		rsn.setForeground(isEmperor(name) ? RankDisplay.GOLD
 																: TEXT);
 		rsn.setAlignmentX(LEFT_ALIGNMENT);
 		row.add(rsn);
@@ -3458,16 +3466,16 @@ public class FederationPanel extends PluginPanel
 			rank.setAlignmentX(LEFT_ALIGNMENT);
 			if (member != null)
 			{
-				rank.setText(clan + " · " + HolyEmpireRankDisplay.title(member));
-				rank.setIcon(HolyEmpireRankDisplay.icon(member));
+				rank.setText(clan + " · " + RankDisplay.title(member));
+				rank.setIcon(RankDisplay.icon(member));
 				rank.setIconTextGap(5);
-				rank.setForeground(HolyEmpireRankDisplay.titleColor(member));
+				rank.setForeground(RankDisplay.titleColor(member));
 			}
-			else if (HolyEmpireRankDisplay.isEmperor(name))
+			else if (isEmperor(name))
 			{
 				rank.setText(clan + " · Emperor");
-				rank.setIcon(HolyEmpireAssets.emperorIcon());
-				rank.setForeground(HolyEmpireRankDisplay.GOLD);
+				rank.setIcon(EmpireAssets.emperorIcon());
+				rank.setForeground(RankDisplay.GOLD);
 			}
 			else
 			{
@@ -3493,7 +3501,7 @@ public class FederationPanel extends PluginPanel
 	{
 		status.putClientProperty("html.disable", Boolean.TRUE);
 		status.setText(displayText);
-		status.setToolTipText("<html>" + SwingTextSafety.escapeHtml(fullText) + "</html>");
+		status.setToolTipText("<html>" + escapeHtml(fullText) + "</html>");
 	}
 
 	/** Only call with trusted markup and escaped dynamic content. */
@@ -3501,7 +3509,7 @@ public class FederationPanel extends PluginPanel
 	{
 		status.putClientProperty("html.disable", Boolean.FALSE);
 		status.setText(safeHtml);
-		status.setToolTipText("<html>" + SwingTextSafety.escapeHtml(fullText) + "</html>");
+		status.setToolTipText("<html>" + escapeHtml(fullText) + "</html>");
 	}
 
 	private void showUnavailable()
@@ -3554,13 +3562,13 @@ public class FederationPanel extends PluginPanel
 	{
 		boolean listed = joinedQueues.contains(activity.id);
 		boolean watching = watchedLfgActivities.contains(activity.id);
-		JButton button = HolyEmpireTheme.lfgActivityButton(
+		JButton button = EmpireTheme.lfgActivityButton(
 			Integer.toString(queueCount(activity.id)), listed, watching);
 		button.setName("holyEmpireLfgActivity:" + activity.id);
 		button.setToolTipText(activity.title + (listed ? "\n(Listed)" : "")
 			+ (watching ? "\n(Notifications on)" : ""));
 		button.setPreferredSize(new Dimension(64, 48));
-		button.setMargin(new java.awt.Insets(2, 2, 2, 2));
+		button.setMargin(new Insets(2, 2, 2, 2));
 		if (!activity.difficulty().isEmpty())
 		{
 			String mode = activity.difficulty().equals("Challenge Mode") ? "CM" : activity.difficulty();
@@ -3576,10 +3584,7 @@ public class FederationPanel extends PluginPanel
 			lfgStatusIsError = false;
 			lfgErrorExpiresAtMs = 0L;
 			refresh();
-			if (lfgAction != null)
-			{
-				lfgAction.accept("list", activity.id);
-			}
+			requestLfg("list", activity.id);
 		});
 		return button;
 	}
@@ -3588,7 +3593,7 @@ public class FederationPanel extends PluginPanel
 	{
 		heading(title, 18);
 		JPanel grid = transparentPanel(new GridLayout(0, 3, 3, 3));
-		for (Activity activity : HolyEmpireLfgClient.ACTIVITIES)
+		for (Activity activity : LfgClient.ACTIVITIES)
 		{
 			if (category.equals(activity.category()))
 			{
@@ -3631,7 +3636,7 @@ public class FederationPanel extends PluginPanel
 			{
 				raidRows.put(rk, new ArrayList<>());
 			}
-			for (Activity activity : HolyEmpireLfgClient.ACTIVITIES)
+			for (Activity activity : LfgClient.ACTIVITIES)
 			{
 				if ("Raids".equals(activity.category()))
 				{
@@ -3665,7 +3670,7 @@ public class FederationPanel extends PluginPanel
 			JPanel quests = transparentPanel(new GridLayout(0, 3, 3, 3));
 			for (String qid : new String[] {"shield_of_arrav", "heroes_quest"})
 			{
-				Activity qa = HolyEmpireLfgClient.activity(qid);
+				Activity qa = activity(qid);
 				if (qa != null)
 				{
 					quests.add(lfgActivityButton(qa));
@@ -3676,12 +3681,9 @@ public class FederationPanel extends PluginPanel
 			quests.add(questSpacer);
 			addAligned(quests);
 			gap(4);
-			addAligned(readableText("Select an activity to find group members. Listing yourself shares your name, chapter, relevant stats and raid completions with other Empire members. You can list up to five activities."));
+			addNotice("Select an activity to find group members. Listing yourself shares your name, chapter, relevant stats and raid completions with other Empire members. You can list up to five activities.");
 			addAligned(partyButton("Refresh counts", () -> {
-				if (lfgAction != null)
-				{
-					lfgAction.accept("summary", "");
-				}
+				requestLfg("summary", "");
 			}));
 			return;
 		}
@@ -3690,22 +3692,19 @@ public class FederationPanel extends PluginPanel
 			lfgNavigationResetPending = true;
 			lfgSnapshot = null;
 			refresh();
-			if (lfgAction != null)
-			{
-				lfgAction.accept("summary", "");
-			}
+			requestLfg("summary", "");
 		}));
 		final String activityId = selectedLfgActivity;
-		Activity curActivity = HolyEmpireLfgClient.activity(activityId);
+		Activity curActivity = activity(activityId);
 		JPanel actHeaderRow = transparentPanel(new BorderLayout(4, 0));
 		actHeaderRow.setBorder(createEmptyBorder(4, 0, 4, 0));
-		JLabel actTitle = styledLabel(plainLabel(curActivity != null ? curActivity.title : activityId), BOLD, 15f, GOLD);
+		JLabel actTitle = styledLabel(curActivity != null ? curActivity.title : activityId, BOLD, 15f, GOLD);
 		actHeaderRow.add(actTitle, CENTER);
 		boolean watching = watchedLfgActivities.contains(activityId);
 		JButton bellBtn = button("", watching);
 		bellBtn.setIcon(bellIcon(watching));
 		bellBtn.setPreferredSize(new Dimension(30, 28));
-		bellBtn.setMargin(new java.awt.Insets(2, 2, 2, 2));
+		bellBtn.setMargin(new Insets(2, 2, 2, 2));
 		bellBtn.setToolTipText(watching ? "Notifications ON: click to stop alerts for this activity" : "Notify me when someone joins this activity");
 		bellBtn.addActionListener(e -> {
 			if (lfgWatchAction != null)
@@ -3717,16 +3716,16 @@ public class FederationPanel extends PluginPanel
 		addAligned(actHeaderRow, 34);
 
 		boolean ready = lfgSessionReady.getAsBoolean();
-		final Activity activeMeta = HolyEmpireLfgClient.activity(activityId);
+		final Activity activeMeta = activity(activityId);
 		final boolean isQuest = activeMeta != null && activeMeta.isQuest();
 		if (isQuest)
 		{
 			JPanel gangRow = transparentPanel(new BorderLayout(4, 0));
-			JLabel gangLbl = styledLabel(plainLabel("Gang:"), BOLD, 12f, SILVER);
+			JLabel gangLbl = styledLabel("Gang:", BOLD, 12f, SILVER);
 			gangRow.add(gangLbl, WEST);
 			if (!detectedQuestGang.isEmpty())
 			{
-				JLabel detectedLbl = styledLabel(plainLabel(detectedQuestGang + " (Detected)"), BOLD, 12f, GOLD);
+				JLabel detectedLbl = styledLabel(detectedQuestGang + " (Detected)", BOLD, 12f, GOLD);
 				gangRow.add(detectedLbl, CENTER);
 			}
 			else
@@ -3768,58 +3767,37 @@ public class FederationPanel extends PluginPanel
 		actions.add(membership);
 		JButton refreshButton = button("Refresh", false);
 		refreshButton.addActionListener(e -> {
-			if (lfgAction != null)
-			{
-				lfgAction.accept("list", activityId);
-			}
+			requestLfg("list", activityId);
 		});
 		actions.add(refreshButton);
 		addAlignedFitted(actions);
 		if (!listed && !reqsMet)
 		{
-			JPanel reqBox = new JPanel(new BorderLayout());
-			reqBox.setBackground(new Color(52, 22, 22));
-			reqBox.setBorder(paddedBorder(new Color(215, 68, 68), 1, 5, 7, 5, 7));
-			JTextArea reqText = readableText(reqBlock);
-			reqText.setForeground(new Color(255, 110, 110));
-			font(reqText, BOLD, 14f);
-			reqBox.add(reqText, CENTER);
-			fullWidth(reqBox, 320);
-			gap(4);
-			addAligned(reqBox);
+			addLfgWarning(reqBlock, 5, 14f, 320);
 		}
 		else if (!listed && isQuest && !questGangReady)
 		{
-			addAligned(readableText("Select Black Arm Gang or Phoenix Gang above to list yourself."));
+			addNotice("Select Black Arm Gang or Phoenix Gang above to list yourself.");
 		}
 		else if (!listed && joinedQueues.size() >= 5)
 		{
-			addAligned(readableText("You are listed in five activities. Remove any listing to choose another."));
+			addNotice("You are listed in five activities. Remove any listing to choose another.");
 		}
 		if (!ready)
 		{
-			addAligned(readableText("Log in with an Empire roster member to use LFG; Discord verification is not required."));
+			addNotice("Log in with an Empire roster member to use LFG; Discord verification is not required.");
 			return;
 		}
 		if (!isNullOrEmpty(lfgStatus))
 		{
 			if (lfgStatusIsError)
 			{
-				JPanel errBox = new JPanel(new BorderLayout());
-				errBox.setBackground(new Color(52, 22, 22));
-				errBox.setBorder(paddedBorder(new Color(215, 68, 68), 1, 6, 7, 6, 7));
-				JTextArea errText = readableText(lfgStatus);
-				errText.setForeground(new Color(255, 110, 110));
-				font(errText, BOLD, 12f);
-				errBox.add(errText, CENTER);
-				fullWidth(errBox, 120);
-				gap(4);
-				addAligned(errBox);
+				addLfgWarning(lfgStatus, 6, 12f, 120);
 				gap(4);
 			}
 			else
 			{
-				addAligned(readableText(lfgStatus));
+				addNotice(lfgStatus);
 			}
 		}
 		if (lfgSnapshot == null || !selectedLfgActivity.equals(lfgSnapshot.activity.id))
@@ -3837,16 +3815,16 @@ public class FederationPanel extends PluginPanel
 				catch (IllegalArgumentException ignored) {}
 			}
 			boolean viewerInAnyParty = partySnapshot != null && partySnapshot.inParty();
-			for (HolyEmpireLfgClient.ActiveParty ap : lfgSnapshot.parties)
+			for (LfgClient.ActiveParty ap : lfgSnapshot.parties)
 			{
 				JPanel pCard = verticalCard(paddedBorder(GOLD_EDGE, 1, 6, 7, 6, 7));
-				JLabel pTitle = leftLabel(plainLabel(ap.leader + "'s Party (" + ap.members.size() + ")"), BOLD, 13f, GOLD);
+				JLabel pTitle = leftLabel(ap.leader + "'s Party (" + ap.members.size() + ")", BOLD, 13f, GOLD);
 				pCard.add(pTitle);
 				pCard.add(createVerticalStrut(3));
-				for (HolyEmpireLfgClient.PartyMemberSummary pm : ap.members)
+				for (LfgClient.PartyMemberSummary pm : ap.members)
 				{
 					JPanel mRow = leftPanel(new BorderLayout(4, 0));
-					JLabel mName = styledLabel(plainLabel(pm.name + (pm.leader ? " ★" : "")), 12f, TEXT);
+					JLabel mName = styledLabel(pm.name + (pm.leader ? " ★" : ""), 12f, TEXT);
 					mRow.add(mName, CENTER);
 					if (lfgSnapshot.activity.combat)
 					{
@@ -3882,13 +3860,13 @@ public class FederationPanel extends PluginPanel
 		}
 		if (lfgSnapshot.members.isEmpty())
 		{
-			addAligned(readableText("No members currently looking for this activity."));
+			addNotice("No members currently looking for this activity.");
 		}
-		for (HolyEmpireLfgClient.Member member : lfgSnapshot.members)
+		for (LfgClient.Member member : lfgSnapshot.members)
 		{
 			JPanel card = verticalCard(paddedBorder(SILVER, 1, 7, 7, 7, 7));
 			JPanel top = transparentPanel(new BorderLayout(4, 0));
-			JLabel name = styledLabel(plainLabel(member.rsn + (member.mine ? " (You)" : "")), BOLD, 15f, TEXT);
+			JLabel name = styledLabel(member.rsn + (member.mine ? " (You)" : ""), BOLD, 15f, TEXT);
 			top.add(name, CENTER);
 			if (lfgSnapshot.activity.combat && member.combatLevel != null)
 			{
@@ -3898,14 +3876,14 @@ public class FederationPanel extends PluginPanel
 			}
 			top.setAlignmentX(LEFT_ALIGNMENT);
 			card.add(top);
-			JLabel chapter = leftLabel(plainLabel(member.chapter), 13f, SILVER);
+			JLabel chapter = leftLabel(member.chapter, 13f, SILVER);
 			card.add(chapter);
 			if (lfgSnapshot.activity.isQuest())
 			{
 				if (!member.gang.isEmpty())
 				{
 					card.add(createVerticalStrut(4));
-					JLabel gangBadge = leftLabel(plainLabel("Gang: " + member.gang), BOLD, 13f, "Phoenix Gang".equals(member.gang) ? new Color(255, 165, 70) : new Color(170, 195, 255));
+					JLabel gangBadge = leftLabel("Gang: " + member.gang, BOLD, 13f, "Phoenix Gang".equals(member.gang) ? new Color(255, 165, 70) : new Color(170, 195, 255));
 					card.add(gangBadge);
 				}
 			}
@@ -3954,9 +3932,9 @@ public class FederationPanel extends PluginPanel
 			addAlignedFitted(card);
 			gap(5);
 		}
-		addAligned(readableText("Your listing remains active until you remove it or close RuneLite. "
+		addNotice("Your listing remains active until you remove it or close RuneLite. "
 			+ "Usernames and skill levels are self-reported; all listings are confirmed Holy Empire members. "
-			+ "Report toxic behavior to Admin staff."));
+			+ "Report toxic behavior to Admin staff.");
 	}
 
 	private JButton partyButton(String label, Runnable action)
@@ -3984,20 +3962,20 @@ public class FederationPanel extends PluginPanel
 
 	private void showGuestPartySection()
 	{
-		HolyEmpirePartyClient.Snapshot snap = partySnapshot;
+		EmpirePartyClient.Snapshot snap = partySnapshot;
 		heading("Guest Party", 15);
 		if (!partyStatus.isEmpty())
 		{
-			addAligned(readableText(partyStatus));
+			addNotice(partyStatus);
 		}
 		if (!guestPartyReady.getAsBoolean())
 		{
-			addAligned(readableText("Log in to Old School RuneScape to join a Holy Empire party using a five-digit code."));
+			addNotice("Log in to Old School RuneScape to join a Holy Empire party using a five-digit code.");
 			return;
 		}
 		if (snap == null || !snap.inParty())
 		{
-			addAligned(readableText("Have a party code from a Holy Empire member? Join as a Guest below."));
+			addNotice("Have a party code from a Holy Empire member? Join as a Guest below.");
 			JButton joinBtn = partyButton("Join Party by Code", this::promptPartyCode);
 			JPanel btnRow = transparentPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
 			btnRow.add(joinBtn);
@@ -4029,6 +4007,39 @@ public class FederationPanel extends PluginPanel
 		}
 	}
 
+	private void addPendingPartyCard(Person person, boolean request)
+	{
+		JPanel card = verticalCard(paddedBorder(GOLD_EDGE, 6, 6, 6, 6));
+		String activity = isNullOrEmpty(person.activity) ? "" :
+			(request ? " (" + person.activity + ")" : " for " + person.activity);
+		card.add(wrappedCardHeader(person.name + (request ? " requested to join" : " invited you") + activity));
+		if (!request)
+		{
+			int members = max(1, person.memberCount);
+			card.add(leftLabel("Party size: " + members + (members == 1 ? " player" : " players"), 11f, SILVER));
+		}
+		else if (person.combat > 0)
+		{
+			card.add(leftLabel("Combat Level: " + person.combat, BOLD, 11f, GOLD));
+		}
+		addPartySkillGrid(card, person.skills);
+		card.add(createVerticalStrut(5));
+		JPanel row = partyRow();
+		row.add(partyButton("Accept", () -> partyCommand(request ? "accept_request" : "accept", person.id, "")));
+		row.add(partyButton("Decline", () -> partyCommand(request ? "decline_request" : "decline", person.id, "")));
+		card.add(row);
+		if (request && !isNullOrEmpty(person.requirementWarning))
+		{
+			card.add(createVerticalStrut(5));
+			JTextArea warning = readableText("Warning: Does not meet requirements (" + person.requirementWarning + ")");
+			warning.setForeground(new Color(255, 110, 110));
+			font(warning, BOLD, 11f);
+			card.add(warning);
+		}
+		addAlignedFitted(card);
+		gap(4);
+	}
+
 	private void showParty()
 	{
 		if (isPartyChatVisible() && partyChatViewedAction != null)
@@ -4036,7 +4047,7 @@ public class FederationPanel extends PluginPanel
 			partyChatViewedAction.run();
 		}
 		heading("Party", 16);
-		HolyEmpirePartyClient.Snapshot snap = partySnapshot;
+		EmpirePartyClient.Snapshot snap = partySnapshot;
 		setStatus("Current party members", (snap == null ? 0 : snap.members.size()) + " party members");
 		if (snap != null && snap.totalPendingCount() > 0)
 		{
@@ -4045,58 +4056,20 @@ public class FederationPanel extends PluginPanel
 			addAligned(invHeader);
 			for (Person invite : snap.invites)
 			{
-				JPanel invCard = verticalCard(paddedBorder(GOLD_EDGE, 6, 6, 6, 6));
-				String forAct = (!isNullOrEmpty(invite.activity)) ? " for " + invite.activity : "";
-				invCard.add(wrappedCardHeader(invite.name + " invited you" + forAct));
-				int mc = max(1, invite.memberCount);
-				JLabel sizeLabel = leftLabel(plainLabel("Party size: " + mc + (mc == 1 ? " player" : " players")), 11f, SILVER);
-				invCard.add(sizeLabel);
-				addPartySkillGrid(invCard, invite.skills);
-				invCard.add(createVerticalStrut(5));
-				JPanel row = partyRow();
-				row.add(partyButton("Accept", () -> partyCommand("accept", invite.id, "")));
-				row.add(partyButton("Decline", () -> partyCommand("decline", invite.id, "")));
-				invCard.add(row);
-				addAlignedFitted(invCard);
-				gap(4);
+				addPendingPartyCard(invite, false);
 			}
-			for (Person req : snap.joinRequests)
+			for (Person request : snap.joinRequests)
 			{
-				JPanel reqCard = verticalCard(paddedBorder(GOLD_EDGE, 6, 6, 6, 6));
-				String forAct = (!isNullOrEmpty(req.activity)) ? " (" + req.activity + ")" : "";
-				reqCard.add(wrappedCardHeader(req.name + " requested to join" + forAct));
-				if (req.combat > 0)
-				{
-					JLabel cb = leftLabel(plainLabel("Combat Level: " + req.combat), BOLD, 11f, GOLD);
-					reqCard.add(cb);
-				}
-				addPartySkillGrid(reqCard, req.skills);
-				reqCard.add(createVerticalStrut(5));
-				JPanel row = partyRow();
-				row.add(partyButton("Accept", () -> partyCommand("accept_request", req.id, "")));
-				row.add(partyButton("Decline", () -> partyCommand("decline_request", req.id, "")));
-				reqCard.add(row);
-				if (!isNullOrEmpty(req.requirementWarning))
-				{
-					reqCard.add(createVerticalStrut(5));
-					JTextArea warnNote = readableText(
-						"Warning: Does not meet requirements (" + req.requirementWarning + ")");
-					warnNote.setForeground(new Color(255, 110, 110));
-					font(warnNote, BOLD, 11f);
-					warnNote.setAlignmentX(LEFT_ALIGNMENT);
-					reqCard.add(warnNote);
-				}
-				addAlignedFitted(reqCard);
-				gap(4);
+				addPendingPartyCard(request, true);
 			}
 		}
 		if (!partyStatus.isEmpty())
 		{
-			addAligned(readableText(partyStatus));
+			addNotice(partyStatus);
 		}
 		if (!lfgSessionReady.getAsBoolean() && (snap == null || !snap.inParty()))
 		{
-			addAligned(readableText("Log in with a synchronized Empire account."));
+			addNotice("Log in with a synchronized Empire account.");
 			return;
 		}
 		if (snap == null || !snap.inParty())
@@ -4112,20 +4085,20 @@ public class FederationPanel extends PluginPanel
 		}
 	}
 
-	private void renderActivePartyBody(HolyEmpirePartyClient.Snapshot snap, boolean guestView)
+	private void renderActivePartyBody(EmpirePartyClient.Snapshot snap, boolean guestView)
 	{
 		if (isPartyChatVisible() && partyChatViewedAction != null)
 		{
 			partyChatViewedAction.run();
 		}
-		JLabel code = styledLabel(plainLabel("Code: " + snap.code), BOLD, 14f, GOLD);
+		JLabel code = styledLabel("Code: " + snap.code, BOLD, 14f, GOLD);
 		addAligned(code);
 		JPanel controls = partyRow();
 		controls.add(partyButton("Copy Code", () -> {
 			try
 			{
-				java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(
-					new java.awt.datatransfer.StringSelection(snap.code), null);
+				Toolkit.getDefaultToolkit().getSystemClipboard().setContents(
+					new StringSelection(snap.code), null);
 				partyStatus = "Party code copied.";
 				refresh();
 			}
@@ -4140,13 +4113,13 @@ public class FederationPanel extends PluginPanel
 		{
 			gap(4);
 			JPanel actRow = transparentPanel(new BorderLayout(4, 0));
-			JLabel actLbl = styledLabel(plainLabel("Activity:"), BOLD, 11f, SILVER);
+			JLabel actLbl = styledLabel("Activity:", BOLD, 11f, SILVER);
 			actRow.add(actLbl, WEST);
 			List<String> ids = new ArrayList<>();
 			List<String> labels = new ArrayList<>();
 			ids.add("");
 			labels.add("None/Hidden");
-			for (Activity a : HolyEmpireLfgClient.ACTIVITIES)
+			for (Activity a : LfgClient.ACTIVITIES)
 			{
 				ids.add(a.id);
 				labels.add(a.title);
@@ -4187,7 +4160,7 @@ public class FederationPanel extends PluginPanel
 		}
 		if (shownOthers == 0)
 		{
-			addAligned(readableText("Waiting for other party members to join. Share code " + snap.code + " or invite from LFG."));
+			addNotice("Waiting for other party members to join. Share code " + snap.code + " or invite from LFG.");
 		}
 		heading("Party Chat", 14);
 		JTextArea chat = new JTextArea(String.join("\n", snap.chat), 6, 20);
@@ -4229,7 +4202,7 @@ public class FederationPanel extends PluginPanel
 	{
 		JLabel label = new JLabel("", SwingConstants.CENTER)
 		{
-			@Override protected void paintComponent(java.awt.Graphics g)
+			@Override protected void paintComponent(Graphics g)
 			{
 				BufferedImage bg = cachedSprite(bgSpriteId, this::repaint);
 				if (bg != null)
@@ -4257,9 +4230,9 @@ public class FederationPanel extends PluginPanel
 		banner.setBorder(createEmptyBorder(6, 6, 6, 6));
 		banner.setAlignmentX(LEFT_ALIGNMENT);
 		banner.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-		banner.addMouseListener(new java.awt.event.MouseAdapter()
+		banner.addMouseListener(new MouseAdapter()
 		{
-			@Override public void mouseClicked(java.awt.event.MouseEvent e)
+			@Override public void mouseClicked(MouseEvent e)
 			{
 				if (collapsedPartyMembers.contains(person.id))
 				{
@@ -4276,7 +4249,7 @@ public class FederationPanel extends PluginPanel
 		JPanel headerRow = leftPanel(new BorderLayout(6, 0));
 
 		String chapSlug = person.chapter.toLowerCase(Locale.ROOT).replace(' ', '-');
-		Icon memberIcon = "guest".equals(chapSlug) ? guestPartyIcon() : HolyEmpireAssets.chapterIcon(chapSlug);
+		Icon memberIcon = "guest".equals(chapSlug) ? guestPartyIcon() : chapterIcon(chapSlug);
 		JLabel iconBox = new JLabel(memberIcon, SwingConstants.CENTER);
 		iconBox.setPreferredSize(new Dimension(34, 34));
 		iconBox.setOpaque(false);
@@ -4288,10 +4261,10 @@ public class FederationPanel extends PluginPanel
 		identity.setOpaque(false);
 		int combat = person.state.has("combat") ? person.state.get("combat").getAsInt() : 0;
 		String nameText = person.name + (combat > 0 ? " (level-" + combat + ")" : "") + (person.leader ? " ★" : "");
-		JLabel nameLabel = leftLabel(plainLabel(nameText), BOLD, 12f, TEXT);
+		JLabel nameLabel = leftLabel(nameText, BOLD, 12f, TEXT);
 		identity.add(nameLabel);
 		String worldText = person.state.has("world") ? "World " + person.state.get("world").getAsInt() : "World —";
-		JLabel subLabel = leftLabel(plainLabel(worldText + " · " + person.chapter), 11f, "Guest".equals(person.chapter) ? new Color(180, 195, 220) : SILVER);
+		JLabel subLabel = leftLabel(worldText + " · " + person.chapter, 11f, "Guest".equals(person.chapter) ? new Color(180, 195, 220) : SILVER);
 		identity.add(subLabel);
 		headerRow.add(identity, CENTER);
 
@@ -4416,19 +4389,19 @@ public class FederationPanel extends PluginPanel
 			}
 			catch (RuntimeException ignored) {}
 		}
-		JLabel label = new JLabel(text, SwingConstants.LEFT);
-		label.setFont(FontManager.getRunescapeSmallFont());
-		label.setForeground(color);
-		label.setToolTipText(tooltip);
-		applyCachedSprite(label, orbSprite, 16);
-		return label;
+		return partyOrbValueStat(text, orbSprite, tooltip, color);
 	}
 
 	private JLabel partyOrbValueStat(String text, int spriteId, String tooltip)
 	{
+		return partyOrbValueStat(text, spriteId, tooltip, TEXT);
+	}
+
+	private JLabel partyOrbValueStat(String text, int spriteId, String tooltip, Color color)
+	{
 		JLabel label = new JLabel(text, SwingConstants.LEFT);
 		label.setFont(FontManager.getRunescapeSmallFont());
-		label.setForeground(TEXT);
+		label.setForeground(color);
 		label.setToolTipText(tooltip);
 		applyCachedSprite(label, spriteId, 16);
 		return label;
@@ -4527,7 +4500,7 @@ public class FederationPanel extends PluginPanel
 		final BufferedImage skillImg = lfgIcons.getSkillImage(skill, false);
 		JPanel tile = new JPanel()
 		{
-			@Override protected void paintComponent(java.awt.Graphics g)
+			@Override protected void paintComponent(Graphics g)
 			{
 				super.paintComponent(g);
 				Graphics2D g2 = (Graphics2D) g.create();
@@ -4613,7 +4586,7 @@ public class FederationPanel extends PluginPanel
 			// Equipment: Hub Party Panel 3x5 paper-doll on OSRS_BAG_BG with dark metallic connecting bars
 			JPanel grid = new JPanel(new GridLayout(5, 3, 12, 8))
 			{
-				@Override protected void paintComponent(java.awt.Graphics g)
+				@Override protected void paintComponent(Graphics g)
 				{
 					super.paintComponent(g);
 					Graphics2D g2 = (Graphics2D) g.create();
@@ -4657,7 +4630,7 @@ public class FederationPanel extends PluginPanel
 					grid.add(new JLabel());
 					continue;
 				}
-				net.runelite.api.EquipmentInventorySlot e = net.runelite.api.EquipmentInventorySlot.valueOf(slot);
+				EquipmentInventorySlot e = EquipmentInventorySlot.valueOf(slot);
 				String niceName = slot.substring(0, 1) + slot.substring(1).toLowerCase(Locale.ROOT);
 				grid.add(partyEquipmentSlot(slots, e.getSlotIdx(), niceName, equipmentPlaceholderSprite(slot)));
 			}
@@ -4672,7 +4645,7 @@ public class FederationPanel extends PluginPanel
 			Set<String> active = new HashSet<>();
 			if (person.state.has("prayers"))
 			{
-				for (com.google.gson.JsonElement p : person.state.getAsJsonArray("prayers"))
+				for (JsonElement p : person.state.getAsJsonArray("prayers"))
 				{
 					active.add(p.getAsString());
 				}
@@ -4681,7 +4654,7 @@ public class FederationPanel extends PluginPanel
 			boolean hasUnlockedList = person.state.has("unlocked_prayers");
 			if (hasUnlockedList)
 			{
-				for (com.google.gson.JsonElement p : person.state.getAsJsonArray("unlocked_prayers"))
+				for (JsonElement p : person.state.getAsJsonArray("unlocked_prayers"))
 				{
 					unlocked.add(p.getAsString());
 				}
@@ -4776,18 +4749,18 @@ public class FederationPanel extends PluginPanel
 		String target = globalSearch.getText().trim();
 		List<String> privateMatches =
 			officerSettingsEligible && banCacheFresh()
-				? FederationRecruitmentGuard.matchingChapters(banDirectory, target)
+				? RecruitmentGuard.matchingChapters(banDirectory, target)
 				: emptyList();
 		boolean rostered = members.containsKey(normalize(target));
 		List<String> localMatches =
 			rostered ? emptyList() : banRegistry.matches(target);
-		boolean publicMatch = FederationPublicBanWarnings.matches(target, publicBanHashes, members);
+		boolean publicMatch = PublicBanWarnings.matches(target, publicBanHashes, members);
 		String warningText =
 			!privateMatches.isEmpty()
-				? FederationRecruitmentGuard.warningText(target, privateMatches, true)
+				? RecruitmentGuard.warningText(target, privateMatches, true)
 			: !localMatches.isEmpty()
-				? FederationRecruitmentGuard.warningText(target, localMatches, true)
-			: publicMatch ? FederationPublicBanWarnings.publicWarningText(target)
+				? RecruitmentGuard.warningText(target, localMatches, true)
+			: publicMatch ? PublicBanWarnings.publicWarningText(target)
 						  : null;
 		if (warningText != null)
 		{
@@ -4798,7 +4771,7 @@ public class FederationPanel extends PluginPanel
 		}
 		if (!query.isEmpty() && !members.isEmpty())
 		{
-			List<String> matches = HolyEmpireRosterIndex.searchLinked(members, chapters, query);
+			List<String> matches = RosterIndex.searchLinked(members, chapters, query);
 			heading("Global results · " + matches.size(), 12);
 			for (int i = 0; i < min(matches.size(), SEARCH_PREVIEW_LIMIT); i++)
 			{
@@ -4815,7 +4788,7 @@ public class FederationPanel extends PluginPanel
 			}
 		}
 		heading("Chapters of the Holy Empire", 13);
-		for (Chapter info : HolyEmpireChapterCatalog.ORDERED)
+		for (Chapter info : ChapterCatalog.ORDERED)
 		{
 			final String clan = info.name;
 			List<ChapterMember> roster =
@@ -4828,14 +4801,14 @@ public class FederationPanel extends PluginPanel
 			chapter.setBorder(paddedBorder(GOLD_EDGE, 6, 7, 6, 7));
 
 			JLabel chapterIcon =
-				new JLabel(HolyEmpireAssets.chapterIcon(info.iconKey, info.iconSha256));
+				new JLabel(chapterIcon(info.iconKey, info.iconSha256));
 			chapterIcon.setName("holyEmpireChapterIcon:" + clan);
 			chapter.add(chapterIcon, WEST);
 
 			JPanel lines = transparentVerticalPanel();
 			JLabel title = named(plainLabel(clan), "holyEmpireChapterTitle:" + clan);
 			title.setFont(
-				title.getFont().deriveFont(BOLD, HolyEmpireTheme.CHAPTER_NAME_FONT_SIZE_PT));
+				title.getFont().deriveFont(BOLD, EmpireTheme.CHAPTER_NAME_FONT_SIZE_PT));
 			title.setAlignmentX(LEFT_ALIGNMENT);
 			JLabel subtitle = named(plainLabel(info.subtitle()), "holyEmpireChapterDescription:" + clan);
 			subtitle.setForeground(MUTED);
@@ -4866,11 +4839,11 @@ public class FederationPanel extends PluginPanel
 			content.add(createVerticalStrut(5));
 		}
 		String total = String.format(Locale.ROOT, "%,d", members.size());
-		String full = total + " players · " + HolyEmpireChapterCatalog.ORDERED.size() +
+		String full = total + " players · " + ChapterCatalog.ORDERED.size() +
 					  " chapters · " + chapters.size() + " WOM rosters" +
 					  (cachedStale ? " · WOM cached" : "");
 		setHtmlStatus(full, "<html>" + total + " players · " +
-								HolyEmpireChapterCatalog.ORDERED.size() + " chapters<br>" +
+								ChapterCatalog.ORDERED.size() + " chapters<br>" +
 								chapters.size() + " WOM rosters" +
 								(cachedStale ? " · WOM cached" : "") + "</html>");
 	}
@@ -4887,15 +4860,15 @@ public class FederationPanel extends PluginPanel
 	private void addRankRow(ChapterMember member)
 	{
 		JPanel row = named(new JPanel(new BorderLayout(5, 1)), "holyEmpireRosterRow:" + member.name);
-		HolyEmpireTheme.styleRow(row, HolyEmpireRankDisplay.isEmperor(member.name), false);
+		styleRow(row, isEmperor(member.name), false);
 		JLabel name = plainLabel(member.name);
 		font(name, BOLD);
-		name.setForeground(HolyEmpireRankDisplay.isEmperor(member.name) ? HolyEmpireRankDisplay.GOLD
+		name.setForeground(isEmperor(member.name) ? RankDisplay.GOLD
 																		: TEXT);
-		JLabel rank = named(plainLabel(HolyEmpireRankDisplay.title(member)), "holyEmpireRank:" + member.name);
-		rank.setIcon(HolyEmpireRankDisplay.icon(member));
+		JLabel rank = named(plainLabel(RankDisplay.title(member)), "holyEmpireRank:" + member.name);
+		rank.setIcon(RankDisplay.icon(member));
 		rank.setIconTextGap(4);
-		rank.setForeground(HolyEmpireRankDisplay.titleColor(member));
+		rank.setForeground(RankDisplay.titleColor(member));
 		// Keep the existing name and rank components directly on the row:
 		// accessibility and plugin UI consumers depend on that structure.
 		row.add(name, WEST);
@@ -4913,17 +4886,17 @@ public class FederationPanel extends PluginPanel
 	private void showChapter()
 	{
 		String clan = selectedChapter;
-		Chapter info = HolyEmpireChapterCatalog.get(clan);
+		Chapter info = ChapterCatalog.get(clan);
 		chapterTitle.setText(clan);
 		chapterTitle.setIcon(
-			info == null ? null : HolyEmpireAssets.chapterIcon(info.iconKey, info.iconSha256));
+			info == null ? null : chapterIcon(info.iconKey, info.iconSha256));
 		chapterTitle.setIconTextGap(7);
 		if (info != null && !info.hasWomRoster())
 		{
 			heading("Roster unavailable", 12);
 			addAligned(new JLabel("Wise Old Man group not configured."));
 			setHtmlStatus(clan + " · awaiting WOM group ID",
-						  "<html>" + SwingTextSafety.escapeHtml(clan) +
+						  "<html>" + escapeHtml(clan) +
 							  "<br>Awaiting WOM group ID</html>");
 			return;
 		}
@@ -4931,9 +4904,9 @@ public class FederationPanel extends PluginPanel
 			chapters.getOrDefault(clan, emptyList());
 		List<ChapterMember> sorted = new ArrayList<>(all);
 		// Also reorder central/cached rosters that were produced before this override.
-		sorted.sort(Comparator.comparingInt(m -> HolyEmpireRankDisplay.isEmperor(m.name) ? 0 : 1));
+		sorted.sort(Comparator.comparingInt(m -> isEmperor(m.name) ? 0 : 1));
 		List<ChapterMember> filtered =
-			HolyEmpireRosterIndex.searchChapter(sorted, chapterSearch.getText(), members, chapters);
+			RosterIndex.searchChapter(sorted, chapterSearch.getText(), members, chapters);
 		heading("Roster · " + filtered.size() + " / " + all.size(), 12);
 		if (filtered.isEmpty())
 		{
@@ -4944,7 +4917,7 @@ public class FederationPanel extends PluginPanel
 			addRankRow(member);
 		}
 		setHtmlStatus(clan + " · WOM rank order" + (cachedStale ? " · cached" : ""),
-					  "<html>" + SwingTextSafety.escapeHtml(clan) + "<br>WOM rank order" +
+					  "<html>" + escapeHtml(clan) + "<br>WOM rank order" +
 						  (cachedStale ? " · cached" : "") + "</html>");
 	}
 
@@ -4953,14 +4926,14 @@ public class FederationPanel extends PluginPanel
 		return normalize(name).contains(normalize(query));
 	}
 
-	private List<FederationBanDirectoryClient.Entry> filteredBans(String chapter, String query)
+	private List<Entry> filteredBans(String chapter, String query)
 	{
 		if (banDirectory == null)
 		{
 			return emptyList();
 		}
-		List<FederationBanDirectoryClient.Entry> selected = new ArrayList<>();
-		for (FederationBanDirectoryClient.Entry entry : sortedBanEntries)
+		List<Entry> selected = new ArrayList<>();
+		for (Entry entry : sortedBanEntries)
 		{
 			if ((chapter == null || chapter.equals(entry.chapter)) &&
 				banNameMatches(entry.name, query))
@@ -4972,15 +4945,15 @@ public class FederationPanel extends PluginPanel
 		return selected;
 	}
 
-	private void addBanEntry(FederationBanDirectoryClient.Entry entry, boolean showChapter)
+	private void addBanEntry(Entry entry, boolean showChapter)
 	{
 		JPanel row = named(new JPanel(new BorderLayout(4, 1)), "holyEmpireBanEntry");
-		HolyEmpireTheme.styleRow(row, false, true);
-		JLabel name = styledLabel(plainLabel(entry.name), BOLD, TEXT);
+		styleRow(row, false, true);
+		JLabel name = styledLabel(entry.name, BOLD, TEXT);
 		row.add(name, WEST);
-		JLabel details = styledLabel(plainLabel(
+		JLabel details = styledLabel(
 			(showChapter ? entry.chapter + " · " : "") +
-			(entry.identityStatus.equals("tracked") ? "WOM tracked" : "Name not yet tracked")), 10f, MUTED);
+			(entry.identityStatus.equals("tracked") ? "WOM tracked" : "Name not yet tracked"), 10f, MUTED);
 		JPanel metadata = transparentVerticalPanel();
 		metadata.add(details);
 		if (!entry.category.isEmpty())
@@ -5006,7 +4979,7 @@ public class FederationPanel extends PluginPanel
 			banDirectory != null && banReasonClearAction != null &&
 			!entry.category.isEmpty() && banReasonClearAuthorized.test(entry))
 		{
-			FederationBanDirectoryClient.Chapter chapter =
+			BanDirectoryClient.Chapter chapter =
 				banDirectory.chapters.get(entry.chapter);
 			if (chapter != null)
 			{
@@ -5022,7 +4995,7 @@ public class FederationPanel extends PluginPanel
 
 	private static String eventDate(Instant date)
 	{
-		return java.time.format.DateTimeFormatter
+		return DateTimeFormatter
 			.ofPattern("EEE, MMM d · h:mm a z", Locale.getDefault())
 			.withZone(ZoneId.systemDefault())
 			.format(date);
@@ -5045,13 +5018,13 @@ public class FederationPanel extends PluginPanel
 	}
 
 	/** Mix only public Empire events with the privately authenticated native chapter. */
-	private List<DiscordEventsClient.Event> visibleEvents()
+	private List<Event> visibleEvents()
 	{
-		List<DiscordEventsClient.Event> entries = new ArrayList<>();
+		List<Event> entries = new ArrayList<>();
 		if (eventFeed != null)
 		{
 			// Discord's official scheduled-event list is always Empire-wide.
-			for (DiscordEventsClient.Event event : eventFeed.events)
+			for (Event event : eventFeed.events)
 			{
 				if ("empire".equals(event.scope))
 				{
@@ -5061,7 +5034,7 @@ public class FederationPanel extends PluginPanel
 		}
 		if (eventMemberConnected)
 		{
-			for (DiscordEventsClient.Event event : chapterEventFeed)
+			for (Event event : chapterEventFeed)
 			{
 				if ("chapter".equals(event.scope) &&
 					("*".equals(activeEventChapter) || activeEventChapter.equals(event.chapter)))
@@ -5173,10 +5146,10 @@ public class FederationPanel extends PluginPanel
 		}
 		content.add(createVerticalStrut(6));
 
-		List<DiscordEventsClient.Event> entries = visibleEvents();
+		List<Event> entries = visibleEvents();
 		Instant now = Instant.now();
-		List<DiscordEventsClient.Event> upcoming = EventHistory.current(entries, now);
-		for (DiscordEventsClient.Event event : entries)
+		List<Event> upcoming = EventHistory.current(entries, now);
+		for (Event event : entries)
 		{
 			if (trackingEvent(event.id) &&
 				upcoming.stream().noneMatch(item -> item.id.equals(event.id)))
@@ -5188,13 +5161,13 @@ public class FederationPanel extends PluginPanel
 			attendanceReport.eventId.equals(trackedAttendanceEvent.id) &&
 			upcoming.stream().noneMatch(e -> e.id.equals(trackedAttendanceEvent.id)))
 			upcoming.add(trackedAttendanceEvent);
-		List<DiscordEventsClient.Event> history = EventHistory.past(entries, now, eventHistoryDays);
+		List<Event> history = EventHistory.past(entries, now, eventHistoryDays);
 		history.removeIf(event -> trackingEvent(event.id));
 		if (upcoming.isEmpty() && !eventsLoading && !chapterEventsLoading)
 		{
 			addAligned(plainLabel("No upcoming events loaded."));
 		}
-		for (DiscordEventsClient.Event event : upcoming)
+		for (Event event : upcoming)
 		{
 			addEventCard(event, false);
 		}
@@ -5209,8 +5182,8 @@ public class FederationPanel extends PluginPanel
 		window.setName("holyEmpireEventHistoryWindow");
 		addAligned(window);
 		content.add(createVerticalStrut(6));
-		List<DiscordEventsClient.Event> entries = visibleEvents();
-		List<DiscordEventsClient.Event> history =
+		List<Event> entries = visibleEvents();
+		List<Event> history =
 			EventHistory.past(entries, Instant.now(), eventHistoryDays);
 		history.removeIf(event -> trackingEvent(event.id));
 		if (history.isEmpty() && !eventsLoading && !chapterEventsLoading)
@@ -5222,7 +5195,7 @@ public class FederationPanel extends PluginPanel
 		{
 			addAligned(plainLabel("Loading past events..."));
 		}
-		for (DiscordEventsClient.Event event : history)
+		for (Event event : history)
 		{
 			addEventCard(event, true);
 		}
@@ -5249,7 +5222,7 @@ public class FederationPanel extends PluginPanel
 			(end == null || now.isBefore(end));
 	}
 
-	private void addEventCard(DiscordEventsClient.Event event, boolean historical)
+	private void addEventCard(Event event, boolean historical)
 	{
 		String cacheKey = (historical ? "past:" : "next:") + event.scope + ":" + event.id;
 		String collapseKey = event.scope + ":" + event.id;
@@ -5400,9 +5373,9 @@ public class FederationPanel extends PluginPanel
 					fitEventCardHeight(card);
 					repaintLayout(card);
 				};
-				card.addComponentListener(new java.awt.event.ComponentAdapter()
+				card.addComponentListener(new ComponentAdapter()
 				{
-					@Override public void componentResized(java.awt.event.ComponentEvent event)
+					@Override public void componentResized(ComponentEvent event)
 					{
 						fit.run();
 					}
@@ -5447,7 +5420,7 @@ public class FederationPanel extends PluginPanel
 			font(location, location.getFont().getSize2D() + 2f);
 			// JTextArea defaults can indent text compared to JLabel.
 			// Clear both margin and border so Location and date share x=0.
-			location.setMargin(new java.awt.Insets(0, 0, 0, 0));
+			location.setMargin(new Insets(0, 0, 0, 0));
 			location.setBorder(createEmptyBorder());
 			fitEventText(location, titleWidth);
 			location.setAlignmentX(LEFT_ALIGNMENT);
@@ -5484,7 +5457,7 @@ public class FederationPanel extends PluginPanel
 			link.putClientProperty("holyEmpireEventURL", event.url);
 			link.setToolTipText(chapter ? "Open the announcement in its chapter's Discord channel"
 										: "Open the official Discord scheduled event to RSVP");
-			link.addActionListener(e -> net.runelite.client.util.LinkBrowser.browse(event.url));
+			link.addActionListener(e -> LinkBrowser.browse(event.url));
 			details.add(createVerticalStrut(5));
 			if (chapter)
 			{
@@ -5521,16 +5494,16 @@ public class FederationPanel extends PluginPanel
 			JButton toggle = named(button(collapsedLabel + " ▼", false), "holyEmpireEventRsvpOpen:" + event.id);
 			if ("going".equals(event.myRsvp))
 			{
-				HolyEmpireTheme.accentBorder(toggle, RSVP_GOING_EDGE);
+				accentBorder(toggle, RSVP_GOING_EDGE);
 			}
 			else if ("declined".equals(event.myRsvp))
 			{
-				HolyEmpireTheme.accentBorder(toggle, RSVP_DECLINED_EDGE);
+				accentBorder(toggle, RSVP_DECLINED_EDGE);
 			}
 			toggle.setToolTipText("View chapter RSVP choices");
 			leftWidth(toggle, 34);
 			addSpaced(details, 6, toggle);
-			JPanel actions = named(new JPanel(new java.awt.GridLayout(2, 2, 3, 3)), "holyEmpireEventRsvpOptions:" + event.id);
+			JPanel actions = named(new JPanel(new GridLayout(2, 2, 3, 3)), "holyEmpireEventRsvpOptions:" + event.id);
 			actions.setOpaque(false);
 			String[] choices = {"going", "maybe", "declined", "clear"};
 			String[] labels = {"Going", "Maybe", "Can't Go", "Clear RSVP"};
@@ -5570,8 +5543,6 @@ public class FederationPanel extends PluginPanel
 		}
 		// No new event attendance session may start until one hour before its
 		// scheduled start. An already running tracker may always be stopped.
-		boolean trackingThisEvent = attendanceReport != null && attendanceReport.running &&
-			event.id.equals(attendanceReport.eventId);
 		boolean attendanceWindow = eventAttendanceWindow(
 			event.start, event.end, Instant.now());
 		if (!historical && viewingAttendance() && attendanceStart != null)
@@ -5599,7 +5570,7 @@ public class FederationPanel extends PluginPanel
 				else
 				{
 					// Headless tests cannot display the production modal dialog.
-					if (java.awt.GraphicsEnvironment.isHeadless())
+					if (GraphicsEnvironment.isHeadless())
 					{
 						attendanceMinimumMinutes.setValue(10);
 						trackedAttendanceEvent = event;
@@ -5617,7 +5588,7 @@ public class FederationPanel extends PluginPanel
 						JOptionPane.QUESTION_MESSAGE) != JOptionPane.OK_OPTION)
 						return;
 					try { minimumInput.commitEdit(); }
-					catch (java.text.ParseException invalid) { return; }
+					catch (ParseException invalid) { return; }
 					int minutes = ((Number)minimumInput.getValue()).intValue();
 					if (minutes < 0 || minutes > 120) return;
 					attendanceMinimumMinutes.setValue(minutes);
@@ -5658,9 +5629,9 @@ public class FederationPanel extends PluginPanel
 		}
 		// Refit the cards when RuneLite's sidebar is resized.
 		final int[] lastTextWidth = {-1};
-		card.addComponentListener(new java.awt.event.ComponentAdapter()
+		card.addComponentListener(new ComponentAdapter()
 		{
-			@Override public void componentResized(java.awt.event.ComponentEvent e)
+			@Override public void componentResized(ComponentEvent e)
 			{
 				Insets insets = card.getInsets();
 				int width = card.getWidth() - insets.left - insets.right;
@@ -5724,7 +5695,7 @@ public class FederationPanel extends PluginPanel
 			String message = communicationsError == null
 								 ? "Loading announcements..."
 								 : "Empire announcements are temporarily unavailable.";
-			addAligned(readableText(message));
+			addNotice(message);
 			setStatus(message, "Announcements unavailable");
 			return;
 		}
@@ -5752,7 +5723,7 @@ public class FederationPanel extends PluginPanel
 			fullWidth(title, title.getFontMetrics(title.getFont()).getHeight() * titleRows + 10);
 			title.setAlignmentX(LEFT_ALIGNMENT);
 			card.add(title);
-			String date = java.time.format.DateTimeFormatter
+			String date = DateTimeFormatter
 							  .ofPattern("MMM d, yyyy · h:mm a z", Locale.getDefault())
 							  .withZone(ZoneId.systemDefault())
 							  .format(Instant.ofEpochSecond(notice.createdAt));
@@ -5779,7 +5750,7 @@ public class FederationPanel extends PluginPanel
 				JButton open = named(button("View Discord Post", false), "holyEmpireAnnouncementDiscordPost:" + notice.id);
 				open.setAlignmentX(LEFT_ALIGNMENT);
 				open.addActionListener(
-					e -> net.runelite.client.util.LinkBrowser.browse(notice.discordUrl));
+					e -> LinkBrowser.browse(notice.discordUrl));
 				card.add(open);
 			}
 			JLabel author = named(plainLabel("Posted by " + notice.postedBy), "holyEmpireAnnouncementPoster:" + notice.id);
@@ -5810,7 +5781,7 @@ public class FederationPanel extends PluginPanel
 		font(heading, BOLD, 12f);
 		heading.setAlignmentX(LEFT_ALIGNMENT);
 		controls.add(heading);
-		JPanel buttons = transparentPanel(new java.awt.GridLayout(1, 2, 5, 0));
+		JPanel buttons = transparentPanel(new GridLayout(1, 2, 5, 0));
 		JButton edit = named(button("Edit", false), "holyEmpireAnnouncementEdit:" + notice.id);
 		edit.addActionListener(e -> editAnnouncement(notice));
 		JButton remove = named(button("Remove", true), "holyEmpireAnnouncementRemove:" + notice.id);
@@ -5918,7 +5889,7 @@ public class FederationPanel extends PluginPanel
 				"Chapter Command: all verified Primarchs and Chapter Masters; "
 				+ "All Admins: all chapter administrators; Empire-Wide: all members");
 			font(broadcastAudience, BOLD, 16f);
-			broadcastAudience.setBackground(HolyEmpireTheme.SELECTED);
+			broadcastAudience.setBackground(EmpireTheme.SELECTED);
 			broadcastAudience.setForeground(TEXT);
 			broadcastAudience.setBorder(paddedBorder(GOLD_EDGE, 2, 5, 5, 5, 5));
 			addAligned(broadcastAudience, 42);
@@ -6092,9 +6063,9 @@ public class FederationPanel extends PluginPanel
 		content.add(createVerticalStrut(12));
 	}
 
-	static boolean meetsAttendanceMinimum(HolyEmpireAttendanceTracker.Entry entry, int minutes)
+	static boolean meetsAttendanceMinimum(AttendanceTracker.Entry entry, int minutes)
 	{
-		return entry.ticks * HolyEmpireAttendanceTracker.GAME_TICK_MILLIS >= (long)max(0, minutes) * 60_000L;
+		return entry.ticks * AttendanceTracker.GAME_TICK_MILLIS >= (long)max(0, minutes) * 60_000L;
 	}
 
 	static SpinnerNumberModel attendanceMinimumModel()
@@ -6123,14 +6094,14 @@ public class FederationPanel extends PluginPanel
 		{
 			attendanceMinimumMinutes.commitEdit();
 		}
-		catch (java.text.ParseException invalid)
+		catch (ParseException invalid)
 		{
 			// Keep the last valid value rather than accepting an invalid duration.
 		}
 		return ((Number)attendanceMinimumMinutes.getValue()).intValue();
 	}
 
-	void setAttendanceMinimumAction(java.util.function.IntConsumer action)
+	void setAttendanceMinimumAction(IntConsumer action)
 	{
 		attendanceMinimumChanged = action;
 	}
@@ -6174,10 +6145,10 @@ public class FederationPanel extends PluginPanel
 			showingManualAttendanceHistory = true;
 			requestManualAttendanceHistory();
 		});
-		javax.swing.ButtonGroup attendanceViews = new javax.swing.ButtonGroup();
+		ButtonGroup attendanceViews = new ButtonGroup();
 		attendanceViews.add(currentTab);
 		attendanceViews.add(historyTab);
-		JPanel attendanceTabs = named(new JPanel(new java.awt.GridLayout(1, 2, 6, 0)), "holyEmpireManualAttendanceTabs");
+		JPanel attendanceTabs = named(new JPanel(new GridLayout(1, 2, 6, 0)), "holyEmpireManualAttendanceTabs");
 		attendanceTabs.setOpaque(false);
 		fullWidth(attendanceTabs, 40);
 		attendanceTabs.add(currentTab);
@@ -6253,18 +6224,18 @@ public class FederationPanel extends PluginPanel
 	private void showManualAttendanceHistory()
 	{
 		if (manualAttendanceHistoryStatus != null)
-			addAligned(readableText(manualAttendanceHistoryStatus));
+			addNotice(manualAttendanceHistoryStatus);
 		if (attendanceCopyStatus != null)
-			addAligned(readableText(attendanceCopyStatus));
+			addNotice(attendanceCopyStatus);
 		if (manualAttendanceHistory.isEmpty() && manualAttendanceHistoryStatus == null)
-			addAligned(readableText("No attendance logged in history."));
+			addNotice("No attendance logged in history.");
 		for (ManualEntry entry : manualAttendanceHistory)
 		{
 			heading("#" + entry.number + " · " + entry.title, 14);
-			String date = java.time.format.DateTimeFormatter.ofPattern("MMM d, uuuu HH:mm")
+			String date = DateTimeFormatter.ofPattern("MMM d, uuuu HH:mm")
 				.withZone(ZoneId.systemDefault())
 				.format(Instant.ofEpochSecond(entry.endedAt));
-			addAligned(readableText("Taken by: " + entry.host + " · " + date));
+			addNotice("Taken by: " + entry.host + " · " + date);
 			JButton copyId = named(button("Copy Report ID", false), "holyEmpireManualAttendanceCopy:" + entry.number);
 			copyId.addActionListener(e -> copyAttendanceText(Integer.toString(entry.number)));
 			addAligned(copyId);
@@ -6292,11 +6263,11 @@ public class FederationPanel extends PluginPanel
 		Previous prior =
 			attendancePrior != null && attendancePrior.eventId.equals(report.eventId)
 				? attendancePrior : null;
-		List<HolyEmpireAttendanceCumulative.Member> members =
-			HolyEmpireAttendanceCumulative.forDisplay(prior, report);
+		List<AttendanceCumulative.Member> members =
+			AttendanceCumulative.forDisplay(prior, report);
 		int qualified = 0;
 		long totalSeconds = 0;
-		for (HolyEmpireAttendanceCumulative.Member item : members)
+		for (AttendanceCumulative.Member item : members)
 		{
 			if (item.meets(minimum)) qualified++;
 			totalSeconds += item.seconds();
@@ -6356,7 +6327,7 @@ public class FederationPanel extends PluginPanel
 			int count = met ? qualified : members.size() - qualified;
 			heading((met ? "Met minimum" : "Below minimum") + " (" + count + ")", 13);
 			String chapterName = "";
-			for (HolyEmpireAttendanceCumulative.Member entry : members)
+			for (AttendanceCumulative.Member entry : members)
 			{
 				if (entry.meets(minimum) != met) continue;
 				if (shown++ >= 100)
@@ -6394,7 +6365,7 @@ public class FederationPanel extends PluginPanel
 			copyList.addActionListener(
 				e
 				-> copyAttendanceList(
-					HolyEmpireAttendanceReportClient.formatLocal(report, attendanceNumber)));
+					AttendanceReportClient.formatLocal(report, attendanceNumber)));
 			addAligned(copyList);
 			if (!isNullOrEmpty(attendanceCopyStatus))
 			{
@@ -6540,7 +6511,7 @@ public class FederationPanel extends PluginPanel
 		}
 		if (ov == null)
 		{
-			addAligned(readableText(pointsLoading ? "Loading synchronized chapter points..." : "Click Refresh Points to load chapter ledger."));
+			addNotice(pointsLoading ? "Loading synchronized chapter points..." : "Click Refresh Points to load chapter ledger.");
 			return;
 		}
 		if (ov.pendingCount > 0)
@@ -6549,7 +6520,7 @@ public class FederationPanel extends PluginPanel
 			JPanel promoBanner = new JPanel(new BorderLayout());
 			promoBanner.setBackground(new Color(66, 52, 20));
 			promoBanner.setBorder(paddedBorder(GOLD, 1, 5, 7, 5, 7));
-			JLabel promoLbl = styledLabel(plainLabel("★ " + ov.pendingCount + " member(s) pending promotion"), BOLD, 12f, GOLD);
+			JLabel promoLbl = styledLabel("★ " + ov.pendingCount + " member(s) pending promotion", BOLD, 12f, GOLD);
 			promoBanner.add(promoLbl, CENTER);
 			addAligned(promoBanner, 30);
 		}
@@ -6559,14 +6530,14 @@ public class FederationPanel extends PluginPanel
 		heading("Award Attendance Points", 14);
 		if (ov.reports.isEmpty())
 		{
-			addAligned(readableText("No recent archived attendance reports found for your chapter."));
+			addNotice("No recent archived attendance reports found for your chapter.");
 		}
 		else
 		{
 			String[] reportLabels = new String[ov.reports.size()];
 			for (int i = 0; i < ov.reports.size(); i++)
 			{
-				HolyEmpirePointsClient.ReportEntry r = ov.reports.get(i);
+				PointsClient.ReportEntry r = ov.reports.get(i);
 				reportLabels[i] = "#" + r.number + " " + r.title + " (" + r.attendees + ")" + (r.awarded ? " [Awarded]" : "");
 			}
 			JComboBox<String> reportBox = new JComboBox<>(reportLabels);
@@ -6585,7 +6556,7 @@ public class FederationPanel extends PluginPanel
 				try { amt = Integer.parseInt(pointsAwardAmountField.getText().trim()); }
 				catch (NumberFormatException ex) { failPointsOverview("Enter a valid point amount (1-10000)."); return; }
 				if (amt < 1 || amt > 10000) { failPointsOverview("Point amount must be 1-10000."); return; }
-				HolyEmpirePointsClient.ReportEntry chosen = ov.reports.get(idx);
+				PointsClient.ReportEntry chosen = ov.reports.get(idx);
 				pointsLoading = true;
 				pointsStatus = "Awarding " + amt + " pts for Report #" + chosen.number + "...";
 				refresh();
@@ -6628,13 +6599,13 @@ public class FederationPanel extends PluginPanel
 		if (!needle.isEmpty())
 		{
 			linkedMatches = new HashSet<>();
-			for (String linkedName : HolyEmpireRosterIndex.searchLinked(members, chapters, rawQuery))
+			for (String linkedName : RosterIndex.searchLinked(members, chapters, rawQuery))
 			{
 				linkedMatches.add(normalize(linkedName));
 			}
 		}
-		List<HolyEmpirePointsClient.MemberEntry> filtered = new ArrayList<>();
-		for (HolyEmpirePointsClient.MemberEntry m : ov.members)
+		List<PointsClient.MemberEntry> filtered = new ArrayList<>();
+		for (PointsClient.MemberEntry m : ov.members)
 		{
 			if (needle.isEmpty())
 			{
@@ -6660,24 +6631,24 @@ public class FederationPanel extends PluginPanel
 		int limit = min(filtered.size(), max(pointsVisibleLimit, ov.pendingCount));
 		for (int i = 0; i < limit; i++)
 		{
-			HolyEmpirePointsClient.MemberEntry m = filtered.get(i);
+			PointsClient.MemberEntry m = filtered.get(i);
 			ChapterMember cm = chapterRosterByKey.get(normalize(m.rsn));
 			JPanel card = verticalPanel();
 			card.setBackground(m.promote ? new Color(62, 50, 22) : PANEL);
 			card.setBorder(paddedBorder(m.promote ? GOLD : SILVER_EDGE, 1, 5, 6, 5, 6));
 			card.setAlignmentX(LEFT_ALIGNMENT);
 			JPanel topRow = leftPanel(new BorderLayout(4, 0));
-			Icon rankIc = HolyEmpireRankDisplay.isEmperor(m.rsn)
-				? HolyEmpireAssets.emperorIcon()
-				: HolyEmpireAssets.rankIcon(m.rawRank);
-			JLabel nameLbl = styledLabel(plainLabel(m.rsn), BOLD, 12f, m.promote ? GOLD : TEXT);
+			Icon rankIc = isEmperor(m.rsn)
+				? EmpireAssets.emperorIcon()
+				: EmpireAssets.rankIcon(m.rawRank);
+			JLabel nameLbl = styledLabel(m.rsn, BOLD, 12f, m.promote ? GOLD : TEXT);
 			if (rankIc != null)
 			{
 				nameLbl.setIcon(rankIc);
 				nameLbl.setIconTextGap(5);
 			}
 			topRow.add(nameLbl, CENTER);
-			JLabel ptsBadge = styledLabel(plainLabel(m.points + " pts"), BOLD, 12f, GOLD);
+			JLabel ptsBadge = styledLabel(m.points + " pts", BOLD, 12f, GOLD);
 			topRow.add(ptsBadge, EAST);
 			card.add(topRow);
 			if (cm != null && cm.alt)
@@ -6758,7 +6729,7 @@ public class FederationPanel extends PluginPanel
 		}
 		if (chapterConfigLoading && chapterConfigData == null)
 		{
-			addAligned(readableText("Loading your chapter configuration..."));
+			addNotice("Loading your chapter configuration...");
 			return;
 		}
 
@@ -6822,30 +6793,27 @@ public class FederationPanel extends PluginPanel
 		}));
 		addAligned(rankBtns);
 
-		// --- Section 2: Recruitment Tracking ---
-		gap(10);
-		heading("Recruitment Tracking", 15);
-		addAligned(readableText("Discord Channel ID where recruitment posts for your chapter are sent (leave blank to disable)."));
-		addAligned(cfgRecruitmentChannel, 26);
-		gap(3);
-		addAligned(partyButton("Save Recruitment Channel", () -> {
-			if (chapterRecruitmentSaver == null) return;
-			chapterConfigStatus = "Saving recruitment channel...";
-			refresh();
-			chapterRecruitmentSaver.accept(cfgRecruitmentChannel.getText().trim());
-		}));
+		addChannelSetting("Recruitment Tracking", "Recruitment Channel",
+			"Discord Channel ID where recruitment posts for your chapter are sent (leave blank to disable).",
+			cfgRecruitmentChannel, () -> chapterRecruitmentSaver);
+		addChannelSetting("Attendance Tracking", "Attendance Channel",
+			"Discord Channel ID for automatic chapter attendance reports on Empire and Chapter events (not manual attendance). Posts only when your chapter has members meeting the minimum time.",
+			cfgAttendanceChannel, () -> chapterAttendanceSaver);
+	}
 
-		// --- Section 3: Attendance Tracking ---
+	private void addChannelSetting(String title, String label, String description,
+		JTextField field, java.util.function.Supplier<Consumer<String>> saver)
+	{
 		gap(10);
-		heading("Attendance Tracking", 15);
-		addAligned(readableText("Discord Channel ID for automatic chapter attendance reports on Empire and Chapter events (not manual attendance). Posts only when your chapter has members meeting the minimum time."));
-		addAligned(cfgAttendanceChannel, 26);
+		heading(title, 15);
+		addNotice(description);
+		addAligned(field, 26);
 		gap(3);
-		addAligned(partyButton("Save Attendance Channel", () -> {
-			if (chapterAttendanceSaver == null) return;
-			chapterConfigStatus = "Saving attendance channel...";
+		addAligned(partyButton("Save " + label, () -> {
+			if (saver.get() == null) return;
+			chapterConfigStatus = "Saving " + label.toLowerCase(Locale.ROOT) + "...";
 			refresh();
-			chapterAttendanceSaver.accept(cfgAttendanceChannel.getText().trim());
+			saver.get().accept(field.getText().trim());
 		}));
 	}
 
@@ -6866,10 +6834,10 @@ public class FederationPanel extends PluginPanel
 			query.setEnabled(false);
 			styleSearch(query);
 			addAligned(query, 34);
-			addAligned(readableText("Chapter Admins can search the global ban index. Individual "
+			addNotice("Chapter Admins can search the global ban index. Individual "
 									+ "chapter ban lists, full exports, and ban synchronization "
 									+ "are restricted. A server-authorized search-only connection "
-									+ "is required; individual chapter records are never loaded."));
+									+ "is required; individual chapter records are never loaded.");
 			setStatus("Chapter Admin",
 					  "Global ban search only");
 			return;
@@ -6901,7 +6869,7 @@ public class FederationPanel extends PluginPanel
 		String search = banSearch.getText().trim();
 		if (!search.isEmpty())
 		{
-			List<FederationBanDirectoryClient.Entry> matches = filteredBans(null, search);
+			List<Entry> matches = filteredBans(null, search);
 			heading("Combined results · " + matches.size(), 12);
 			if (matches.isEmpty())
 			{
@@ -6920,10 +6888,10 @@ public class FederationPanel extends PluginPanel
 		else
 		{
 			heading("Combined chapter ban lists", 15);
-			for (Chapter info : HolyEmpireChapterCatalog.ORDERED)
+			for (Chapter info : ChapterCatalog.ORDERED)
 			{
 				final String chapter = info.name;
-				FederationBanDirectoryClient.Chapter snapshot = banDirectory.chapters.get(chapter);
+				BanDirectoryClient.Chapter snapshot = banDirectory.chapters.get(chapter);
 				int count = cachedBanCounts.getOrDefault(chapter, 0);
 				JButton chapterButton = named(button("", true), "holyEmpireBanChapter:" + chapter);
 				chapterButton.setLayout(new BorderLayout(7, 0));
@@ -6932,7 +6900,7 @@ public class FederationPanel extends PluginPanel
 				fullWidth(chapterButton, 58);
 				chapterButton.setBorder(paddedBorder(GOLD_EDGE, 6, 7, 6, 7));
 				chapterButton.add(
-					new JLabel(HolyEmpireAssets.chapterIcon(info.iconKey, info.iconSha256)),
+					new JLabel(chapterIcon(info.iconKey, info.iconSha256)),
 					WEST);
 				JPanel desc = transparentVerticalPanel();
 				JLabel name = plainLabel(chapter);
@@ -6979,19 +6947,19 @@ public class FederationPanel extends PluginPanel
 			return;
 		}
 		String chapter = selectedBanChapter;
-		Chapter info = HolyEmpireChapterCatalog.get(chapter);
+		Chapter info = ChapterCatalog.get(chapter);
 		banChapterTitle.setText(chapter);
 		banChapterTitle.setIcon(
-			info == null ? null : HolyEmpireAssets.chapterIcon(info.iconKey, info.iconSha256));
-		FederationBanDirectoryClient.Chapter capture = banDirectory.chapters.get(chapter);
+			info == null ? null : chapterIcon(info.iconKey, info.iconSha256));
+		BanDirectoryClient.Chapter capture = banDirectory.chapters.get(chapter);
 		if (capture == null)
 		{
 			heading("Not synchronized", 12);
-			addAligned(readableText("This chapter has not uploaded a ban list yet."));
+			addNotice("This chapter has not uploaded a ban list yet.");
 			setStatus("No synchronized ban list for " + chapter, "Not synchronized");
 			return;
 		}
-		List<FederationBanDirectoryClient.Entry> entries =
+		List<Entry> entries =
 			filteredBans(chapter, banChapterSearch.getText());
 		int total = cachedBanCounts.getOrDefault(chapter, 0);
 		heading("Ban list · " + entries.size() + " / " + total, 12);
@@ -7024,8 +6992,8 @@ public class FederationPanel extends PluginPanel
 				!tooltip.startsWith("<html><table width='280'"))
 				control.setToolTipText(SwingTextSafety.boxedTooltip(tooltip));
 		}
-		if (root instanceof java.awt.Container)
-			for (Component child : ((java.awt.Container)root).getComponents())
+		if (root instanceof Container)
+			for (Component child : ((Container)root).getComponents())
 				formatHolyEmpireTooltips(child);
 	}
 
@@ -7229,8 +7197,8 @@ public class FederationPanel extends PluginPanel
 		}
 		else if (provisionalMember)
 		{
-			addAligned(readableText("Your Discord membership is active. Your chapter roster "
-				+ "will appear after WOM synchronizes. Event access remains available."));
+			addNotice("Your Discord membership is active. Your chapter roster "
+				+ "will appear after WOM synchronizes. Event access remains available.");
 		}
 		else if (selectedChapter == null)
 		{
@@ -7251,12 +7219,7 @@ public class FederationPanel extends PluginPanel
 				{
 					return;
 				}
-				int maxX =
-					max(0, viewport.getViewSize().width - viewport.getExtentSize().width);
-				int maxY =
-					max(0, viewport.getViewSize().height - viewport.getExtentSize().height);
-				viewport.setViewPosition(new Point(min(eventScrollPosition.x, maxX),
-												   min(eventScrollPosition.y, maxY)));
+				applyBoundedScroll(viewport, eventScrollPosition);
 			});
 		}
 		restoreScroll(announcementsViewport, announcementsScrollPosition, () -> showingAnnouncements);

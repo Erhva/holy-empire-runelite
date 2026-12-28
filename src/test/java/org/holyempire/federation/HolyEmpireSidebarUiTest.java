@@ -56,7 +56,7 @@ public class HolyEmpireSidebarUiTest
 		p[0].update(combined, rosters);
 		SwingUtilities.invokeAndWait(() -> {});
 		SwingUtilities.invokeAndWait(() -> {
-			for (HolyEmpireChapterCatalog.Chapter chapter : HolyEmpireChapterCatalog.ORDERED)
+			for (ChapterCatalog.Chapter chapter : ChapterCatalog.ORDERED)
 			{
 				JButton button = (JButton)named(p[0], "holyEmpireChapter:" + chapter.name);
 				assertNotNull("Missing " + chapter.name, button);

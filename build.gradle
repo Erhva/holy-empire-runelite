@@ -2,6 +2,8 @@ plugins { id 'java' }
 repositories { mavenCentral(); maven { url 'https://repo.runelite.net' } }
 dependencies {
  compileOnly group:'net.runelite', name:'client', version:'latest.release'
+ compileOnly 'org.projectlombok:lombok:1.18.30'
+ annotationProcessor 'org.projectlombok:lombok:1.18.30'
  testImplementation 'junit:junit:4.13.2'
  testImplementation group:'net.runelite', name:'client', version:'latest.release'
 }

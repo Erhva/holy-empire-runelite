@@ -108,7 +108,7 @@ public class HolyEmpireHouseAdvertisementOverlayTest
 			});
 		Map<Widget, Integer> originals = new HashMap<>();
 		HolyEmpireHouseAdvertisementOverlay.colorNativeHostWidget(host, true, originals);
-		assertEquals(FederationPalette.DEFAULT_DOT_COLOR.getRGB(), nativeColor.get());
+		assertEquals(EmpirePalette.DEFAULT_DOT_COLOR.getRGB(), nativeColor.get());
 		assertEquals(Integer.valueOf(0xffffff), originals.get(host));
 		HolyEmpireHouseAdvertisementOverlay.colorNativeHostWidget(host, true, originals);
 		assertEquals("Preserve the original color after repeated refreshes",
@@ -179,7 +179,7 @@ public class HolyEmpireHouseAdvertisementOverlayTest
 
 	@Test public void usesEmpireBlueAndIsEnabledByDefault()
 	{
-		assertEquals(FederationPalette.DEFAULT_DOT_COLOR,
+		assertEquals(EmpirePalette.DEFAULT_DOT_COLOR,
 					 HolyEmpireHouseAdvertisementOverlay.TAG_COLOR);
 		assertTrue(new FederationConfig() {}.markEmpireHouseHosts());
 		assertTrue("Empire-first ordering is enabled by default",

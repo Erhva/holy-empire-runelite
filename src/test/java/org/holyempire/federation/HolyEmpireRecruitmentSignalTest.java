@@ -7,7 +7,7 @@ public class HolyEmpireRecruitmentSignalTest
 {
     @Test public void nativeClanRecruitmentHasBothNames()
     {
-        HolyEmpireRecruitmentSignal found=HolyEmpireRecruitmentSignal.parse(
+        RecruitmentSignal found=RecruitmentSignal.parse(
             "<col=ff9021>New Player has been invited into the clan by Recruiter</col>");
         assertNotNull(found);
         assertEquals("New Player",found.recruited);
@@ -15,10 +15,10 @@ public class HolyEmpireRecruitmentSignalTest
     }
     @Test public void doesNotConfuseClanChannelJoinWithRecruitment()
     {
-        assertNull(HolyEmpireRecruitmentSignal.parse("New Player has joined the clan."));
-        assertNull(HolyEmpireRecruitmentSignal.parse("New Player has logged in."));
-        assertNull(HolyEmpireRecruitmentSignal.parse("has been invited into the clan by"));
-        assertNull(HolyEmpireRecruitmentSignal.parse("Alice has been invited into the clan by Alice"));
-        assertNull(HolyEmpireRecruitmentSignal.parse("Player1 has been invited into the clan by administrator name that is too long"));
+        assertNull(RecruitmentSignal.parse("New Player has joined the clan."));
+        assertNull(RecruitmentSignal.parse("New Player has logged in."));
+        assertNull(RecruitmentSignal.parse("has been invited into the clan by"));
+        assertNull(RecruitmentSignal.parse("Alice has been invited into the clan by Alice"));
+        assertNull(RecruitmentSignal.parse("Player1 has been invited into the clan by administrator name that is too long"));
     }
 }

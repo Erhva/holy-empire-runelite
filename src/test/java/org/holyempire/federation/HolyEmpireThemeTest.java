@@ -90,20 +90,20 @@ public class HolyEmpireThemeTest
 			{
 				for (boolean watching : new boolean[] {false, true})
 				{
-					JButton button = HolyEmpireTheme.lfgActivityButton("0", listed, watching);
-					assertEquals((listed ? HolyEmpireTheme.LFG_LISTED : HolyEmpireTheme.PANEL).getRGB(),
+					JButton button = EmpireTheme.lfgActivityButton("0", listed, watching);
+					assertEquals((listed ? EmpireTheme.LFG_LISTED : EmpireTheme.PANEL).getRGB(),
 						paintedPixel(button, 12, 12));
-					assertEquals((watching ? HolyEmpireTheme.LFG_WATCH_EDGE
-						: listed ? HolyEmpireTheme.RSVP_GOING_EDGE : HolyEmpireTheme.GOLD_EDGE).getRGB(),
+					assertEquals((watching ? EmpireTheme.LFG_WATCH_EDGE
+						: listed ? EmpireTheme.RSVP_GOING_EDGE : EmpireTheme.GOLD_EDGE).getRGB(),
 						paintedPixel(button, 32, 0));
 					hover(button, true);
-					assertEquals((listed ? HolyEmpireTheme.LFG_LISTED_HOVER : HolyEmpireTheme.HOVER).getRGB(),
+					assertEquals((listed ? EmpireTheme.LFG_LISTED_HOVER : EmpireTheme.HOVER).getRGB(),
 						paintedPixel(button, 12, 12));
-					assertEquals((watching ? HolyEmpireTheme.LFG_WATCH_EDGE
-						: listed ? HolyEmpireTheme.RSVP_GOING_EDGE : HolyEmpireTheme.GOLD).getRGB(),
+					assertEquals((watching ? EmpireTheme.LFG_WATCH_EDGE
+						: listed ? EmpireTheme.RSVP_GOING_EDGE : EmpireTheme.GOLD).getRGB(),
 						paintedPixel(button, 32, 0));
 					hover(button, false);
-					assertEquals((listed ? HolyEmpireTheme.LFG_LISTED : HolyEmpireTheme.PANEL).getRGB(),
+					assertEquals((listed ? EmpireTheme.LFG_LISTED : EmpireTheme.PANEL).getRGB(),
 						paintedPixel(button, 12, 12));
 				}
 			}
@@ -117,10 +117,10 @@ public class HolyEmpireThemeTest
 		assertNotNull(button);
 		assertEquals(listed, button.getToolTipText().contains("(Listed)"));
 		assertEquals(watching, button.getToolTipText().contains("(Notifications on)"));
-		assertEquals((listed ? HolyEmpireTheme.LFG_LISTED : HolyEmpireTheme.PANEL).getRGB(),
+		assertEquals((listed ? EmpireTheme.LFG_LISTED : EmpireTheme.PANEL).getRGB(),
 			paintedPixel(button, 12, 12));
-		assertEquals((watching ? HolyEmpireTheme.LFG_WATCH_EDGE
-			: listed ? HolyEmpireTheme.RSVP_GOING_EDGE : HolyEmpireTheme.GOLD_EDGE).getRGB(),
+		assertEquals((watching ? EmpireTheme.LFG_WATCH_EDGE
+			: listed ? EmpireTheme.RSVP_GOING_EDGE : EmpireTheme.GOLD_EDGE).getRGB(),
 			paintedPixel(button, 32, 0));
 	}
 
@@ -139,8 +139,8 @@ public class HolyEmpireThemeTest
 			});
 			panel.setWatchedLfgActivities(new java.util.HashSet<>(Arrays.asList("gwd_graardor",
 				"tombs_of_amascut_entry")));
-			HolyEmpireLfgClient.Snapshot listed = new HolyEmpireLfgClient.Snapshot(
-				HolyEmpireLfgClient.activity("gwd_graardor"), Collections.emptyList());
+			LfgClient.Snapshot listed = new LfgClient.Snapshot(
+				LfgClient.activity("gwd_graardor"), Collections.emptyList());
 			listed.joinedIds = new java.util.HashSet<>(Arrays.asList("gwd_graardor", "tempoross"));
 			listed.counts = new com.google.gson.JsonObject();
 			listed.counts.addProperty("gwd_graardor", 1);
@@ -153,8 +153,8 @@ public class HolyEmpireThemeTest
 			});
 			panel.setWatchedLfgActivities(Collections.singleton("tombs_of_amascut_entry"));
 			SwingUtilities.invokeAndWait(() -> assertLfgActivity(panel, "gwd_graardor", true, false));
-			HolyEmpireLfgClient.Snapshot removed = new HolyEmpireLfgClient.Snapshot(
-				HolyEmpireLfgClient.activity("gwd_graardor"), Collections.emptyList());
+			LfgClient.Snapshot removed = new LfgClient.Snapshot(
+				LfgClient.activity("gwd_graardor"), Collections.emptyList());
 			removed.joinedIds = Collections.singleton("tempoross");
 			removed.counts = new com.google.gson.JsonObject();
 			panel.displayLfg(removed);
@@ -187,11 +187,11 @@ public class HolyEmpireThemeTest
 				JLabel title = (JLabel)named(ref[0], "holyEmpireHeader");
 				JLabel motto = (JLabel)named(ref[0], "holyEmpireImperialMotto");
 				assertEquals("Holy Empire", title.getText());
-				assertEquals(HolyEmpireRankDisplay.GOLD, title.getForeground());
+				assertEquals(RankDisplay.GOLD, title.getForeground());
 				assertEquals("For the Emperor!", motto.getText());
-				assertEquals(HolyEmpireTheme.BLUE, motto.getForeground());
+				assertEquals(EmpireTheme.BLUE, motto.getForeground());
 				JTextField search = (JTextField)named(ref[0], "holyEmpireGlobalSearch");
-				assertEquals(HolyEmpireTheme.BLUE, search.getCaretColor());
+				assertEquals(EmpireTheme.BLUE, search.getCaretColor());
 				JButton chapter = (JButton)named(ref[0], "holyEmpireChapter:Holy Empire");
 				assertEquals("imperial", chapter.getClientProperty("holyEmpireThemeRole"));
 				assertEquals(Cursor.HAND_CURSOR, chapter.getCursor().getType());
@@ -205,7 +205,7 @@ public class HolyEmpireThemeTest
 				assertEquals("emperor", emperor.getClientProperty("holyEmpireThemeRole"));
 				JLabel rank = (JLabel)named(ref[0], "holyEmpireGlobalRank:Not Needed:Holy Empire");
 				assertEquals("Holy Empire · Emperor", rank.getText());
-				assertEquals(HolyEmpireRankDisplay.GOLD, rank.getForeground());
+				assertEquals(RankDisplay.GOLD, rank.getForeground());
 			});
 		}
 		finally
@@ -242,12 +242,12 @@ public class HolyEmpireThemeTest
 				JButton refresh = (JButton)named(ref[0], "holyEmpireBanRefresh");
 				assertEquals("restricted", refresh.getClientProperty("holyEmpireThemeRole"));
 			});
-			Map<String, FederationBanDirectoryClient.Chapter> chapters = new LinkedHashMap<>();
+			Map<String, BanDirectoryClient.Chapter> chapters = new LinkedHashMap<>();
 			chapters.put("Holy Chaos",
-						 new FederationBanDirectoryClient.Chapter("Holy Chaos", 1795000000, 1));
-			FederationBanDirectoryClient.Snapshot snapshot =
-				new FederationBanDirectoryClient.Snapshot(
-					Arrays.asList(new FederationBanDirectoryClient.Entry(
+						 new BanDirectoryClient.Chapter("Holy Chaos", 1795000000, 1));
+			BanDirectoryClient.Snapshot snapshot =
+				new BanDirectoryClient.Snapshot(
+					Arrays.asList(new BanDirectoryClient.Entry(
 						"Holy Chaos", "Example Player", "tracked", 1795000000, "", "", "", false)),
 					chapters);
 			ref[0].displayBanDirectory(snapshot, () -> true);

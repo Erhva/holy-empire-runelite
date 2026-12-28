@@ -101,7 +101,7 @@ final class EmpireHighlightOrderDialog
 					{
 						actions.setPreferredSize(new Dimension(50, 25));
 					}
-					JButton up = HolyEmpireMoveArrow.button(true);
+					JButton up = MoveArrow.button(true);
 					up.setName("holyEmpirePriorityMoveUp");
 					up.setToolTipText("Move Holy Empire above the preceding highlight");
 					up.setEnabled(selected[0] != EmpireHighlightPriority.ABOVE_ALL);
@@ -110,7 +110,7 @@ final class EmpireHighlightOrderDialog
 						save.accept(selected[0]);
 						render[0].run();
 					});
-					JButton down = HolyEmpireMoveArrow.button(false);
+					JButton down = MoveArrow.button(false);
 					down.setName("holyEmpirePriorityMoveDown");
 					down.setToolTipText("Move Holy Empire below the next highlight");
 					down.setEnabled(selected[0] != EmpireHighlightPriority.BELOW_CLAN);

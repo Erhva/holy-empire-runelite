@@ -23,53 +23,53 @@ public class FederationMenuTagsTest
 	{
 		String old = "<col=00ff00>Player</col> (level-126)";
 		assertEquals(old + " <col=98c8f8>[Holy Chaos]</col>",
-					 FederationMenuTags.apply(old, chaos, BLUE, true));
+					 MenuTags.apply(old, chaos, BLUE, true));
 	}
 
 	@Test public void uncheckingRemovesExistingTag()
 	{
 		String old = "Player <col=98c8f8>[Holy Chaos]</col>";
-		assertEquals("Player", FederationMenuTags.apply(old, chaos, BLUE, false));
+		assertEquals("Player", MenuTags.apply(old, chaos, BLUE, false));
 	}
 
 	@Test public void checkedReapplicationDoesNotDuplicate()
 	{
 		String old = "Player <col=98c8f8>[Holy Chaos]</col>";
-		assertEquals(old, FederationMenuTags.apply(old, chaos, BLUE, true));
+		assertEquals(old, MenuTags.apply(old, chaos, BLUE, true));
 	}
 
 	@Test public void userChangingColorRefreshesTag()
 	{
 		String old = "Player <col=98c8f8>[Holy Chaos]</col>";
 		assertEquals("Player <col=ff0000>[Holy Chaos]</col>",
-					 FederationMenuTags.apply(old, chaos, Color.RED, true));
+					 MenuTags.apply(old, chaos, Color.RED, true));
 	}
 
 	@Test public void removesOldHEPrefix()
 	{
 		String old = "Player [HE: Holy Chaos]";
 		assertEquals("Player <col=98c8f8>[Holy Chaos]</col>",
-					 FederationMenuTags.apply(old, chaos, BLUE, true));
+					 MenuTags.apply(old, chaos, BLUE, true));
 	}
 
 	@Test public void removesAnIconInsideAnExistingTagBeforeRecoloringOrDisabling()
 	{
 		String current = "Player <col=98c8f8>[<img=90> Holy Chaos]</col>";
 		assertEquals("Player <col=ff0000>[Holy Chaos]</col>",
-					 FederationMenuTags.apply(current, chaos, Color.RED, true));
-		assertEquals("Player", FederationMenuTags.apply(current, chaos, BLUE, false));
+					 MenuTags.apply(current, chaos, Color.RED, true));
+		assertEquals("Player", MenuTags.apply(current, chaos, BLUE, false));
 	}
 
 	@Test public void multipleChaptersStayOneTag()
 	{
 		assertEquals("Player <col=98c8f8>[Holy Chaos, Holy Empire]</col>",
-					 FederationMenuTags.apply("Player", Arrays.asList("Holy Chaos", "Holy Empire"),
+					 MenuTags.apply("Player", Arrays.asList("Holy Chaos", "Holy Empire"),
 											  BLUE, true));
 	}
 
 	@Test public void noChapterLeavesTargetAlone()
 	{
 		assertEquals("Player",
-					 FederationMenuTags.apply("Player", Collections.emptyList(), BLUE, true));
+					 MenuTags.apply("Player", Collections.emptyList(), BLUE, true));
 	}
 }

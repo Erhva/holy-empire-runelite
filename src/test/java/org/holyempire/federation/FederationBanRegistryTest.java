@@ -22,9 +22,9 @@ public class FederationBanRegistryTest
 {
 	private static final Instant TIME = Instant.parse("2026-11-16T16:00:00Z");
 
-	private static FederationBanRegistry.Snapshot sample(String chapter, String... names)
+	private static BanRegistry.Snapshot sample(String chapter, String... names)
 	{
-		return FederationBanRegistry.fromVisibleWidget(chapter, Arrays.asList(names), TIME);
+		return BanRegistry.fromVisibleWidget(chapter, Arrays.asList(names), TIME);
 	}
 
 	private static void bad(Runnable work)
@@ -41,8 +41,8 @@ public class FederationBanRegistryTest
 
 	@Test public void capturesAndMatchesExactNormalizedNamesNotSubstrings()
 	{
-		FederationBanRegistry store = new FederationBanRegistry();
-		FederationBanRegistry.Snapshot one =
+		BanRegistry store = new BanRegistry();
+		BanRegistry.Snapshot one =
 			sample("hOly chaos", " Not Needed ", "Other Player", "other player", "",
 				   "<col>Widget</col>", "Bad_Player");
 		assertEquals("Holy Chaos", one.chapter);
@@ -61,13 +61,13 @@ public class FederationBanRegistryTest
 
 	@Test public void widgetCaptureRejectsUnknownOrMalformedWithoutOverwriting()
 	{
-		FederationBanRegistry store = new FederationBanRegistry();
+		BanRegistry store = new BanRegistry();
 		store.put(sample("Holy Empire", "FirstUser"));
 		bad(()
-				-> FederationBanRegistry.fromVisibleWidget(
+				-> BanRegistry.fromVisibleWidget(
 					"Wrong Clan", Collections.singletonList("Banned"), TIME));
 		bad(()
-				-> FederationBanRegistry.fromVisibleWidget(
+				-> BanRegistry.fromVisibleWidget(
 					"Holy Empire", Arrays.asList("", "<img=3>", "not a valid rsn 222222222"),
 					TIME));
 		List<String> excessive = new ArrayList<>();
@@ -75,58 +75,26 @@ public class FederationBanRegistryTest
 		{
 			excessive.add("rsn" + i);
 		}
-		bad(() -> FederationBanRegistry.fromVisibleWidget("Holy Empire", excessive, TIME));
+		bad(() -> BanRegistry.fromVisibleWidget("Holy Empire", excessive, TIME));
 		assertEquals(1, store.total());
 		assertEquals(1, store.matches("FirstUser").size());
-		assertNull(FederationBanRegistry.validName("bad,name"));
-		assertNull(FederationBanRegistry.validName("\\nLine"));
+		assertNull(BanRegistry.validName("bad,name"));
+		assertNull(BanRegistry.validName("\\nLine"));
 	}
 
 	@Test public void explicitEmptyBanCaptureReplacesExistingSnapshot()
 	{
-		FederationBanRegistry store = new FederationBanRegistry();
+		BanRegistry store = new BanRegistry();
 		store.put(sample("Holy Empire", "Old Ban"));
-		FederationBanRegistry.Snapshot empty = sample("Holy Empire");
+		BanRegistry.Snapshot empty = sample("Holy Empire");
 		assertEquals(0, empty.names.size());
 		store.put(empty);
 		assertEquals(0, store.total());
 		assertEquals(1, store.chapterCount());
 		assertTrue(store.matches("Old Ban").isEmpty());
-		assertTrue(FederationBanRegistry
+		assertTrue(BanRegistry
 					   .fromVisibleWidget("Holy Empire", Arrays.asList("", "", "  "), TIME)
 					   .names.isEmpty());
-	}
-
-	@Test public void exportImportRetainsChapterMetadataAndRejectsPartialUpdates()
-	{
-		FederationBanRegistry original = new FederationBanRegistry();
-		original.put(sample("Holy Empire", "Banned One", "Banned Two"));
-		original.put(sample("Holy Guard", "Banned One"));
-		String csv = original.toCsv();
-		assertTrue(csv.startsWith(FederationBanRegistry.CSV_HEADER + "\n"));
-		assertTrue(csv.contains("Holy Guard,Banned One,"));
-		FederationBanRegistry other = new FederationBanRegistry();
-		assertEquals(3, other.importCsv(csv));
-		assertEquals(2, other.chapterCount());
-		assertEquals(2, other.matches("banned one").size());
-		assertEquals("IMPORTED_FILE", other.all().get(0).source);
-		String previous = other.toCsv();
-		bad(()
-				-> other.importCsv(FederationBanRegistry.CSV_HEADER +
-								   "\nHoly Empire,One,2026-11-16T16:00:00Z,LIVE_WIDGET\n"
-								   + "Fake Chapter,Other,2026-11-16T16:00:00Z,LIVE_WIDGET\n"));
-		assertEquals(previous, other.toCsv());
-		bad(()
-				-> other.importCsv(FederationBanRegistry.CSV_HEADER +
-								   "\nHoly Empire,=bad,2026-11-16T16:00:00Z,LIVE_WIDGET\n"));
-		bad(()
-				-> other.importCsv(FederationBanRegistry.CSV_HEADER +
-								   "\nHoly Empire,One,2026-11-16T16:00:00Z,LIVE_WIDGET\n"
-								   + "Holy Empire,ONE,2026-11-16T16:00:00Z,LIVE_WIDGET\n"));
-		bad(()
-				-> other.importCsv(FederationBanRegistry.CSV_HEADER +
-								   "\nHoly Empire,One,not-a-date,LIVE_WIDGET\n"));
-		assertEquals(previous, other.toCsv());
 	}
 
 	@Test public void globalSearchShowsWarningOnlyForExactBanMatches() throws Exception

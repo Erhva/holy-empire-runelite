@@ -31,9 +31,9 @@ public class FederationBanOkHttpTest
 	private volatile String responseBody =
 		"{\"ok\":true,\"chapter\":\"Holy Chaos\",\"count\":2,\"revision\":1}";
 
-	private FederationBanRegistry.Snapshot snapshot()
+	private BanRegistry.Snapshot snapshot()
 	{
-		return new FederationBanRegistry.Snapshot("Holy Chaos", "2026-11-18T12:00:00Z",
+		return new BanRegistry.Snapshot("Holy Chaos", "2026-11-18T12:00:00Z",
 												  "LIVE_WIDGET",
 												  Arrays.asList("ExampleOne", "ExampleTwo"));
 	}
@@ -77,7 +77,7 @@ public class FederationBanOkHttpTest
 
 	private String base()
 	{
-		return FederationBanUploadClient.OFFICIAL_ENDPOINT;
+		return BanUploadClient.OFFICIAL_ENDPOINT;
 	}
 
 
@@ -102,7 +102,7 @@ public class FederationBanOkHttpTest
 
 	@Test public void injectedOkHttpUploadsExplicitCaptureOnly() throws Exception
 	{
-		String msg = FederationBanUploadClient.send(
+		String msg = BanUploadClient.send(
 			snapshot(), base(), "test_officer_credential_minimum_24_chars", testHttp());
 		assertTrue(msg.contains("Synced 2 bans"));
 		assertEquals("Bearer test_officer_credential_minimum_24_chars",
@@ -117,7 +117,7 @@ public class FederationBanOkHttpTest
 		responseBody =
 			"{\"ok\":true,\"chapter\":\"Holy Chaos\",\"count\":2," +
 			"\"revision\":4,\"removed_bans\":10,\"new_bans\":[]}";
-		FederationBanUploadClient.Receipt ack = FederationBanUploadClient.sendReceipt(
+		BanUploadClient.Receipt ack = BanUploadClient.sendReceipt(
 			snapshot(),base(),"test_officer_credential_minimum_24_chars",
 			testHttp());
 		assertEquals(4,ack.revision);
@@ -133,7 +133,7 @@ public class FederationBanOkHttpTest
 		responseBody = "{}";
 		try
 		{
-			FederationBanUploadClient.send(
+			BanUploadClient.send(
 				snapshot(), base(), "test_officer_credential_minimum_24_chars", testHttp());
 			fail("Rate-limited uploads must not claim success");
 		}
@@ -151,7 +151,7 @@ public class FederationBanOkHttpTest
 		responseCode = 307;
 		try
 		{
-			FederationBanUploadClient.send(
+			BanUploadClient.send(
 				snapshot(), base(), "test_officer_credential_minimum_24_chars", testHttp());
 			fail("Redirect must be rejected without forwarding credentials");
 		}
@@ -167,7 +167,7 @@ public class FederationBanOkHttpTest
 		responseBody = "x".repeat(2100);
 		try
 		{
-			FederationBanUploadClient.send(
+			BanUploadClient.send(
 				snapshot(), base(), "test_officer_credential_minimum_24_chars", testHttp());
 			fail("Oversized server response should be rejected");
 		}
@@ -181,7 +181,7 @@ public class FederationBanOkHttpTest
 	{
 		try
 		{
-			FederationBanUploadClient.send(snapshot(), "http://127.0.0.1:8123",
+			BanUploadClient.send(snapshot(), "http://127.0.0.1:8123",
 										   "test_officer_credential_minimum_24_chars",
 										   testHttp());
 			fail("Unapproved origin should fail before network call");

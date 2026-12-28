@@ -8,9 +8,9 @@ package org.holyempire.federation;
 
 import net.runelite.api.Player;
 import net.runelite.client.plugins.PluginManager;
-import net.runelite.client.plugins.playerindicators.PlayerIndicatorsPlugin;
-import net.runelite.client.plugins.playerindicators.PlayerIndicatorsConfig;
 import net.runelite.client.plugins.playerindicators.PlayerIndicatorsConfig.HighlightSetting;
+import net.runelite.client.plugins.playerindicators.PlayerIndicatorsConfig;
+import net.runelite.client.plugins.playerindicators.PlayerIndicatorsPlugin;
 
 /**
  * A configurable slot in RuneLite Player Indicators' ordering:

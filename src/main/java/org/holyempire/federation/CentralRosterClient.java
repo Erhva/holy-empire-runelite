@@ -27,10 +27,8 @@ import java.util.zip.GZIPInputStream;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
+
 import static org.holyempire.federation.ValidationChecks.rejectIf;
-import static org.holyempire.federation.JsonFields.requiredInt;
-import static org.holyempire.federation.JsonFields.requiredLong;
-import static org.holyempire.federation.JsonFields.requiredString;
 
 /** HTTPS-only manifest + immutable compressed public WOM snapshot client. */
 final class CentralRosterClient
@@ -99,15 +97,12 @@ final class CentralRosterClient
 		{
 			return null;
 		}
-		String path = requiredString(manifest, "warning_path");
-		String digest = requiredString(manifest, "warning_sha256");
-		int size = requiredInt(manifest, "warning_size");
-		if (!path.matches("snapshots/[0-9a-f]{64}\\.json\\.gz") ||
+		String path = manifest.get("warning_path").getAsString();
+		String digest = manifest.get("warning_sha256").getAsString();
+		int size = manifest.get("warning_size").getAsInt();
+		rejectIf(!path.matches("snapshots/[0-9a-f]{64}\\.json\\.gz") ||
 			!digest.matches("[0-9a-f]{64}") || !path.equals("snapshots/" + digest + ".json.gz") ||
-			size < 20 || size > 512_000)
-		{
-			throw new IOException("Invalid nonmember warning metadata");
-		}
+			size < 20 || size > 512_000, "Invalid nonmember warning metadata");
 		byte[] compressed = read(url(base, "/v1/" + path), 512_000, http);
 		rejectIf(compressed.length != size ||
 			!hex(MessageDigest.getInstance("SHA-256").digest(compressed)).equals(digest), "Nonmember warning feed failed checksum verification");
@@ -119,20 +114,17 @@ final class CentralRosterClient
 		rejectIf(json.length > 512_000, "Nonmember warning feed too large");
 		JsonObject payload =
 			JsonFields.parseObject(json);
-		rejectIf(requiredInt(payload, "schema_version") != 1 ||
-			!"nonmember-ban-warnings".equals(requiredString(payload, "kind")) ||
-			!rosterDigest.equals(requiredString(payload, "roster_sha256")) ||
-			requiredLong(payload, "generated_at") != rosterTime, "Nonmember warning data does not match WOM roster");
+		rejectIf(payload.get("schema_version").getAsInt() != 1 ||
+			!"nonmember-ban-warnings".equals(payload.get("kind").getAsString()) ||
+			!rosterDigest.equals(payload.get("roster_sha256").getAsString()) ||
+			payload.get("generated_at").getAsLong() != rosterTime, "Nonmember warning data does not match WOM roster");
 		JsonArray entries = payload.getAsJsonArray("digests");
 		rejectIf(entries == null || entries.size() > 5000, "Invalid warning index");
 		Set<String> hashes = new HashSet<>();
 		for (JsonElement item : entries)
 		{
 			String value = item.getAsString();
-			if (!value.matches("[0-9a-f]{64}") || !hashes.add(value))
-			{
-				throw new IOException("Invalid or repeated warning entry");
-			}
+			rejectIf(!value.matches("[0-9a-f]{64}") || !hashes.add(value), "Invalid or repeated warning entry");
 		}
 		return hashes;
 	}
@@ -169,22 +161,19 @@ final class CentralRosterClient
 															int version) throws Exception
 	{
 		JsonObject manifest = readManifest(base, http, version);
-		rejectIf(requiredInt(manifest, "schema_version") != version, "Unexpected central roster schema version");
-		int count = requiredInt(manifest, "group_count");
+		rejectIf(manifest.get("schema_version").getAsInt() != version, "Unexpected central roster schema version");
+		int count = manifest.get("group_count").getAsInt();
 		rejectIf((version == 1 && count != WomDirectoryClient.GROUPS.length) ||
 			(version == 2 && (count < 16 || count > ChapterDirectory.MAX_GROUPS)), "Unexpected central roster schema group count");
-		long asOf = requiredLong(manifest, "generated_at");
+		long asOf = manifest.get("generated_at").getAsLong();
 		long now = System.currentTimeMillis() / 1000;
 		rejectIf(asOf > now + 120 || now - asOf < 0 || now - asOf > MAX_AGE_SEC, "Central roster too old or in future");
-		String path = requiredString(manifest, "path");
-		String digest = requiredString(manifest, "sha256");
-		if (!path.matches("snapshots/[0-9a-f]{64}\\.json\\.gz") ||
-			!digest.matches("[0-9a-f]{64}") || !path.equals("snapshots/" + digest + ".json.gz"))
-		{
-			throw new IOException("Invalid central roster manifest");
-		}
+		String path = manifest.get("path").getAsString();
+		String digest = manifest.get("sha256").getAsString();
+		rejectIf(!path.matches("snapshots/[0-9a-f]{64}\\.json\\.gz") ||
+			!digest.matches("[0-9a-f]{64}") || !path.equals("snapshots/" + digest + ".json.gz"), "Invalid central roster manifest");
 		byte[] zipped = read(url(base, "/v" + version + "/" + path), MAX_COMPRESSED, http);
-		rejectIf(zipped.length != requiredInt(manifest, "size") ||
+		rejectIf(zipped.length != manifest.get("size").getAsInt() ||
 			!hex(MessageDigest.getInstance("SHA-256").digest(zipped)).equals(digest), "Central roster integrity mismatch");
 		byte[] unzipped;
 		try (InputStream in = new GZIPInputStream(new ByteArrayInputStream(zipped)))
@@ -194,9 +183,9 @@ final class CentralRosterClient
 		rejectIf(unzipped.length > MAX_UNCOMPRESSED, "Uncompressed roster too large");
 		JsonObject data =
 			JsonFields.parseObject(unzipped);
-		rejectIf(requiredInt(data, "schema_version") != version ||
-			requiredLong(data, "generated_at") != asOf ||
-			requiredInt(data, "group_count") != count, "Central roster metadata mismatch");
+		rejectIf(data.get("schema_version").getAsInt() != version ||
+			data.get("generated_at").getAsLong() != asOf ||
+			data.get("group_count").getAsInt() != count, "Central roster metadata mismatch");
 		ChapterDirectory directory =
 			version == 2 ? ChapterDirectory.parse(data.getAsJsonArray("chapters"), count)
 						 : ChapterDirectory.legacy();
@@ -214,9 +203,9 @@ final class CentralRosterClient
 				// Public ban warnings are still bound to the legacy V1 checksum.
 				// Keep them available without changing the private ban-list protocol.
 				warningManifest = readManifest(base, http, 1);
-				rejectIf(requiredInt(warningManifest, "schema_version") != 1 ||
-					requiredLong(warningManifest, "generated_at") != asOf, "Unmatched legacy warning generation");
-				warningDigest = requiredString(warningManifest, "sha256");
+				rejectIf(warningManifest.get("schema_version").getAsInt() != 1 ||
+					warningManifest.get("generated_at").getAsLong() != asOf, "Unmatched legacy warning generation");
+				warningDigest = warningManifest.get("sha256").getAsString();
 			}
 			Set<String> warnings =
 				readPublicWarnings(base, warningManifest, warningDigest, asOf, http);

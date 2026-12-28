@@ -49,7 +49,7 @@ public class FederationMinimapOverlay extends Overlay
 
 	@Override public Dimension render(Graphics2D g)
 	{
-		if (HolyEmpirePvpPolicy.suppressPlayerIndicators(client) || !config.showFederationDots())
+		if (PvpPolicy.suppressPlayerIndicators(client) || !config.showFederationDots())
 		{
 			return null;
 		}
@@ -76,12 +76,12 @@ public class FederationMinimapOverlay extends Overlay
 				SameChapterVisibility.showDot(config.showFederationDots(), same, config.showSameChapterDots());
 			EmpireHighlightPriority priority = config.empireHighlightPriority();
 			boolean inParty = party.isInParty() && party.getMemberByDisplayName(player.getName()) != null;
-			boolean empireParty = local != null && HolyEmpirePartyIndicators.enabled(
+			boolean empireParty = local != null && PartyIndicators.enabled(
 				plugin.isEmpirePartyMember(local.getName(), player.getName()),
 				indicatorsRunning, indicators, inPvp);
 			int nativeCategory = indicatorsRunning ?
 				EmpireHighlightPriority.activeCategory(player, localTeam, inParty, indicators, inPvp) : 0;
-			boolean empireDot = HolyEmpirePartyIndicators.empireWins(
+			boolean empireDot = PartyIndicators.empireWins(
 				empireEligible, priority, nativeCategory, empireParty);
 			boolean partyDot = empireParty && !empireDot;
 			if (!empireDot && !partyDot)
@@ -91,7 +91,7 @@ public class FederationMinimapOverlay extends Overlay
 			// Only explicitly elevated Empire dots cover the native
 			// friend/friends-chat/team/clan dot, except the existing independent
 			// same-chapter opt-in which can replace the native clan dot.
-			if (!partyDot && !FederationDotPriority.allowFederationDot(
+			if (!partyDot && !DotPriority.allowFederationDot(
 					player.isFriend(), player.isFriendsChatMember(), player.isClanMember() && !same,
 					localTeam, player.getTeam(), priority))
 			{
@@ -101,7 +101,7 @@ public class FederationMinimapOverlay extends Overlay
 				Perspective.localToMinimap(client, player.getLocalLocation());
 			if (location != null)
 			{
-				FederationMinimapDot.draw(g, location.getX(), location.getY(),
+				MinimapDot.draw(g, location.getX(), location.getY(),
 										  partyDot ? indicators.getPartyMemberColor() : ChapterIndicatorColors.dotColor(config, playerClans));
 			}
 		}

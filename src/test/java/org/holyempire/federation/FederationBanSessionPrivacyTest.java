@@ -28,15 +28,15 @@ public class FederationBanSessionPrivacyTest
 		return new WomDirectoryClient.Snapshot(names, java.util.Collections.emptyMap(), 0, java.util.Collections.emptySet(), false, ChapterDirectory.legacy());
 	}
 
-	private static FederationBanRegistry.Snapshot capture(String chapter)
+	private static BanRegistry.Snapshot capture(String chapter)
 	{
-		return FederationBanRegistry.fromVisibleWidget(
+		return BanRegistry.fromVisibleWidget(
 			chapter, Collections.singletonList("Test Ban"), CAPTURED);
 	}
 
 	@Test public void aQueuedUploadMustMatchOriginalAccountChapterAndRank()
 	{
-		FederationSession session = new FederationSession();
+		EmpireSession session = new EmpireSession();
 		session.observe("alpha", "Holy Chaos");
 		long original = session.generation();
 		assertTrue(session.publish("alpha", original, roster()));
@@ -61,7 +61,7 @@ public class FederationBanSessionPrivacyTest
 
 	@Test public void discordBanAuthorizationRequiresCurrentAccountChapterRankAndCapabilities()
 	{
-		FederationSession session = new FederationSession();
+		EmpireSession session = new EmpireSession();
 		session.observe("alpha", "Holy Chaos");
 		assertTrue(session.publish("alpha", session.generation(), roster()));
 		String bearer = "a".repeat(43);

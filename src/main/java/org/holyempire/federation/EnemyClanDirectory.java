@@ -16,6 +16,7 @@ import java.util.Set;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
+
 import static org.holyempire.federation.ValidationChecks.rejectIf;
 
 /**
@@ -48,7 +49,7 @@ final class EnemyClanDirectory
 		{
 			rejectIf(!item.isJsonPrimitive(), "Invalid enemy clan name");
 			String name = item.getAsString();
-			rejectIf(FederationBanRegistry.validName(name) == null, "Invalid enemy clan name");
+			rejectIf(BanRegistry.validName(name) == null, "Invalid enemy clan name");
 			result.add(WomDirectoryClient.normalize(name));
 		}
 		return Collections.unmodifiableSet(result);

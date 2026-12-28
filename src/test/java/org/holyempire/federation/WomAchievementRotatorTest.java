@@ -145,7 +145,7 @@ public class WomAchievementRotatorTest
 								 .getParagraphAttributes()));
 			JTextPane description = (JTextPane)find(rotator, "holyEmpireWomAchievementDescription");
 			assertEquals(
-				"Achievement text must be visible against dark panel", HolyEmpireTheme.TEXT,
+				"Achievement text must be visible against dark panel", EmpireTheme.TEXT,
 				javax.swing.text.StyleConstants.getForeground(
 					description.getStyledDocument().getCharacterElement(0).getAttributes()));
 			assertEquals(18f,

@@ -8,15 +8,20 @@ package org.holyempire.federation;
 import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
+
 import static com.google.common.base.Strings.isNullOrEmpty;
+import static org.holyempire.federation.ValidationChecks.rejectIf;
 
 /** Fixed-origin, bounded transport for authenticated chapter configuration and points. */
 final class ChapterAdminRequest
 {
+	@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 	enum Kind
 	{
 		POINTS("points_request", "Chapter points", "chapter admin", 15, 512 * 1024, Integer.MAX_VALUE),
@@ -29,15 +34,7 @@ final class ChapterAdminRequest
 		final int responseLimit;
 		final int payloadLimit;
 
-		Kind(String envelopeKey, String label, String role, int timeoutSeconds, int responseLimit, int payloadLimit)
-		{
-			this.envelopeKey = envelopeKey;
-			this.label = label;
-			this.role = role;
-			this.timeoutSeconds = timeoutSeconds;
-			this.responseLimit = responseLimit;
-			this.payloadLimit = payloadLimit;
-		}
+
 	}
 
 	private ChapterAdminRequest()
@@ -47,10 +44,7 @@ final class ChapterAdminRequest
 	static JsonObject post(Kind kind, ChapterEventsClient.MemberSession session, JsonObject inner,
 		OkHttpClient http) throws IOException
 	{
-		if (session == null || isNullOrEmpty(session.token))
-		{
-			throw new IOException("Verify Discord as a " + kind.role + " first.");
-		}
+		rejectIf(session == null || isNullOrEmpty(session.token), "Verify Discord as a " + kind.role + " first.");
 		JsonObject envelope = new JsonObject();
 		envelope.add(kind.envelopeKey, inner);
 		byte[] payload = envelope.toString().getBytes(StandardCharsets.UTF_8);

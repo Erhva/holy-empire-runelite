@@ -12,11 +12,11 @@ import java.util.Map;
 import javax.inject.Inject;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
-import net.runelite.api.kit.KitType;
 import net.runelite.api.Player;
 import net.runelite.api.PlayerComposition;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.ItemID;
+import net.runelite.api.kit.KitType;
 import net.runelite.client.ui.overlay.OverlayPanel;
 import net.runelite.client.ui.overlay.OverlayPosition;
 import net.runelite.client.ui.overlay.components.LineComponent;
@@ -84,7 +84,7 @@ public class HolyEmpireBannerCountOverlay extends OverlayPanel
 	public Dimension render(Graphics2D graphics)
 	{
 		if (!config.showClanBannerCounts() || client.getGameState() != GameState.LOGGED_IN ||
-			HolyEmpirePvpPolicy.suppressPlayerIndicators(client) ||
+			PvpPolicy.suppressPlayerIndicators(client) ||
 			plugin.members().isEmpty())
 		{
 			return null;

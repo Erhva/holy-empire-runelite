@@ -24,6 +24,7 @@ import net.runelite.client.util.Filepath;
 import org.holyempire.federation.WomDirectoryClient.ChapterMember;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
 import static org.holyempire.federation.ValidationChecks.rejectIf;
 
 /** Private local cache of PUBLIC WOM rosters, not an identity-verification mechanism. */
@@ -215,7 +216,7 @@ final class WomSnapshotCache
 		document.add("directory", snapshot.directory.toJson());
 		document.addProperty("fetchedAt", now);
 		JsonArray groups = new JsonArray();
-		for (HolyEmpireChapterCatalog.Chapter chapter : snapshot.directory.ordered)
+		for (ChapterCatalog.Chapter chapter : snapshot.directory.ordered)
 		{
 			if (!chapter.hasWomRoster())
 			{

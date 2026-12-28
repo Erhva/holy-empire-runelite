@@ -59,7 +59,7 @@ public class HolyEmpireNamesOverlay extends Overlay
 
 	@Override public Dimension render(Graphics2D graphics)
 	{
-		if (HolyEmpirePvpPolicy.suppressPlayerIndicators(client) || !config.showOverheadNames())
+		if (PvpPolicy.suppressPlayerIndicators(client) || !config.showOverheadNames())
 		{
 			return null;
 		}
@@ -98,7 +98,7 @@ public class HolyEmpireNamesOverlay extends Overlay
 				SameChapterVisibility.showOverhead(config.showOverheadNames(), same,
 					config.showSameChapterOverhead());
 			boolean inParty = party.isInParty() && party.getMemberByDisplayName(player.getName()) != null;
-			boolean empireParty = nativeNames && HolyEmpirePartyIndicators.enabled(
+			boolean empireParty = nativeNames && PartyIndicators.enabled(
 				plugin.isEmpirePartyMember(local.getName(), player.getName()),
 				indicatorsRunning, indicators, inPvp);
 			if (!empireEligible && !empireParty)
@@ -112,7 +112,7 @@ public class HolyEmpireNamesOverlay extends Overlay
 			}
 			int nativeCategory = nativeNames && worldView.contains(player.getLocalLocation())
 				? EmpireHighlightPriority.activeCategory(player, team, inParty, indicators, inPvp) : 0;
-			boolean empireName = HolyEmpirePartyIndicators.empireWins(
+			boolean empireName = PartyIndicators.empireWins(
 				empireEligible, priority, nativeCategory, empireParty);
 			boolean partyName = empireParty && nativeCategory != 6 && !empireName;
 			boolean rankEnabled = empireEligible && config.showOverheadRankIcons();

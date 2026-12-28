@@ -112,12 +112,12 @@ public class EmpireHighlightPriorityTest
 		assertTrue(wins(priority, 1));
 		assertTrue(wins(priority, 0));
 
-		assertFalse(FederationDotPriority.allowFederationDot(true, false, false, 0, 0, priority));
-		assertFalse(FederationDotPriority.allowFederationDot(false, true, false, 0, 0, priority));
-		assertFalse(FederationDotPriority.allowFederationDot(false, false, true, 0, 0, priority));
+		assertFalse(DotPriority.allowFederationDot(true, false, false, 0, 0, priority));
+		assertFalse(DotPriority.allowFederationDot(false, true, false, 0, 0, priority));
+		assertFalse(DotPriority.allowFederationDot(false, false, true, 0, 0, priority));
 		assertFalse(
-			FederationDotPriority.allowFederationDot(false, false, false, 10, 10, priority));
-		assertTrue(FederationDotPriority.allowFederationDot(false, false, false, 10, 11, priority));
+			DotPriority.allowFederationDot(false, false, false, 10, 10, priority));
+		assertTrue(DotPriority.allowFederationDot(false, false, false, 10, 11, priority));
 
 		ConfigItem item = FederationConfig.class.getMethod("empireHighlightPriority")
 							  .getAnnotation(ConfigItem.class);
@@ -129,23 +129,23 @@ public class EmpireHighlightPriorityTest
 
 	@Test public void selectedPriorityChangesNativeDotOverrideExplicitly()
 	{
-		assertTrue(FederationDotPriority.allowFederationDot(true, false, false, 0, 0,
+		assertTrue(DotPriority.allowFederationDot(true, false, false, 0, 0,
 															EmpireHighlightPriority.ABOVE_ALL));
-		assertTrue(FederationDotPriority.allowFederationDot(true, false, false, 0, 0,
+		assertTrue(DotPriority.allowFederationDot(true, false, false, 0, 0,
 															EmpireHighlightPriority.BELOW_PARTY));
-		assertFalse(FederationDotPriority.allowFederationDot(
+		assertFalse(DotPriority.allowFederationDot(
 			true, false, false, 0, 0, EmpireHighlightPriority.BELOW_FRIENDS));
-		assertTrue(FederationDotPriority.allowFederationDot(false, true, false, 0, 0,
+		assertTrue(DotPriority.allowFederationDot(false, true, false, 0, 0,
 															EmpireHighlightPriority.BELOW_FRIENDS));
-		assertFalse(FederationDotPriority.allowFederationDot(
+		assertFalse(DotPriority.allowFederationDot(
 			false, true, false, 0, 0, EmpireHighlightPriority.BELOW_FRIENDS_CHAT));
-		assertTrue(FederationDotPriority.allowFederationDot(
+		assertTrue(DotPriority.allowFederationDot(
 			false, false, false, 11, 11, EmpireHighlightPriority.BELOW_FRIENDS_CHAT));
-		assertFalse(FederationDotPriority.allowFederationDot(false, false, false, 11, 11,
+		assertFalse(DotPriority.allowFederationDot(false, false, false, 11, 11,
 															 EmpireHighlightPriority.BELOW_TEAM));
-		assertTrue(FederationDotPriority.allowFederationDot(false, false, true, 0, 0,
+		assertTrue(DotPriority.allowFederationDot(false, false, true, 0, 0,
 															EmpireHighlightPriority.BELOW_TEAM));
-		assertFalse(FederationDotPriority.allowFederationDot(false, false, true, 0, 0,
+		assertFalse(DotPriority.allowFederationDot(false, false, true, 0, 0,
 															 EmpireHighlightPriority.BELOW_CLAN));
 	}
 

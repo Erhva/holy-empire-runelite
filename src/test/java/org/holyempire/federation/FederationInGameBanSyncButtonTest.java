@@ -144,17 +144,17 @@ public class FederationInGameBanSyncButtonTest
 	@Test public void onlyDeputyOwnerAndOwnerCanUseBansSync()
 	{
 		WidgetState w = new WidgetState();
-		assertFalse(FederationInGameBanSyncButton.isOwnerOrDeputy(
+		assertFalse(InGameBanSyncButton.isOwnerOrDeputy(
 			client("Holy Chaos", ClanRank.ADMINISTRATOR, w, true)));
-		assertTrue(FederationInGameBanSyncButton.isOwnerOrDeputy(
+		assertTrue(InGameBanSyncButton.isOwnerOrDeputy(
 			client("Holy Chaos", ClanRank.DEPUTY_OWNER, w, true)));
-		assertTrue(FederationInGameBanSyncButton.isOwnerOrDeputy(
+		assertTrue(InGameBanSyncButton.isOwnerOrDeputy(
 			client("Holy Chaos", ClanRank.OWNER, w, true)));
-		assertFalse(FederationInGameBanSyncButton.isOwnerOrDeputy(
+		assertFalse(InGameBanSyncButton.isOwnerOrDeputy(
 			client("Holy Chaos", new ClanRank(5), w, true)));
-		assertFalse(FederationInGameBanSyncButton.isOwnerOrDeputy(
+		assertFalse(InGameBanSyncButton.isOwnerOrDeputy(
 			client("Other Clan", ClanRank.OWNER, w, true)));
-		assertFalse(FederationInGameBanSyncButton.isOwnerOrDeputy(
+		assertFalse(InGameBanSyncButton.isOwnerOrDeputy(
 			client("Holy Chaos", ClanRank.OWNER, w, false)));
 	}
 
@@ -163,8 +163,8 @@ public class FederationInGameBanSyncButtonTest
 		AtomicInteger calls = new AtomicInteger();
 		WidgetState w = new WidgetState();
 		Client administrator = client("Holy Chaos", ClanRank.ADMINISTRATOR, w, true);
-		FederationInGameBanSyncButton button =
-			new FederationInGameBanSyncButton(calls::incrementAndGet);
+		InGameBanSyncButton button =
+			new InGameBanSyncButton(calls::incrementAndGet);
 		button.update(administrator);
 		assertEquals(0, w.children.size());
 		assertEquals(0, calls.get());
@@ -180,8 +180,8 @@ public class FederationInGameBanSyncButtonTest
 		AtomicInteger syncCalls = new AtomicInteger();
 		WidgetState w = new WidgetState();
 		Client admin = client("Holy Chaos", ClanRank.DEPUTY_OWNER, w, true);
-		FederationInGameBanSyncButton button =
-			new FederationInGameBanSyncButton(syncCalls::incrementAndGet);
+		InGameBanSyncButton button =
+			new InGameBanSyncButton(syncCalls::incrementAndGet);
 		button.update(admin);
 		assertEquals(9, w.children.size());
 		Widget displayed = w.children.get(8);
@@ -200,17 +200,17 @@ public class FederationInGameBanSyncButtonTest
 
 	@Test public void uploadPayloadHasOnlyChapterAndCapturedNamesAndNoTokens()
 	{
-		FederationBanRegistry.Snapshot capture = new FederationBanRegistry.Snapshot(
+		BanRegistry.Snapshot capture = new BanRegistry.Snapshot(
 			"Holy Chaos", "2026-11-16T18:00:00Z", "LIVE_WIDGET",
 			java.util.Arrays.asList("imhigh999", "ILOVEDP3", "Fahern Yama"));
-		String body = FederationBanUploadClient.payload(capture);
+		String body = BanUploadClient.payload(capture);
 		assertTrue(body.contains("\"schema_version\":1"));
 		assertTrue(body.contains("\"chapter\":\"Holy Chaos\""));
 		assertTrue(body.contains("\"imhigh999\""));
 		assertFalse(body.contains("Authorization"));
 		assertFalse(body.contains("token"));
-		assertFalse(FederationBanUploadClient.acceptedEndpoint("http://192.168.140.13:8777"));
-		assertFalse(FederationBanUploadClient.acceptedEndpoint("https://evil.org@other.net/"));
-		assertTrue(FederationBanUploadClient.acceptedEndpoint("https://bans.holyempireosrs.cc"));
+		assertFalse(BanUploadClient.acceptedEndpoint("http://192.168.140.13:8777"));
+		assertFalse(BanUploadClient.acceptedEndpoint("https://evil.org@other.net/"));
+		assertTrue(BanUploadClient.acceptedEndpoint("https://bans.holyempireosrs.cc"));
 	}
 }

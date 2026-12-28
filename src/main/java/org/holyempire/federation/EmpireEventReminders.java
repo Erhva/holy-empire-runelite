@@ -15,11 +15,14 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import net.runelite.client.config.Notification;
 import net.runelite.client.util.Text;
-import static java.util.Collections.emptyList;
+
 import static com.google.common.base.Strings.isNullOrEmpty;
 import static com.google.common.base.Strings.nullToEmpty;
+import static java.util.Collections.emptyList;
 
 /**
  * Scoped, timezone-independent reminder engine. Calendar reads happen on
@@ -44,18 +47,14 @@ final class EmpireEventReminders
 		}
 	}
 
+	@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 	static final class Alert
 	{
 		final String text;
 		final Notification notification;
 		final boolean starting;
 
-		Alert(String text, Notification notification, boolean starting)
-		{
-			this.text = text;
-			this.notification = notification;
-			this.starting = starting;
-		}
+
 	}
 
 	private String activeAccount = "";

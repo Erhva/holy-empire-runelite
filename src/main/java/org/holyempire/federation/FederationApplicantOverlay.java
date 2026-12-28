@@ -23,8 +23,9 @@ import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayLayer;
 import net.runelite.client.ui.overlay.OverlayPosition;
-import static java.lang.Math.max;
+
 import static com.google.common.base.Strings.isNullOrEmpty;
+import static java.lang.Math.max;
 
 /**
  * Read-only markings over the native Applicants interface. Do not mutate
@@ -61,7 +62,7 @@ public final class FederationApplicantOverlay extends Overlay
 		{
 			return null;
 		}
-		FederationBanDirectoryClient.Snapshot approved = plugin.officerDirectoryForApplicants();
+		BanDirectoryClient.Snapshot approved = plugin.officerDirectoryForApplicants();
 		// Only paint confirmed matches. The old generic "checking applicants"
 		// banner obscured the game's invitation/selection controls on every screen.
 		if (approved == null)
@@ -80,7 +81,7 @@ public final class FederationApplicantOverlay extends Overlay
 
 		// Display the warning immediately to the RIGHT of the selected player's
 		// name at the TOP of the right-hand details pane. Never cover stat icons.
-		String banned = FederationApplicantGuard.matchedBannedApplicant(
+		String banned = ApplicantGuard.matchedBannedApplicant(
 			approved, plugin.selectedApplicantFields());
 		if (banned != null)
 		{
@@ -132,7 +133,7 @@ public final class FederationApplicantOverlay extends Overlay
 			return null;
 		}
 		Rectangle best = null;
-		String text = FederationApplicantGuard.extractExactName(widget.getText());
+		String text = ApplicantGuard.extractExactName(widget.getText());
 		Rectangle bounds = widget.getBounds();
 		if (text != null &&
 			WomDirectoryClient.normalize(text).equals(WomDirectoryClient.normalize(name)) &&
@@ -180,7 +181,7 @@ public final class FederationApplicantOverlay extends Overlay
 	}
 
 	static int markApplicantRows(Graphics2D g, Widget current,
-								 FederationBanDirectoryClient.Snapshot approved, Set<String> seen,
+								 BanDirectoryClient.Snapshot approved, Set<String> seen,
 								 int depth)
 	{
 		if (current == null || current.isHidden() || depth > 7 || seen.size() > 75)
@@ -193,9 +194,9 @@ public final class FederationApplicantOverlay extends Overlay
 		{
 			text = current.getName();
 		}
-		String name = FederationApplicantGuard.extractExactName(text);
+		String name = ApplicantGuard.extractExactName(text);
 		if (name != null &&
-			!FederationRecruitmentGuard.matchingChapters(approved, name).isEmpty() &&
+			!RecruitmentGuard.matchingChapters(approved, name).isEmpty() &&
 			seen.add(WomDirectoryClient.normalize(name)))
 		{
 			count++; // The header flags this even if OSRS supplies no row bounds.

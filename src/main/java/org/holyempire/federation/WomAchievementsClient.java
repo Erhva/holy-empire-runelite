@@ -24,28 +24,25 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import net.runelite.client.util.Filepath;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
+
 import static org.holyempire.federation.ValidationChecks.rejectIf;
 
 /** Read the shared server cache; never call WOM directly from every RuneLite user. */
 final class WomAchievementsClient
 {
+	@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 	static final class Achievement
 	{
 		final String player, description, chapter;
 		final long createdAt;
 
-		Achievement(String player, String description, String chapter, long createdAt)
-		{
-			this.player = player;
-			this.description = description;
-			this.chapter = chapter;
-			this.createdAt = createdAt;
-		}
 
 		@Override public boolean equals(Object value)
 		{

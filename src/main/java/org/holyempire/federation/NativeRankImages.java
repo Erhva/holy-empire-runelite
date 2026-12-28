@@ -24,6 +24,7 @@ import net.runelite.api.clan.ClanRank;
 import net.runelite.api.clan.ClanSettings;
 import net.runelite.api.clan.ClanTitle;
 import net.runelite.client.game.ChatIconManager;
+
 import static com.google.common.base.Strings.nullToEmpty;
 
 /** Resolve WOM rank names to the client cache's standard clan-rank artwork. */

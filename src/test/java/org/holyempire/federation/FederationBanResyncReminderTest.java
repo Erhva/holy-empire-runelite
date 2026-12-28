@@ -13,52 +13,52 @@ import static org.junit.Assert.*;
 
 public class FederationBanResyncReminderTest
 {
-	private static FederationBanRegistry.Snapshot snapshot(String chapter, String... names)
+	private static BanRegistry.Snapshot snapshot(String chapter, String... names)
 	{
-		return new FederationBanRegistry.Snapshot(chapter, "2026-11-25T00:00:00Z",
+		return new BanRegistry.Snapshot(chapter, "2026-11-25T00:00:00Z",
 			"LIVE_WIDGET", List.of(names));
 	}
 
 	@Test public void onlyExplicitModerationMenuActionsPromptSync()
 	{
-		assertTrue(FederationBanResyncReminder.isModerationAction("Ban"));
-		assertTrue(FederationBanResyncReminder.isModerationAction("<col=ff0000>Expel</col>"));
-		assertTrue(FederationBanResyncReminder.isModerationAction("Kick from clan"));
-		assertTrue(FederationBanResyncReminder.isModerationAction("Ban player"));
-		assertTrue(FederationBanResyncReminder.isModerationAction("Remove member"));
-		assertFalse(FederationBanResyncReminder.isModerationAction("Ban list"));
-		assertFalse(FederationBanResyncReminder.isModerationAction("Unban"));
-		assertFalse(FederationBanResyncReminder.isModerationAction("Walk here"));
-		assertFalse(FederationBanResyncReminder.isModerationAction("Leave clan"));
-		assertFalse(FederationBanResyncReminder.isModerationAction(null));
-		int banWidget = (FederationBanWidgetCapture.BANS_GROUP << 16) | 6;
-		assertTrue(FederationBanResyncReminder.isNativeBanEditAction("Add",banWidget));
-		assertTrue(FederationBanResyncReminder.isNativeBanEditAction("Remove",banWidget));
-		assertTrue(FederationBanResyncReminder.isNativeBanEditAction("Unban",banWidget));
-		assertFalse(FederationBanResyncReminder.isNativeBanEditAction("Sync Ban List",banWidget));
-		assertFalse(FederationBanResyncReminder.isNativeBanEditAction("Add",673 << 16));
+		assertTrue(BanResyncReminder.isModerationAction("Ban"));
+		assertTrue(BanResyncReminder.isModerationAction("<col=ff0000>Expel</col>"));
+		assertTrue(BanResyncReminder.isModerationAction("Kick from clan"));
+		assertTrue(BanResyncReminder.isModerationAction("Ban player"));
+		assertTrue(BanResyncReminder.isModerationAction("Remove member"));
+		assertFalse(BanResyncReminder.isModerationAction("Ban list"));
+		assertFalse(BanResyncReminder.isModerationAction("Unban"));
+		assertFalse(BanResyncReminder.isModerationAction("Walk here"));
+		assertFalse(BanResyncReminder.isModerationAction("Leave clan"));
+		assertFalse(BanResyncReminder.isModerationAction(null));
+		int banWidget = (BanWidgetCapture.BANS_GROUP << 16) | 6;
+		assertTrue(BanResyncReminder.isNativeBanEditAction("Add",banWidget));
+		assertTrue(BanResyncReminder.isNativeBanEditAction("Remove",banWidget));
+		assertTrue(BanResyncReminder.isNativeBanEditAction("Unban",banWidget));
+		assertFalse(BanResyncReminder.isNativeBanEditAction("Sync Ban List",banWidget));
+		assertFalse(BanResyncReminder.isNativeBanEditAction("Add",673 << 16));
 	}
 
 	@Test public void onlyConfirmedClanModerationMessagesNotify()
 	{
-		assertTrue(FederationBanResyncReminder.confirmedClanModeration(
+		assertTrue(BanResyncReminder.confirmedClanModeration(
 			"<col=ffffff>Example has been banned from the clan.</col>"));
-		assertTrue(FederationBanResyncReminder.confirmedClanModeration(
+		assertTrue(BanResyncReminder.confirmedClanModeration(
 			"Example was expelled from your clan."));
-		assertTrue(FederationBanResyncReminder.confirmedClanModeration(
+		assertTrue(BanResyncReminder.confirmedClanModeration(
 			"Example removed from the clan ban list."));
-		assertTrue(FederationBanResyncReminder.confirmedClanModeration(
+		assertTrue(BanResyncReminder.confirmedClanModeration(
 			"Example added to the clan ban list."));
-		assertFalse(FederationBanResyncReminder.confirmedClanModeration(
+		assertFalse(BanResyncReminder.confirmedClanModeration(
 			"Example has left the clan."));
-		assertFalse(FederationBanResyncReminder.confirmedClanModeration(
+		assertFalse(BanResyncReminder.confirmedClanModeration(
 			"Example was recruited into the clan."));
-		assertFalse(FederationBanResyncReminder.confirmedClanModeration(null));
+		assertFalse(BanResyncReminder.confirmedClanModeration(null));
 	}
 
 	@Test public void stableNewBanNotifiesOnlyOnce()
 	{
-		FederationBanResyncReminder watch = new FederationBanResyncReminder();
+		BanResyncReminder watch = new BanResyncReminder();
 		var empty = snapshot("Holy Chaos");
 		var first = snapshot("Holy Chaos", "MY_SP00N");
 		assertFalse(watch.observe(empty));
@@ -71,7 +71,7 @@ public class FederationBanResyncReminderTest
 
 	@Test public void canonicalVariantsAndUnbansDoNotNotify()
 	{
-		FederationBanResyncReminder watch = new FederationBanResyncReminder();
+		BanResyncReminder watch = new BanResyncReminder();
 		assertFalse(watch.observe(snapshot("Holy Empire", "MY_SP00N")));
 		assertFalse(watch.observe(snapshot("Holy Empire", "MY_SP00N")));
 		assertFalse(watch.observe(snapshot("Holy Empire", "my sp00n")));
@@ -82,7 +82,7 @@ public class FederationBanResyncReminderTest
 
 	@Test public void successfulSyncBaselineDetectsNewBanAndUnban()
 	{
-		FederationBanResyncReminder watch = new FederationBanResyncReminder();
+		BanResyncReminder watch = new BanResyncReminder();
 		var synced = snapshot("Holy Guard","Player A","Player B","Player C");
 		watch.synced(synced);
 		var removal = snapshot("Holy Guard","Player A","Player C");
@@ -98,7 +98,7 @@ public class FederationBanResyncReminderTest
 
 	@Test public void lastBanUnbannedRequiresFourConsistentEmptyReads()
 	{
-		FederationBanResyncReminder watch = new FederationBanResyncReminder();
+		BanResyncReminder watch = new BanResyncReminder();
 		watch.synced(snapshot("Holy Guard","Player A"));
 		assertFalse(watch.observe(snapshot("Holy Guard")));
 		assertFalse(watch.observe(snapshot("Holy Guard")));
@@ -109,7 +109,7 @@ public class FederationBanResyncReminderTest
 
 	@Test public void chapterChangeAndResetEstablishFreshBaseline()
 	{
-		FederationBanResyncReminder watch = new FederationBanResyncReminder();
+		BanResyncReminder watch = new BanResyncReminder();
 		assertFalse(watch.observe(snapshot("Holy Empire")));
 		assertFalse(watch.observe(snapshot("Holy Empire")));
 		assertFalse(watch.observe(snapshot("Holy Chaos", "one")));
@@ -121,7 +121,7 @@ public class FederationBanResyncReminderTest
 
 	@Test public void emptyWidgetRefillDoesNotProduceFalseNewBan()
 	{
-		FederationBanResyncReminder watch = new FederationBanResyncReminder();
+		BanResyncReminder watch = new BanResyncReminder();
 		var before = snapshot("Sacred Blade", "one");
 		var empty = snapshot("Sacred Blade");
 		assertFalse(watch.observe(before));

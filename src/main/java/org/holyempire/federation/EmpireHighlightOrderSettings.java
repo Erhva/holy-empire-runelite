@@ -10,8 +10,11 @@ import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Window;
+import java.io.IOException;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.function.Consumer;
+import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -20,6 +23,7 @@ import javax.swing.Timer;
 import javax.swing.text.JTextComponent;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.util.Filepath;
+
 import static com.google.common.base.Strings.isNullOrEmpty;
 
 /**
@@ -151,7 +155,7 @@ final class EmpireHighlightOrderSettings
 
 	static boolean replaceSoundFilePlaceholder(JPanel row, String currentName,
 		Filepath destinationPath,
-		java.util.function.Consumer<String> save)
+		Consumer<String> save)
 	{
 		if (row == null || !(row.getLayout() instanceof BorderLayout) || save == null)
 		{
@@ -171,8 +175,8 @@ final class EmpireHighlightOrderSettings
 		final String[] selectedName = { currentName == null ? "" : currentName.trim() };
 		JLabel fileLabel = new JLabel();
 		fileLabel.setFont(fileLabel.getFont().deriveFont(11f));
-		javax.swing.JButton browseBtn = new javax.swing.JButton("Browse...");
-		javax.swing.JButton clearBtn = new javax.swing.JButton("Clear");
+		JButton browseBtn = new JButton("Browse...");
+		JButton clearBtn = new JButton("Clear");
 		Runnable syncLabel = () -> {
 			if (selectedName[0].isEmpty())
 			{
@@ -228,7 +232,7 @@ final class EmpireHighlightOrderSettings
 				save.accept(selectedName[0]);
 				syncLabel.run();
 			}
-			catch (java.io.IOException ignored)
+			catch (IOException ignored)
 			{
 			}
 		});
@@ -239,7 +243,7 @@ final class EmpireHighlightOrderSettings
 				{
 					destinationPath.deleteIfExists();
 				}
-				catch (java.io.IOException ignored)
+				catch (IOException ignored)
 				{
 				}
 			}
@@ -293,7 +297,7 @@ final class EmpireHighlightOrderSettings
 
 	/** Exposed to tests, works on one native ConfigItem row only. */
 	static boolean replacePlaceholder(JPanel row, EmpireHighlightPriority current,
-									  java.util.function.Consumer<EmpireHighlightPriority> save)
+									  Consumer<EmpireHighlightPriority> save)
 	{
 		if (row == null || !(row.getLayout() instanceof BorderLayout) || save == null)
 		{
@@ -338,34 +342,7 @@ final class EmpireHighlightOrderSettings
 
 	static JPanel findPlaceholderRow(Component node)
 	{
-		if (node instanceof JPanel)
-		{
-			JPanel row = (JPanel)node;
-			if (row.getLayout() instanceof BorderLayout)
-			{
-				BorderLayout layout = (BorderLayout)row.getLayout();
-				Component center = layout.getLayoutComponent(BorderLayout.CENTER);
-				Component south = layout.getLayoutComponent(BorderLayout.SOUTH);
-				if (center instanceof JLabel &&
-					"Highlight Order".equals(((JLabel)center).getText()) &&
-					south instanceof JTextComponent)
-				{
-					return row;
-				}
-			}
-		}
-		if (node instanceof Container)
-		{
-			for (Component child : ((Container)node).getComponents())
-			{
-				JPanel found = findPlaceholderRow(child);
-				if (found != null)
-				{
-					return found;
-				}
-			}
-		}
-		return null;
+		return findNamedTextRow(node, "Highlight Order");
 	}
 
 	static boolean containsLabel(Component node, String name)

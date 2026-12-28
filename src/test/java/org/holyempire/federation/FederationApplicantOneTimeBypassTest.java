@@ -14,7 +14,7 @@ public class FederationApplicantOneTimeBypassTest
 {
 	@Test public void oneApprovedRetryAllowsOnlyTheNamedApplicant()
 	{
-		FederationApplicantOneTimeBypass pass = new FederationApplicantOneTimeBypass();
+		ApplicantOneTimeBypass pass = new ApplicantOneTimeBypass();
 		assertTrue(pass.arm("Erhva", 12, "Holy Chaos", "Harohad", 1000));
 		assertTrue(pass.consume("erhva", 12, "Holy Chaos", "HAROHAD", 1001));
 		assertFalse("Explicit approval is one-time only",
@@ -23,7 +23,7 @@ public class FederationApplicantOneTimeBypassTest
 
 	@Test public void otherApplicantCannotUsePriorApproval()
 	{
-		FederationApplicantOneTimeBypass pass = new FederationApplicantOneTimeBypass();
+		ApplicantOneTimeBypass pass = new ApplicantOneTimeBypass();
 		assertTrue(pass.arm("Erhva", 12, "Holy Chaos", "Harohad", 2000));
 		assertFalse(pass.consume("Erhva", 12, "Holy Chaos", "Different User", 2001));
 		assertFalse("A mismatched click invalidates the earlier approval",
@@ -32,7 +32,7 @@ public class FederationApplicantOneTimeBypassTest
 
 	@Test public void approvalCannotTransferAcrossAccountsChaptersOrLogins()
 	{
-		FederationApplicantOneTimeBypass pass = new FederationApplicantOneTimeBypass();
+		ApplicantOneTimeBypass pass = new ApplicantOneTimeBypass();
 		assertTrue(pass.arm("Erhva", 12, "Holy Chaos", "Harohad", 3000));
 		assertFalse(pass.consume("Other Officer", 12, "Holy Chaos", "Harohad", 3001));
 		assertTrue(pass.arm("Erhva", 12, "Holy Chaos", "Harohad", 3010));
@@ -43,10 +43,10 @@ public class FederationApplicantOneTimeBypassTest
 
 	@Test public void approvalExpiresAndDoesNotSurviveLogout()
 	{
-		FederationApplicantOneTimeBypass pass = new FederationApplicantOneTimeBypass();
+		ApplicantOneTimeBypass pass = new ApplicantOneTimeBypass();
 		assertTrue(pass.arm("Erhva", 12, "Holy Chaos", "Harohad", 5000));
 		assertFalse(pass.consume("Erhva", 12, "Holy Chaos", "Harohad",
-								 5000 + FederationApplicantOneTimeBypass.VALIDITY_MILLIS));
+								 5000 + ApplicantOneTimeBypass.VALIDITY_MILLIS));
 		assertTrue(pass.arm("Erhva", 12, "Holy Chaos", "Harohad", 6000));
 		pass.clear();
 		assertFalse(pass.consume("Erhva", 12, "Holy Chaos", "Harohad", 6001));
@@ -54,7 +54,7 @@ public class FederationApplicantOneTimeBypassTest
 
 	@Test public void neverAcceptBlankOrInvalidApplicantApproval()
 	{
-		FederationApplicantOneTimeBypass pass = new FederationApplicantOneTimeBypass();
+		ApplicantOneTimeBypass pass = new ApplicantOneTimeBypass();
 		assertFalse(pass.arm("Erhva", 12, "Holy Chaos", "Invalid#RSN", 7000));
 		assertFalse(pass.arm("Erhva", 12, "Holy Chaos", "", 7000));
 		assertFalse(pass.arm("", 12, "Holy Chaos", "Harohad", 7000));

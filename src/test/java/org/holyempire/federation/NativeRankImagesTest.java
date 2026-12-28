@@ -56,18 +56,18 @@ public class NativeRankImagesTest
 		assertNull(result.images.get("unknown"));
 		try
 		{
-			assertTrue(HolyEmpireAssets.useNativeRankImages(result.images));
-			assertFalse(HolyEmpireAssets.useNativeRankImages(result.images));
-			assertSame(captain, ((ImageIcon)HolyEmpireAssets.rankIcon("CAPTAIN")).getImage());
-			assertEquals(17, HolyEmpireAssets.rankIcon("captain").getIconWidth());
-			assertSame(deputy, HolyEmpireAssets.nativeRankImage("Deputy Owner"));
-			assertNotNull(HolyEmpireAssets.rankIcon("administrator")); // bundled fallback
-			assertNotNull(HolyEmpireAssets.emperorIcon());
-			assertNull(HolyEmpireAssets.rankIcon("unknown"));
+			assertTrue(EmpireAssets.useNativeRankImages(result.images));
+			assertFalse(EmpireAssets.useNativeRankImages(result.images));
+			assertSame(captain, ((ImageIcon)EmpireAssets.rankIcon("CAPTAIN")).getImage());
+			assertEquals(17, EmpireAssets.rankIcon("captain").getIconWidth());
+			assertSame(deputy, EmpireAssets.nativeRankImage("Deputy Owner"));
+			assertNotNull(EmpireAssets.rankIcon("administrator")); // bundled fallback
+			assertNotNull(EmpireAssets.emperorIcon());
+			assertNull(EmpireAssets.rankIcon("unknown"));
 		}
 		finally
 		{
-			HolyEmpireAssets.useNativeRankImages(Collections.emptyMap());
+			EmpireAssets.useNativeRankImages(Collections.emptyMap());
 		}
 	}
 

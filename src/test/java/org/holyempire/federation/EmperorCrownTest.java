@@ -19,11 +19,11 @@ public class EmperorCrownTest
 	@Test
 	public void approvedCrownHasNativeSizesAndReadableMenuLetter()
 	{
-		Icon sidebar = HolyEmpireAssets.emperorIcon();
+		Icon sidebar = EmpireAssets.emperorIcon();
 		assertNotNull(sidebar);
 		assertEquals(18, sidebar.getIconWidth());
 		assertEquals(18, sidebar.getIconHeight());
-		BufferedImage menu = HolyEmpireAssets.fallbackRankImage("", true);
+		BufferedImage menu = EmpireAssets.fallbackRankImage("", true);
 		assertNotNull(menu);
 		assertEquals(13, menu.getWidth());
 		assertEquals(13, menu.getHeight());

@@ -14,8 +14,8 @@ import net.runelite.api.clan.ClanRank;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginManager;
-import net.runelite.client.plugins.playerindicators.PlayerIndicatorsConfig;
 import net.runelite.client.plugins.playerindicators.PlayerIndicatorsConfig.HighlightSetting;
+import net.runelite.client.plugins.playerindicators.PlayerIndicatorsConfig;
 import net.runelite.client.plugins.playerindicators.PlayerNameLocation;
 
 /** Read-only interoperability with the optional Guest Indicators plugin. */

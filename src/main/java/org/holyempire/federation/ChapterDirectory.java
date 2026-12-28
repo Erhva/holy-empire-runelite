@@ -20,7 +20,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.holyempire.federation.HolyEmpireChapterCatalog.Chapter;
+import org.holyempire.federation.ChapterCatalog.Chapter;
+
 import static org.holyempire.federation.ValidationChecks.rejectIf;
 
 /** Immutable, checksum-verified chapter definitions received from the fixed Holy Empire origin. */
@@ -58,7 +59,7 @@ final class ChapterDirectory
 	{
 		List<Chapter> result = new ArrayList<>();
 		int order = 0;
-		for (Chapter chapter : HolyEmpireChapterCatalog.DEFAULT_ORDERED)
+		for (Chapter chapter : ChapterCatalog.DEFAULT_ORDERED)
 		{
 			result.add(new Chapter(
 				chapter.groupId, chapter.name, chapter.clanChat, chapter.iconKey, chapter.access,
@@ -71,22 +72,13 @@ final class ChapterDirectory
 		throws IOException
 	{
 		JsonElement value = record.get(field);
-		if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString())
-		{
-			throw new IOException("Invalid chapter " + field);
-		}
+		rejectIf(value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString(), "Invalid chapter " + field);
 		String text = value.getAsString();
-		if (text.length() > max || (pattern != null && !text.matches(pattern)) ||
-			text.indexOf('<') >= 0 || text.indexOf('>') >= 0 || text.indexOf('&') >= 0)
-		{
-			throw new IOException("Unsafe chapter " + field);
-		}
+		rejectIf(text.length() > max || (pattern != null && !text.matches(pattern)) ||
+			text.indexOf('<') >= 0 || text.indexOf('>') >= 0 || text.indexOf('&') >= 0, "Unsafe chapter " + field);
 		for (int i = 0; i < text.length(); i++)
 		{
-			if (Character.isISOControl(text.charAt(i)))
-			{
-				throw new IOException("Invalid chapter " + field);
-			}
+			rejectIf(Character.isISOControl(text.charAt(i)), "Invalid chapter " + field);
 		}
 		return text;
 	}
@@ -94,18 +86,12 @@ final class ChapterDirectory
 	private static int integer(JsonObject record, String field, int min, int max) throws IOException
 	{
 		JsonElement element = record.get(field);
-		if (element == null || !element.isJsonPrimitive() || !((JsonPrimitive)element).isNumber())
-		{
-			throw new IOException("Invalid chapter " + field);
-		}
+		rejectIf(element == null || !element.isJsonPrimitive() || !((JsonPrimitive)element).isNumber(), "Invalid chapter " + field);
 		try
 		{
 			long number = element.getAsLong();
-			if (number < min || number > max ||
-				!Long.toString(number).equals(element.getAsString()))
-			{
-				throw new IOException("Invalid chapter " + field);
-			}
+			rejectIf(number < min || number > max ||
+				!Long.toString(number).equals(element.getAsString()), "Invalid chapter " + field);
 			return (int)number;
 		}
 		catch (NumberFormatException | UnsupportedOperationException error)

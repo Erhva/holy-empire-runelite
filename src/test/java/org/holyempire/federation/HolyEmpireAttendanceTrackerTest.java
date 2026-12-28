@@ -29,12 +29,12 @@ public class HolyEmpireAttendanceTrackerTest
 
 	@Test public void tracksEmpireMembersAcrossChaptersWithoutDuplicates()
 	{
-		HolyEmpireAttendanceTracker s = new HolyEmpireAttendanceTracker();
+		AttendanceTracker s = new AttendanceTracker();
 		s.start("manual:00000000-0000-0000-0000-000000000001", "manual", "", "Mass", "host",
 				roster(), 1000);
 		s.observe(new LinkedHashSet<>(Arrays.asList("host", "Alice", "aLICE", "stranger")), 1600);
 		s.observe(new LinkedHashSet<>(Arrays.asList("bob", "alice")), 2200);
-		HolyEmpireAttendanceTracker.Report result = s.finish(2800);
+		AttendanceTracker.Report result = s.finish(2800);
 		Assert.assertFalse(s.active());
 		Assert.assertEquals(3, result.members());
 		Assert.assertEquals("Holy Chaos", result.entries.get(0).chapter);
@@ -47,7 +47,7 @@ public class HolyEmpireAttendanceTrackerTest
 
 	@Test public void doesNotAccrueTimeWhileNotReceivingGameTicks()
 	{
-		HolyEmpireAttendanceTracker s = new HolyEmpireAttendanceTracker();
+		AttendanceTracker s = new AttendanceTracker();
 		s.start("manual:00000000-0000-0000-0000-000000000002", "manual", "", "Boss", "host",
 				roster(), 1000);
 		s.observe(Collections.singleton("alice"), 1600);
@@ -64,7 +64,7 @@ public class HolyEmpireAttendanceTrackerTest
 			full.put("member" + i,
 					 Collections.singletonList(i % 2 == 0 ? "Holy Chaos" : "World 465"));
 		}
-		HolyEmpireAttendanceTracker s = new HolyEmpireAttendanceTracker();
+		AttendanceTracker s = new AttendanceTracker();
 		s.start("manual:00000000-0000-0000-0000-000000000777", "manual", "", "Mass", "host", full,
 				1000);
 		s.observe(Collections.singleton("member2499"), 1600);
@@ -73,7 +73,7 @@ public class HolyEmpireAttendanceTrackerTest
 
 	@Test public void onlyVerifiedHostMayStart()
 	{
-		HolyEmpireAttendanceTracker s = new HolyEmpireAttendanceTracker();
+		AttendanceTracker s = new AttendanceTracker();
 		try
 		{
 			s.start("manual:00000000-0000-0000-0000-000000000003", "manual", "", "Boss", "outsider",
@@ -87,7 +87,7 @@ public class HolyEmpireAttendanceTrackerTest
 
 	@Test public void pausedAttendanceDoesNotAccrueObservationsAndResumes()
 	{
-		HolyEmpireAttendanceTracker tracker = new HolyEmpireAttendanceTracker();
+		AttendanceTracker tracker = new AttendanceTracker();
 		tracker.start("manual:00000000-0000-0000-0000-000000000090", "manual", "", "Pause test",
 					  "host", roster(), 1000);
 		tracker.observe(Collections.singleton("alice"), 1600);
@@ -102,7 +102,7 @@ public class HolyEmpireAttendanceTrackerTest
 		tracker.observe(Collections.singleton("alice"), 2800);
 		Assert.assertEquals(2, tracker.report().entries.get(0).ticks);
 		tracker.pause();
-		HolyEmpireAttendanceTracker.Report finished = tracker.finish(3200);
+		AttendanceTracker.Report finished = tracker.finish(3200);
 		Assert.assertFalse(finished.running);
 		Assert.assertFalse(finished.paused);
 		Assert.assertEquals(2, finished.entries.get(0).ticks);
@@ -149,7 +149,7 @@ public class HolyEmpireAttendanceTrackerTest
 
 	@Test public void minimumTimeUsesObservedTicksAndSeparatesReport()
 	{
-		HolyEmpireAttendanceTracker t = new HolyEmpireAttendanceTracker();
+		AttendanceTracker t = new AttendanceTracker();
 		t.start("manual:00000000-0000-0000-0000-000000000095", "manual", "",
 			"Threshold", "host", roster(), 1000);
 		for (int i = 0; i < 100; i++)
@@ -162,15 +162,15 @@ public class HolyEmpireAttendanceTrackerTest
 		t.pause();
 		t.observe(Collections.singleton("bob"), 80000L);
 		t.resume();
-		HolyEmpireAttendanceTracker.Report report = t.finish(90000L);
-		HolyEmpireAttendanceTracker.Entry alice = report.entries.stream()
+		AttendanceTracker.Report report = t.finish(90000L);
+		AttendanceTracker.Entry alice = report.entries.stream()
 			.filter(e -> "alice".equals(e.name)).findFirst().get();
-		HolyEmpireAttendanceTracker.Entry bob = report.entries.stream()
+		AttendanceTracker.Entry bob = report.entries.stream()
 			.filter(e -> "bob".equals(e.name)).findFirst().get();
 		Assert.assertTrue(FederationPanel.meetsAttendanceMinimum(alice, 1));
 		Assert.assertFalse(FederationPanel.meetsAttendanceMinimum(bob, 1));
 		Assert.assertTrue(FederationPanel.meetsAttendanceMinimum(bob, 0));
-		String copy = HolyEmpireAttendanceReportClient.formatLocal(report, 12, 1);
+		String copy = AttendanceReportClient.formatLocal(report, 12, 1);
 		Assert.assertTrue(copy.contains("PRESENT MEMBERS (01:00 Minimum)"));
 		Assert.assertTrue(copy.contains("Total: 2 | Present: 1 | Below: 1"));
 		Assert.assertTrue(copy.indexOf("alice") < copy.indexOf("BELOW MINIMUM"));
@@ -179,7 +179,7 @@ public class HolyEmpireAttendanceTrackerTest
 
 	@Test public void cannotStartConcurrentSessionOrClearRunningSession()
 	{
-		HolyEmpireAttendanceTracker s = new HolyEmpireAttendanceTracker();
+		AttendanceTracker s = new AttendanceTracker();
 		s.start("manual:00000000-0000-0000-0000-000000000004", "manual", "", "Boss", "host",
 				roster(), 1000);
 		try

@@ -81,11 +81,11 @@ public class SameChapterVisibilityTest
 		assertFalse(SameChapterVisibility.showDot(false, false, true));
 
 		// Only an enabled same-chapter dot can replace a native clan dot.
-		assertFalse(FederationDotPriority.allowFederationDot(false, false, true, 0, 0, EmpireHighlightPriority.BELOW_CLAN));
-		assertTrue(FederationDotPriority.allowFederationDot(false, false, false, 0, 0, EmpireHighlightPriority.BELOW_CLAN));
-		assertFalse(FederationDotPriority.allowFederationDot(true, false, false, 0, 0, EmpireHighlightPriority.BELOW_CLAN));
-		assertFalse(FederationDotPriority.allowFederationDot(false, true, false, 0, 0, EmpireHighlightPriority.BELOW_CLAN));
-		assertFalse(FederationDotPriority.allowFederationDot(false, false, false, 17, 17, EmpireHighlightPriority.BELOW_CLAN));
+		assertFalse(DotPriority.allowFederationDot(false, false, true, 0, 0, EmpireHighlightPriority.BELOW_CLAN));
+		assertTrue(DotPriority.allowFederationDot(false, false, false, 0, 0, EmpireHighlightPriority.BELOW_CLAN));
+		assertFalse(DotPriority.allowFederationDot(true, false, false, 0, 0, EmpireHighlightPriority.BELOW_CLAN));
+		assertFalse(DotPriority.allowFederationDot(false, true, false, 0, 0, EmpireHighlightPriority.BELOW_CLAN));
+		assertFalse(DotPriority.allowFederationDot(false, false, false, 17, 17, EmpireHighlightPriority.BELOW_CLAN));
 	}
 
 	@Test public void sameChapterSettingsAreExplicitOptions() throws Exception
@@ -127,11 +127,11 @@ public class SameChapterVisibilityTest
 					  "captain", "legend", "vanguard", "brigadier", "priest", "doctor",
 					  "zamorakian", "saradominist", "red_topaz", "short_green_guy"))
 		{
-			javax.swing.Icon icon = HolyEmpireAssets.rankIcon(rank);
+			javax.swing.Icon icon = EmpireAssets.rankIcon(rank);
 			assertNotNull("OSRS Wiki rank icon missing: " + rank, icon);
 			assertTrue(icon.getIconWidth() > 0);
 		}
-		assertNull(HolyEmpireAssets.rankIcon("unknown_title_not_on_wiki"));
-		assertNotNull("Keep the prior custom Emperor exception", HolyEmpireAssets.emperorIcon());
+		assertNull(EmpireAssets.rankIcon("unknown_title_not_on_wiki"));
+		assertNotNull("Keep the prior custom Emperor exception", EmpireAssets.emperorIcon());
 	}
 }

@@ -14,13 +14,13 @@ import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
-import java.awt.Stroke;
 import java.awt.Shape;
+import java.awt.Stroke;
 import java.awt.geom.RoundRectangle2D;
-import java.util.List;
 import java.util.HashSet;
-import java.util.Set;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 import javax.inject.Inject;
 import net.runelite.api.Client;
@@ -39,7 +39,7 @@ import net.runelite.client.util.Text;
  */
 public final class HolyEmpireHouseAdvertisementOverlay extends Overlay
 {
-	static final Color TAG_COLOR = FederationPalette.DEFAULT_DOT_COLOR;
+	static final Color TAG_COLOR = EmpirePalette.DEFAULT_DOT_COLOR;
 	static final Color GOLD_GLOW = new Color(244, 197, 91);
 
 	private final Client client;
@@ -48,8 +48,8 @@ public final class HolyEmpireHouseAdvertisementOverlay extends Overlay
 	// Only the original RuneLite text widget is colored: never draw a duplicate
 	// host name. Weak keys avoid retaining a house-board widget after it closes.
 	private final Map<Widget, Integer> originalNameColors = new WeakHashMap<>();
-	private final HolyEmpireHouseAdvertisementSorter sorter =
-		new HolyEmpireHouseAdvertisementSorter();
+	private final HouseAdvertisementSorter sorter =
+		new HouseAdvertisementSorter();
 
 	@Inject
 	public HolyEmpireHouseAdvertisementOverlay(Client client, FederationPlugin plugin,
@@ -198,7 +198,7 @@ public final class HolyEmpireHouseAdvertisementOverlay extends Overlay
 	@Override public Dimension render(Graphics2D graphics)
 	{
 		if (client.getGameState() != GameState.LOGGED_IN ||
-			HolyEmpirePvpPolicy.suppressPlayerIndicators(client))
+			PvpPolicy.suppressPlayerIndicators(client))
 		{
 			restoreHostColors();
 			sorter.clear();

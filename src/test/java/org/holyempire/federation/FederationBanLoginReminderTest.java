@@ -12,28 +12,28 @@ import static org.junit.Assert.*;
 
 public class FederationBanLoginReminderTest
 {
-	private static FederationBanDirectoryClient.Snapshot snapshot(boolean includesChapter)
+	private static BanDirectoryClient.Snapshot snapshot(boolean includesChapter)
 	{
-		var chapters = new LinkedHashMap<String, FederationBanDirectoryClient.Chapter>();
+		var chapters = new LinkedHashMap<String, BanDirectoryClient.Chapter>();
 		if (includesChapter)
 		{
 			chapters.put("Holy Chaos",
-				new FederationBanDirectoryClient.Chapter("Holy Chaos", 1796000000L, 1));
+				new BanDirectoryClient.Chapter("Holy Chaos", 1796000000L, 1));
 		}
-		return new FederationBanDirectoryClient.Snapshot(Collections.emptyList(), chapters);
+		return new BanDirectoryClient.Snapshot(Collections.emptyList(), chapters);
 	}
 
 	@Test public void aConfirmedEmptyListIsNotReportedUnsynchronized()
 	{
-		assertFalse(FederationBanLoginReminder.lacksConfirmedSync(snapshot(true), "Holy Chaos"));
-		assertTrue(FederationBanLoginReminder.lacksConfirmedSync(snapshot(false), "Holy Chaos"));
-		assertFalse(FederationBanLoginReminder.lacksConfirmedSync(null, "Holy Chaos"));
-		assertFalse(FederationBanLoginReminder.lacksConfirmedSync(snapshot(false), "Unknown"));
+		assertFalse(BanLoginReminder.lacksConfirmedSync(snapshot(true), "Holy Chaos"));
+		assertTrue(BanLoginReminder.lacksConfirmedSync(snapshot(false), "Holy Chaos"));
+		assertFalse(BanLoginReminder.lacksConfirmedSync(null, "Holy Chaos"));
+		assertFalse(BanLoginReminder.lacksConfirmedSync(snapshot(false), "Unknown"));
 	}
 
 	@Test public void onlyOncePerSessionAndOnlyForConfirmedCurrentChapter()
 	{
-		FederationBanLoginReminder gate = new FederationBanLoginReminder();
+		BanLoginReminder gate = new BanLoginReminder();
 		assertFalse(gate.claim("", 1L, "Holy Chaos"));
 		assertFalse(gate.claim("account", 1L, "Unknown Chapter"));
 		assertTrue(gate.claim("account", 1L, "Holy Chaos"));

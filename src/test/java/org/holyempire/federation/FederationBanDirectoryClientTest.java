@@ -64,13 +64,13 @@ public class FederationBanDirectoryClientTest
 
 	private String url()
 	{
-		return FederationBanUploadClient.OFFICIAL_ENDPOINT;
+		return BanUploadClient.OFFICIAL_ENDPOINT;
 	}
 
 
-	private FederationBanDirectoryClient.Snapshot get() throws Exception
+	private BanDirectoryClient.Snapshot get() throws Exception
 	{
-		return FederationBanDirectoryClient.fetch("Holy Chaos", url(), TEST_TOKEN,
+		return BanDirectoryClient.fetch("Holy Chaos", url(), TEST_TOKEN,
 												  testHttp());
 	}
 
@@ -95,7 +95,7 @@ public class FederationBanDirectoryClientTest
 
 	@Test public void privatePostReturnsCompleteChapterList() throws Exception
 	{
-		FederationBanDirectoryClient.Snapshot snapshot = get();
+		BanDirectoryClient.Snapshot snapshot = get();
 		assertEquals(1, snapshot.entries.size());
 		assertEquals("Example One", snapshot.entries.get(0).name);
 		assertEquals("Holy Chaos", snapshot.entries.get(0).chapter);
@@ -120,7 +120,7 @@ public class FederationBanDirectoryClientTest
 	{
 		try
 		{
-			FederationBanDirectoryClient.fetch("Holy Chaos", "https://bad.example.org", TEST_TOKEN,
+			BanDirectoryClient.fetch("Holy Chaos", "https://bad.example.org", TEST_TOKEN,
 											   testHttp());
 			fail("Unapproved origin must be refused");
 		}
@@ -159,7 +159,7 @@ public class FederationBanDirectoryClientTest
 		{
 			assertTrue(expected.getMessage().contains("Invalid"));
 		}
-		body = "x".repeat(FederationBanDirectoryClient.MAX_RESPONSE + 1);
+		body = "x".repeat(BanDirectoryClient.MAX_RESPONSE + 1);
 		try
 		{
 			get();

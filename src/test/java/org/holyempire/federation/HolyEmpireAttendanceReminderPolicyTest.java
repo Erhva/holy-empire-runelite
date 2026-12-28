@@ -16,23 +16,23 @@ public class HolyEmpireAttendanceReminderPolicyTest
 	{
 		long start = 1_800_000_000_000L;
 		Assert.assertEquals(
-			0, HolyEmpireAttendanceReminderPolicy.nextManualSlot(start, start + 29 * 60_000L, 0));
+			0, AttendanceReminderPolicy.nextManualSlot(start, start + 29 * 60_000L, 0));
 		Assert.assertEquals(
-			1, HolyEmpireAttendanceReminderPolicy.nextManualSlot(start, start + 30 * 60_000L, 0));
+			1, AttendanceReminderPolicy.nextManualSlot(start, start + 30 * 60_000L, 0));
 		Assert.assertEquals(
-			0, HolyEmpireAttendanceReminderPolicy.nextManualSlot(start, start + 31 * 60_000L, 1));
+			0, AttendanceReminderPolicy.nextManualSlot(start, start + 31 * 60_000L, 1));
 		Assert.assertEquals(
-			2, HolyEmpireAttendanceReminderPolicy.nextManualSlot(start, start + 60 * 60_000L, 1));
+			2, AttendanceReminderPolicy.nextManualSlot(start, start + 60 * 60_000L, 1));
 	}
 
 	@Test public void eventReminderOnlyAfterThirtyMinutesAndOnlyOnce()
 	{
 		long end = 1_800_000_000_000L;
 		Assert.assertFalse(
-			HolyEmpireAttendanceReminderPolicy.eventReminderDue(end, end + 29 * 60_000L, false));
+			AttendanceReminderPolicy.eventReminderDue(end, end + 29 * 60_000L, false));
 		Assert.assertTrue(
-			HolyEmpireAttendanceReminderPolicy.eventReminderDue(end, end + 30 * 60_000L, false));
+			AttendanceReminderPolicy.eventReminderDue(end, end + 30 * 60_000L, false));
 		Assert.assertFalse(
-			HolyEmpireAttendanceReminderPolicy.eventReminderDue(end, end + 61 * 60_000L, true));
+			AttendanceReminderPolicy.eventReminderDue(end, end + 61 * 60_000L, true));
 	}
 }

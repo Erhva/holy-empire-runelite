@@ -30,8 +30,8 @@ public class HolyEmpirePointsClientTest
             + "  {\"number\":\"42\",\"title\":\"Empire Bossing\",\"attendees\":14,\"awarded\":false}"
             + "]"
             + "}";
-        HolyEmpirePointsClient.Overview ov =
-            HolyEmpirePointsClient.parse(new JsonParser().parse(raw).getAsJsonObject());
+        PointsClient.Overview ov =
+            PointsClient.parse(new JsonParser().parse(raw).getAsJsonObject());
         assertTrue(ov.enabled);
         assertEquals("Holy Chaos", ov.chapter);
         assertEquals(1, ov.pendingCount);

@@ -16,8 +16,8 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -25,21 +25,16 @@ import java.util.TreeSet;
 import net.runelite.client.util.Filepath;
 import net.runelite.client.util.Text;
 import okhttp3.OkHttpClient;
+
 import static org.holyempire.federation.ValidationChecks.rejectIf;
-import static org.holyempire.federation.JsonFields.requiredString;
 
 final class WomDirectoryClient
 {
-	static final int[] GROUPS = {4586,	26050, 24957, 25581, 25023, 25200, 25714, 26631,
-								 26034, 25197, 25721, 25972, 25577, 24596, 24039, 25230};
-	static final String[] CLANS = {"Holy Empire", "Holy Chaos",	  "Holy Guard",	 "Sacred Order",
-								   "Holy Heart",  "Holy Soul",	  "Holy Lights", "Six Shooters",
-								   "Holy Smokes", "Holy Cow",	  "Holy Calf",	 "Sacred Blade",
-								   "Cadia",		  "House of 465", "World 465",	 "Holy Kingdom"};
-	static final String[] CLAN_CHATS = {
-		"Holy Empire", "Holy Chaos",   "Holy Guard",  "Sacred Order", "Holy Heart", "Holy Soul",
-		"Holy Lights", "Six Shooters", "Holy Smokes", "Holy Cow",	  "Holy Calf",	"Empire",
-		"Cadia",	   "House of 465", "world 465",	  "holy kingdom"};
+	private static final List<String[]> LEGACY_ROWS = ChapterCatalog.FALLBACK_ROWS.stream()
+		.filter(row -> Integer.parseInt(row[0]) > 0).collect(java.util.stream.Collectors.toUnmodifiableList());
+	static final int[] GROUPS = LEGACY_ROWS.stream().mapToInt(row -> Integer.parseInt(row[0])).toArray();
+	static final String[] CLANS = LEGACY_ROWS.stream().map(row -> row[1]).toArray(String[]::new);
+	static final String[] CLAN_CHATS = LEGACY_ROWS.stream().map(row -> row[2]).toArray(String[]::new);
 	private static final WomSnapshotCache SHARED_CACHE = new WomSnapshotCache();
 	private static volatile Filepath cacheLocation;
 
@@ -179,7 +174,7 @@ final class WomDirectoryClient
 		{
 			JsonObject group = item.getAsJsonObject();
 			int id = group.get("id").getAsInt();
-			HolyEmpireChapterCatalog.Chapter chapter = directory.forGroup(id);
+			ChapterCatalog.Chapter chapter = directory.forGroup(id);
 			rejectIf(chapter == null || !seen.add(id) ||
 				(group.has("clan") && !chapter.name.equals(group.get("clan").getAsString())),
 				"Unexpected WOM group in central roster");
@@ -207,13 +202,10 @@ final class WomDirectoryClient
 			JsonObject player = membership.getAsJsonObject("player");
 			rejectIf(player == null, "Invalid WOM member");
 			String name = player.has("displayName") && !player.get("displayName").isJsonNull()
-							  ? requiredString(player, "displayName")
-							  : requiredString(player, "username");
+							  ? player.get("displayName").getAsString()
+							  : player.get("username").getAsString();
 			String key = normalize(name);
-			if (!key.matches("[a-z0-9 ]{1,12}") || !seen.add(key))
-			{
-				throw new IOException("Invalid RuneScape name");
-			}
+			rejectIf(!key.matches("[a-z0-9 ]{1,12}") || !seen.add(key), "Invalid RuneScape name");
 			combined.computeIfAbsent(key, k -> new TreeSet<>()).add(chapterName);
 			String rank = JsonFields.optionalString(membership, "role", "unranked");
 			// Alt membership comes from the signed central roster snapshot,
@@ -226,19 +218,16 @@ final class WomDirectoryClient
 			{
 				rejectIf(!alt || !membership.get("altOf").isJsonPrimitive() ||
 					!membership.getAsJsonPrimitive("altOf").isString(), "Invalid alt main account label");
-				altOf = requiredString(membership, "altOf").trim();
-				if (!altOf.matches("[A-Za-z0-9 _-]{1,12}") ||
-					normalize(name).equals(normalize(altOf)))
-				{
-					throw new IOException("Invalid alt main account name");
-				}
+				altOf = membership.get("altOf").getAsString().trim();
+				rejectIf(!altOf.matches("[A-Za-z0-9 _-]{1,12}") ||
+					normalize(name).equals(normalize(altOf)), "Invalid alt main account name");
 			}
 			chapter.add(new ChapterMember(name, rank, alt, altOf));
 		}
 		// Explicit Emperor display precedence, then original owner precedence;
 		// retain WOM's relative order for every other member.
 		chapter.sort(Comparator.comparingInt(m
-											 -> HolyEmpireRankDisplay.isEmperor(m.name) ? 0
+											 -> RankDisplay.isEmperor(m.name) ? 0
 												: m.rank.equalsIgnoreCase("owner")		? 1
 																						: 2));
 		chapters.put(chapterName, Collections.unmodifiableList(chapter));

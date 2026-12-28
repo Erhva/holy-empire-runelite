@@ -155,7 +155,7 @@ public class HolyEmpireAttendancePanelTest
 				Assert.assertEquals(eventId + "|empire||Clan Recruitment", starts.get(1));
 			});
 
-			HolyEmpireAttendanceTracker tracker = new HolyEmpireAttendanceTracker();
+			AttendanceTracker tracker = new AttendanceTracker();
 			tracker.start(eventId, "empire", "", "Clan Recruitment", "host", roster,
 						  System.currentTimeMillis() - 2000);
 			tracker.observe(Collections.singleton("visitor"), System.currentTimeMillis() - 800);
@@ -282,7 +282,7 @@ public class HolyEmpireAttendancePanelTest
 				Assert.assertTrue(((JToggleButton)find(panel, "holyEmpireManualAttendanceHistory")).isSelected());
 			});
 			panel.displayManualAttendanceHistory(Collections.singletonList(
-				new HolyEmpireAttendanceReportClient.ManualEntry(
+				new AttendanceReportClient.ManualEntry(
 					"manual:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
 					"Soul Vs Cadia", "toddybear", 22, 1796515513L)));
 			SwingUtilities.invokeAndWait(() -> {

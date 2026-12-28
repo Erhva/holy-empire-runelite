@@ -94,7 +94,7 @@ public class RemoteChapterImagesTest
 
 	@After public void cleanup()
 	{
-		HolyEmpireAssets.useRemoteChapterImages(null);
+		EmpireAssets.useRemoteChapterImages(null);
 		if (server != null)
 		{
 			server.stop(0);
@@ -130,8 +130,8 @@ public class RemoteChapterImagesTest
 		afterRestart.useDirectory(directoryWithDigest(sha));
 		assertTrue(afterRestart.loadMissing());
 		assertEquals(1, requests.get()); // Retrieved from verified on-disk cache.
-		HolyEmpireAssets.useRemoteChapterImages(afterRestart);
-		assertEquals(32, HolyEmpireAssets.chapterIcon("holy-empire", sha).getIconWidth());
+		EmpireAssets.useRemoteChapterImages(afterRestart);
+		assertEquals(32, EmpireAssets.chapterIcon("holy-empire", sha).getIconWidth());
 	}
 
 	@Test public void rejectsWrongDigestAndUsesBundledFallback() throws Exception
@@ -144,8 +144,8 @@ public class RemoteChapterImagesTest
 		images.useDirectory(directoryWithDigest(sha));
 		assertFalse(images.loadMissing());
 		assertNull(images.iconForHash(sha));
-		HolyEmpireAssets.useRemoteChapterImages(images);
-		assertEquals(32, HolyEmpireAssets.chapterIcon("holy-empire", sha).getIconWidth());
+		EmpireAssets.useRemoteChapterImages(images);
+		assertEquals(32, EmpireAssets.chapterIcon("holy-empire", sha).getIconWidth());
 		assertEquals(1, requests.get());
 		assertFalse(images.loadMissing()); // Bounded retry backoff.
 		assertEquals(1, requests.get());

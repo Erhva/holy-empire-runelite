@@ -29,11 +29,11 @@ public class HolyEmpireChapterRankIndexTest
 		chapters.put("Holy Empire", Arrays.asList(owner, duplicate));
 		chapters.put("Holy Chaos", Collections.singletonList(deputy));
 		Map<String, Map<String, WomDirectoryClient.ChapterMember>> index =
-			HolyEmpireChapterRankIndex.build(chapters);
-		assertSame(owner, HolyEmpireChapterRankIndex.find(index, "Holy Empire", "HOLY  HERO"));
-		assertSame(deputy, HolyEmpireChapterRankIndex.find(index, "Holy Chaos", "holy hero"));
-		assertNull(HolyEmpireChapterRankIndex.find(index, "Holy Guard", "Holy Hero"));
-		assertNull(HolyEmpireChapterRankIndex.find(index, "Holy Empire", "Not There"));
+			ChapterRankIndex.build(chapters);
+		assertSame(owner, ChapterRankIndex.find(index, "Holy Empire", "HOLY  HERO"));
+		assertSame(deputy, ChapterRankIndex.find(index, "Holy Chaos", "holy hero"));
+		assertNull(ChapterRankIndex.find(index, "Holy Guard", "Holy Hero"));
+		assertNull(ChapterRankIndex.find(index, "Holy Empire", "Not There"));
 		try
 		{
 			index.clear();
@@ -54,12 +54,12 @@ public class HolyEmpireChapterRankIndexTest
 		}
 		chapters.put("Holy Chaos", members);
 		Map<String, Map<String, WomDirectoryClient.ChapterMember>> index =
-			HolyEmpireChapterRankIndex.build(chapters);
+			ChapterRankIndex.build(chapters);
 		assertEquals(1800, index.get("Holy Chaos").size());
 		for (int i = 0; i < 1800; i++)
 		{
 			assertEquals("user " + i,
-						 HolyEmpireChapterRankIndex.find(index, "Holy Chaos", "USER  " + i).name);
+						 ChapterRankIndex.find(index, "Holy Chaos", "USER  " + i).name);
 		}
 	}
 }

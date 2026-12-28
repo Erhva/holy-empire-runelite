@@ -5,11 +5,11 @@ import static org.junit.Assert.*;
 public class HolyEmpirePartyClientTest {
  @Test public void validatesPartyAndDirectMessage() throws Exception {
     JsonObject o=new JsonParser().parse("{\"party\":{\"code\":\"12345\",\"members\":[{\"id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"name\":\"Alice\",\"mine\":true,\"leader\":true}]},\"invites\":[],\"messages\":[{\"id\":1,\"contact\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"name\":\"Bob\",\"mine\":false,\"text\":\"Hello\"}]}").getAsJsonObject();
-    HolyEmpirePartyClient.Snapshot s=HolyEmpirePartyClient.parse(o);
+    EmpirePartyClient.Snapshot s=EmpirePartyClient.parse(o);
     assertTrue(s.inParty());assertTrue(s.leader());assertEquals(1,s.members.size());
     assertEquals("Hello",s.messages.get(0).text);
     o.getAsJsonArray("messages").get(0).getAsJsonObject().addProperty("contact","invalid");
-    try{HolyEmpirePartyClient.parse(o);fail("Invalid contact accepted");}catch(java.io.IOException expected){}
+    try{EmpirePartyClient.parse(o);fail("Invalid contact accepted");}catch(java.io.IOException expected){}
  }
 
 	@Test
@@ -23,7 +23,7 @@ public class HolyEmpirePartyClientTest {
 			+ "\"combat\":110,\"skills\":{\"Agility\":60},\"requirement_warning\":\"70 Agility, 70 Hitpoints\"}],"
 			+ "\"messages\":[]"
 			+ "}";
-		HolyEmpirePartyClient.Snapshot snap = HolyEmpirePartyClient.parse(
+		EmpirePartyClient.Snapshot snap = EmpirePartyClient.parse(
 			new com.google.gson.JsonParser().parse(json).getAsJsonObject());
 		assertEquals(1, snap.joinRequests.size());
 		assertEquals("70 Agility, 70 Hitpoints", snap.joinRequests.get(0).requirementWarning);

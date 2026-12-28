@@ -83,7 +83,7 @@ public class HolyEmpireAdvancedOptionsTest
 	@Test public void oneSectionOffersExactlyOnePickerForEachChapter() throws Exception
 	{
 		int configured = 0;
-		for (HolyEmpireChapterCatalog.Chapter chapter : HolyEmpireChapterCatalog.ORDERED)
+		for (ChapterCatalog.Chapter chapter : ChapterCatalog.ORDERED)
 		{
 			String suffix = "";
 			for (String token : chapter.name.split(" "))
@@ -174,28 +174,28 @@ public class HolyEmpireAdvancedOptionsTest
 		Set<Integer> owned = new HashSet<>(Collections.singletonList(90));
 		String nativePlayer = "<img=4><col=ff0000>Player</col> (level-126)";
 		String chapter = " <col=98c8f8>[Holy Chaos]</col>";
-		String with = FederationMenuRankIcons.apply(nativePlayer + chapter, 90, owned, true);
+		String with = MenuRankIcons.apply(nativePlayer + chapter, 90, owned, true);
 		assertEquals(nativePlayer + chapter, with);
-		assertEquals(with, FederationMenuRankIcons.apply(with, 90, owned, true));
-		assertEquals(nativePlayer + chapter, FederationMenuRankIcons.apply(with, -1, owned, false));
+		assertEquals(with, MenuRankIcons.apply(with, 90, owned, true));
+		assertEquals(nativePlayer + chapter, MenuRankIcons.apply(with, -1, owned, false));
 		assertEquals(nativePlayer,
-					 FederationMenuRankIcons.apply(nativePlayer, 90, owned, true));
+					 MenuRankIcons.apply(nativePlayer, 90, owned, true));
 		assertEquals(nativePlayer,
-					 FederationMenuRankIcons.apply("<img=90>" + nativePlayer, -1, owned, false));
+					 MenuRankIcons.apply("<img=90>" + nativePlayer, -1, owned, false));
 		String priorEmbedded = nativePlayer + " <col=98c8f8>[<img=90> Holy Chaos]</col>";
-		assertEquals(with, FederationMenuRankIcons.apply(priorEmbedded, 90, owned, true));
+		assertEquals(with, MenuRankIcons.apply(priorEmbedded, 90, owned, true));
 		assertEquals(nativePlayer + chapter,
-					 FederationMenuRankIcons.apply(priorEmbedded, -1, owned, false));
+					 MenuRankIcons.apply(priorEmbedded, -1, owned, false));
 		String otherIcon = nativePlayer + " <col=98c8f8>[<img=25> Holy Chaos]</col>";
-		assertEquals(otherIcon, FederationMenuRankIcons.apply(otherIcon, -1, owned, false));
+		assertEquals(otherIcon, MenuRankIcons.apply(otherIcon, -1, owned, false));
 		String coloredGuestRank = "<col=ff0000><img=4>Player</col>";
-		assertTrue(FederationMenuRankIcons.hasNativeRankIcon(coloredGuestRank, owned));
+		assertTrue(MenuRankIcons.hasNativeRankIcon(coloredGuestRank, owned));
 		assertEquals(coloredGuestRank,
-			FederationMenuRankIcons.apply("<col=ff0000><img=4><img=90>Player</col>", 90, owned, true));
+			MenuRankIcons.apply("<col=ff0000><img=4><img=90>Player</col>", 90, owned, true));
 		assertEquals(coloredGuestRank,
-			FederationMenuRankIcons.apply("<img=90>" + coloredGuestRank, 90, owned, true));
-		assertEquals("<img=90>Player", FederationMenuRankIcons.apply("Player", 90, owned, true));
-		assertNull(FederationMenuRankIcons.apply(null, 90, owned, true));
+			MenuRankIcons.apply("<img=90>" + coloredGuestRank, 90, owned, true));
+		assertEquals("<img=90>Player", MenuRankIcons.apply("Player", 90, owned, true));
+		assertNull(MenuRankIcons.apply(null, 90, owned, true));
 	}
 
 	@Test public void nativePlayerIndicatorsRankWinsForSameChapterMenus()
@@ -204,33 +204,33 @@ public class HolyEmpireAdvancedOptionsTest
 		String name = "<col=ff0000>Player</col> (level-126)";
 		String chapter = " <col=98c8f8>[Holy Empire]</col>";
 		String nativeIcon = "<img=4>";
-		assertTrue(FederationMenuRankIcons.hasNativeRankIcon(nativeIcon + name, own));
-		assertTrue(FederationMenuRankIcons.hasNativeRankIcon("<img=90>" + nativeIcon + name, own));
-		assertFalse(FederationMenuRankIcons.hasNativeRankIcon("<img=90>" + name, own));
-		assertFalse(FederationMenuRankIcons.hasNativeRankIcon(name, own));
-		assertFalse(FederationMenuRankIcons.hasNativeRankIcon(null, own));
+		assertTrue(MenuRankIcons.hasNativeRankIcon(nativeIcon + name, own));
+		assertTrue(MenuRankIcons.hasNativeRankIcon("<img=90>" + nativeIcon + name, own));
+		assertFalse(MenuRankIcons.hasNativeRankIcon("<img=90>" + name, own));
+		assertFalse(MenuRankIcons.hasNativeRankIcon(name, own));
+		assertFalse(MenuRankIcons.hasNativeRankIcon(null, own));
 
 		// The Player Indicators icon stays first, and a legacy Holy Empire
 		// prefix is cleaned without disturbing the native icon or chapter.
 		boolean showRank = SameChapterVisibility.showRankIcon(
 			true, true, true,
-			FederationMenuRankIcons.hasNativeRankIcon(nativeIcon + name, own));
+			MenuRankIcons.hasNativeRankIcon(nativeIcon + name, own));
 		assertFalse(showRank);
 		String existing = "<img=90>" + nativeIcon + name + chapter;
 		assertEquals(nativeIcon + name + chapter,
-					 FederationMenuRankIcons.apply(existing, -1, own, showRank));
+					 MenuRankIcons.apply(existing, -1, own, showRank));
 		// If Player Indicators does not render a rank, our own toggle can
 		// supply one without changing the independently controlled CC tag.
 		assertTrue(SameChapterVisibility.showRankIcon(false, true, true, false));
 		assertEquals("<img=90>" + name + chapter,
-					 FederationMenuRankIcons.apply(name + chapter, 90, own, true));
-		assertEquals(name, FederationMenuTags.apply(name, Collections.singletonList("Holy Empire"),
+					 MenuRankIcons.apply(name + chapter, 90, own, true));
+		assertEquals(name, MenuTags.apply(name, Collections.singletonList("Holy Empire"),
 													java.awt.Color.BLUE, false));
 	}
 
 	@Test public void emperorAndRankIndexRetainMembershipBoundaries()
 	{
-		FederationSession session = new FederationSession();
+		EmpireSession session = new EmpireSession();
 		session.observe("captain", "Holy Empire");
 		Map<String, List<String>> combined = new HashMap<>();
 		combined.put("captain", Collections.singletonList("Holy Empire"));
@@ -244,7 +244,7 @@ public class HolyEmpireAdvancedOptionsTest
 		assertTrue(session.publish("captain", session.generation(),
 								   new WomDirectoryClient.Snapshot(combined, groups, 0, java.util.Collections.emptySet(), false, ChapterDirectory.legacy())));
 		assertEquals("deputy_owner", session.rankFor("Captain").rank);
-		assertEquals("Emperor", HolyEmpireRankDisplay.title(session.rankFor("NOT NEEDED")));
+		assertEquals("Emperor", RankDisplay.title(session.rankFor("NOT NEEDED")));
 		session.observe("outsider", "Holy Empire");
 		assertNull(session.rankFor("Captain"));
 	}

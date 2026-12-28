@@ -86,7 +86,7 @@ public class HolyEmpireHouseAdvertisementSorterTest
 
 		Board(boolean includeAllArrows)
 		{
-			for (int column : HolyEmpireHouseAdvertisementSorter.COLUMNS)
+			for (int column : HouseAdvertisementSorter.COLUMNS)
 			{
 				FakeWidget guest = new FakeWidget(
 					column == InterfaceID.PohBoard.NAME ? "GuestHost" : "", 0, 20, null);
@@ -133,7 +133,7 @@ public class HolyEmpireHouseAdvertisementSorterTest
 	@Test public void empireFirstSortIsStable()
 	{
 		List<String> names = Arrays.asList("guest1", "empire1", "guest2", "empire2");
-		List<String> sorted = HolyEmpireHouseAdvertisementSorter.empireFirst(
+		List<String> sorted = HouseAdvertisementSorter.empireFirst(
 			names, name -> name.startsWith("empire"));
 		assertEquals(Arrays.asList("empire1", "empire2", "guest1", "guest2"), sorted);
 		assertEquals("Input order remains unchanged", "guest1", names.get(0));
@@ -142,9 +142,9 @@ public class HolyEmpireHouseAdvertisementSorterTest
 	@Test public void movesNamesStatsAndClickArrowsTogetherThenRestoresAll()
 	{
 		Board board = new Board(true);
-		HolyEmpireHouseAdvertisementSorter sorter = new HolyEmpireHouseAdvertisementSorter();
+		HouseAdvertisementSorter sorter = new HouseAdvertisementSorter();
 		sorter.pinEmpireHosts(board.client, roster());
-		for (int column : HolyEmpireHouseAdvertisementSorter.COLUMNS)
+		for (int column : HouseAdvertisementSorter.COLUMNS)
 		{
 			assertEquals("Empire row moved up in column " + column, 0,
 						 board.widgets.get(column + ":empire").y);
@@ -158,7 +158,7 @@ public class HolyEmpireHouseAdvertisementSorterTest
 		assertEquals("Already sorted rows must not move again", oldMoves,
 					 board.widgets.get("arrow:empire").movements);
 		sorter.restore();
-		for (int column : HolyEmpireHouseAdvertisementSorter.COLUMNS)
+		for (int column : HouseAdvertisementSorter.COLUMNS)
 		{
 			assertEquals(20, board.widgets.get(column + ":empire").y);
 			assertEquals(0, board.widgets.get(column + ":guest").y);
@@ -170,9 +170,9 @@ public class HolyEmpireHouseAdvertisementSorterTest
 	@Test public void missingClickTargetPreventsAllRowMovement()
 	{
 		Board board = new Board(false);
-		HolyEmpireHouseAdvertisementSorter sorter = new HolyEmpireHouseAdvertisementSorter();
+		HouseAdvertisementSorter sorter = new HouseAdvertisementSorter();
 		sorter.pinEmpireHosts(board.client, roster());
-		for (int column : HolyEmpireHouseAdvertisementSorter.COLUMNS)
+		for (int column : HouseAdvertisementSorter.COLUMNS)
 		{
 			assertEquals(20, board.widgets.get(column + ":empire").y);
 			assertEquals(0, board.widgets.get(column + ":guest").y);

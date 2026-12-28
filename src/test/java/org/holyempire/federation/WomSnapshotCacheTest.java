@@ -161,7 +161,7 @@ public class WomSnapshotCacheTest
 		long now = 1_800_000_000_000L;
 		WomDirectoryClient.Snapshot original = fullSnapshot();
 		Set<String> warningHashes =
-			Collections.singleton(FederationPublicBanWarnings.hash("Non Member"));
+			Collections.singleton(PublicBanWarnings.hash("Non Member"));
 		WomDirectoryClient.Snapshot withWarnings = new WomDirectoryClient.Snapshot(
 			original.members, original.chapters, now, warningHashes, true, ChapterDirectory.legacy());
 		new WomSnapshotCache().get(now, path, () -> withWarnings);
@@ -169,7 +169,7 @@ public class WomSnapshotCacheTest
 			throw new IOException("No network request needed on fresh cache");
 		});
 		assertTrue(restored.snapshot.publicBanStatusAvailable);
-		assertTrue(FederationPublicBanWarnings.matches(
+		assertTrue(PublicBanWarnings.matches(
 			"Non Member", restored.snapshot.publicBanHashes, restored.snapshot.members));
 	}
 

@@ -11,8 +11,8 @@ import java.awt.AlphaComposite;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
-import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Graphics;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -27,10 +27,11 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTextPane;
 import javax.swing.SwingConstants;
-import javax.swing.text.SimpleAttributeSet;
-import javax.swing.text.StyleConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
+import javax.swing.text.SimpleAttributeSet;
+import javax.swing.text.StyleConstants;
+
 import static java.lang.System.nanoTime;
 
 /**
@@ -82,10 +83,10 @@ final class WomAchievementRotator extends JPanel
 		this.random = Objects.requireNonNull(random);
 		setName("holyEmpireWomAchievementRotator");
 		setOpaque(true);
-		setBackground(HolyEmpireTheme.PANEL);
+		setBackground(EmpireTheme.PANEL);
 		setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
 		setBorder(BorderFactory.createCompoundBorder(
-			BorderFactory.createLineBorder(HolyEmpireTheme.GOLD_EDGE),
+			BorderFactory.createLineBorder(EmpireTheme.GOLD_EDGE),
 			BorderFactory.createEmptyBorder(7, 9, 6, 9)));
 		setAlignmentX(Component.LEFT_ALIGNMENT);
 		setPreferredSize(new Dimension(240, 128));
@@ -94,14 +95,14 @@ final class WomAchievementRotator extends JPanel
 
 		player.setName("holyEmpireWomAchievementPlayer");
 		player.setHorizontalAlignment(SwingConstants.CENTER);
-		player.setForeground(HolyEmpireTheme.GOLD);
+		player.setForeground(EmpireTheme.GOLD);
 		player.setFont(player.getFont().deriveFont(Font.BOLD, 18f));
 		player.setAlignmentX(Component.CENTER_ALIGNMENT);
 		player.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
 
 		description.setName("holyEmpireWomAchievementDescription");
 		description.setFont(description.getFont().deriveFont(Font.BOLD, 18f));
-		description.setForeground(HolyEmpireTheme.TEXT);
+		description.setForeground(EmpireTheme.TEXT);
 		description.setOpaque(false);
 		description.setEditable(false);
 		description.setFocusable(false);
@@ -113,14 +114,14 @@ final class WomAchievementRotator extends JPanel
 		centerAchievementDescription();
 
 		chapter.setName("holyEmpireWomAchievementChapter");
-		chapter.setForeground(HolyEmpireTheme.BLUE);
+		chapter.setForeground(EmpireTheme.BLUE);
 		chapter.setFont(chapter.getFont().deriveFont(Font.BOLD, 16f));
 		chapter.setHorizontalAlignment(SwingConstants.CENTER);
 		chapter.setAlignmentX(Component.CENTER_ALIGNMENT);
 		chapter.setMaximumSize(new Dimension(Integer.MAX_VALUE, 23));
 
 		footer.setName("holyEmpireWomAchievementFooter");
-		footer.setForeground(HolyEmpireTheme.MUTED);
+		footer.setForeground(EmpireTheme.MUTED);
 		footer.setFont(footer.getFont().deriveFont(Font.ITALIC, 12f));
 		footer.setHorizontalAlignment(SwingConstants.CENTER);
 		footer.setAlignmentX(Component.CENTER_ALIGNMENT);
@@ -260,7 +261,7 @@ final class WomAchievementRotator extends JPanel
 		// not just the component foreground. Explicitly apply the light theme
 		// color to the newly set text to avoid black-on-dark achievements.
 		SimpleAttributeSet lightText = new SimpleAttributeSet();
-		StyleConstants.setForeground(lightText, HolyEmpireTheme.TEXT);
+		StyleConstants.setForeground(lightText, EmpireTheme.TEXT);
 		description.getStyledDocument().setCharacterAttributes(
 			0, description.getDocument().getLength(), lightText, false);
 	}

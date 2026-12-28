@@ -9,6 +9,7 @@ package org.holyempire.federation;
 
 import java.awt.Color;
 import java.util.List;
+
 import static com.google.common.base.Strings.isNullOrEmpty;
 
 /** Deterministic per-chapter indicator colors; older blue settings remain the fallback. */
@@ -24,7 +25,7 @@ final class ChapterIndicatorColors
 		{
 			return null;
 		}
-		for (HolyEmpireChapterCatalog.Chapter chapter : HolyEmpireChapterCatalog.ORDERED)
+		for (ChapterCatalog.Chapter chapter : ChapterCatalog.ORDERED)
 		{
 			if (clans.contains(chapter.name))
 			{

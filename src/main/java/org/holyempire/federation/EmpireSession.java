@@ -1,0 +1,176 @@
+/*
+ * Copyright (c) 2026, Holy Empire
+ * All rights reserved.
+ *
+ * Licensed under the BSD 2-Clause License. See LICENSE.
+ */
+
+package org.holyempire.federation;
+
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.BooleanSupplier;
+import org.holyempire.federation.WomDirectoryClient.ChapterMember;
+
+import static java.util.Collections.emptyMap;
+import static org.holyempire.federation.WomDirectoryClient.normalize;
+
+/**
+ * Generation-checked session: WOM roster determines membership; native clan authorizes officer
+ * operations.
+ */
+final class EmpireSession
+{
+	private String account = "";
+	private String nativeChapter = "";
+	private long generation;
+	private Map<String, List<String>> roster = emptyMap();
+	private Map<String, List<ChapterMember>> chapters = emptyMap();
+	private Map<String, ChapterMember> rankIndex = emptyMap();
+	private Set<String> publicBanHashes = Collections.emptySet();
+	private boolean publicBanStatusAvailable;
+	private boolean eligible;
+
+	synchronized boolean observe(String name, String chapter)
+	{
+		String next = normalize(name);
+		String nextChapter = next.isEmpty() ? "" : InGameClanVerifier.recognizedChapter(chapter);
+		if (next.equals(account) && nextChapter.equals(nativeChapter))
+		{
+			return false;
+		}
+		account = next;
+		nativeChapter = nextChapter;
+		generation++;
+		clear();
+		return true;
+	}
+
+	private void clear()
+	{
+		eligible = false;
+		roster = emptyMap();
+		chapters = emptyMap();
+		rankIndex = emptyMap();
+		publicBanHashes = Collections.emptySet();
+		publicBanStatusAvailable = false;
+	}
+
+	synchronized String account()
+	{
+		return account;
+	}
+
+	synchronized String nativeChapter()
+	{
+		return nativeChapter;
+	}
+
+	synchronized long generation()
+	{
+		return generation;
+	}
+
+	synchronized boolean publish(String expected, long expectedGeneration,
+								 WomDirectoryClient.Snapshot data)
+	{
+		if (expectedGeneration != generation || !account.equals(expected))
+		{
+			return false;
+		}
+		ChapterCatalog.update(data.directory);
+		List<String> chaptersForAccount = data.members.get(account);
+		eligible = chaptersForAccount != null && !chaptersForAccount.isEmpty();
+		roster = eligible ? data.members : emptyMap();
+		chapters = eligible ? data.chapters : emptyMap();
+		publicBanHashes = eligible ? data.publicBanHashes : Collections.emptySet();
+		publicBanStatusAvailable = eligible && data.publicBanStatusAvailable;
+		if (eligible)
+		{
+			Map<String, ChapterMember> index = new HashMap<>();
+			for (ChapterCatalog.Chapter chapter : ChapterCatalog.ORDERED)
+			{
+				for (ChapterMember member :
+					 chapters.getOrDefault(chapter.name, Collections.emptyList()))
+				{
+					index.putIfAbsent(normalize(member.name), member);
+				}
+			}
+			rankIndex = Collections.unmodifiableMap(index);
+		}
+		else
+		{
+			rankIndex = emptyMap();
+		}
+		return true;
+	}
+
+	synchronized boolean invalidate(String expected, long expectedGeneration)
+	{
+		if (expectedGeneration != generation || !account.equals(expected))
+		{
+			return false;
+		}
+		clear();
+		return true;
+	}
+
+	synchronized Map<String, List<ChapterMember>> chaptersFor(String current)
+	{
+		return eligible && account.equals(normalize(current))
+			? chapters
+			: emptyMap();
+	}
+
+	synchronized ChapterMember rankFor(String name)
+	{
+		return eligible ? rankIndex.get(normalize(name)) : null;
+	}
+
+	synchronized boolean isEligible()
+	{
+		return eligible;
+	}
+
+	synchronized boolean publicBanWarningAvailable(String current)
+	{
+		return eligible && account.equals(normalize(current)) &&
+			publicBanStatusAvailable;
+	}
+
+	synchronized boolean publicBanWarningMatch(String current, String name)
+	{
+		return eligible && account.equals(normalize(current)) &&
+			PublicBanWarnings.matches(name, publicBanHashes, roster);
+	}
+
+	synchronized Set<String> publicBanHashesFor(String current)
+	{
+		return eligible && account.equals(normalize(current))
+			? publicBanHashes
+			: Collections.emptySet();
+	}
+
+	/** Captures the account and generation atomically before an asynchronous operation. */
+	synchronized BooleanSupplier eligibilityFence()
+	{
+		String expected = account;
+		long expectedGeneration = generation;
+		return () -> eligibleFor(expected, expectedGeneration);
+	}
+
+	synchronized boolean eligibleFor(String expected, long expectedGeneration)
+	{
+		return eligible && generation == expectedGeneration && account.equals(expected);
+	}
+
+	synchronized Map<String, List<String>> rosterFor(String current)
+	{
+		return eligible && account.equals(normalize(current))
+			? roster
+			: emptyMap();
+	}
+}

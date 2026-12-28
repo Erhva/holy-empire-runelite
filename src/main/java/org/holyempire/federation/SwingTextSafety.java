@@ -8,6 +8,7 @@
 package org.holyempire.federation;
 
 import javax.swing.JLabel;
+
 import static com.google.common.base.Strings.isNullOrEmpty;
 
 /**

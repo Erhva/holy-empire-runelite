@@ -26,19 +26,19 @@ public class FederationPublicBanWarningsTest
 	private void prepare()
 	{
 		roster.put("rostered", Collections.singletonList("Holy Empire"));
-		hashes.add(FederationPublicBanWarnings.hash("Unrostered"));
+		hashes.add(PublicBanWarnings.hash("Unrostered"));
 		// A mistakenly published hash must still be hidden for any roster member.
-		hashes.add(FederationPublicBanWarnings.hash("Rostered"));
+		hashes.add(PublicBanWarnings.hash("Rostered"));
 	}
 
 	@Test public void regularMembersWarnOnlyNonRosteredNames()
 	{
 		prepare();
-		assertTrue(FederationPublicBanWarnings.matches(" unROSTERED ", hashes, roster));
-		assertFalse(FederationPublicBanWarnings.matches("Rostered", hashes, roster));
-		assertFalse(FederationPublicBanWarnings.matches("Unknown", hashes, roster));
-		assertFalse(FederationPublicBanWarnings.matches("Invalid#Name", hashes, roster));
-		String message = FederationPublicBanWarnings.publicWarningText("Unrostered");
+		assertTrue(PublicBanWarnings.matches(" unROSTERED ", hashes, roster));
+		assertFalse(PublicBanWarnings.matches("Rostered", hashes, roster));
+		assertFalse(PublicBanWarnings.matches("Unknown", hashes, roster));
+		assertFalse(PublicBanWarnings.matches("Invalid#Name", hashes, roster));
+		String message = PublicBanWarnings.publicWarningText("Unrostered");
 		assertTrue(message.contains("BAN-LIST WARNING"));
 		assertFalse("Public notice must not expose chapter provenance",
 					message.contains("Holy Chaos"));
@@ -49,35 +49,35 @@ public class FederationPublicBanWarningsTest
 		assertEquals("HOLY EMPIRE BAN-LIST WARNING\n\n"
 						 + "Unrostered appears on a chapter ban-list\n\n"
 						 + "Consult an admin before recruiting",
-					 FederationPublicBanWarnings.recruitPopupWarningText("Unrostered"));
-		assertNull(FederationPublicBanWarnings.recruitPopupWarningText("Invalid#Name"));
+					 PublicBanWarnings.recruitPopupWarningText("Unrostered"));
+		assertNull(PublicBanWarnings.recruitPopupWarningText("Invalid#Name"));
 		assertFalse("Non-key warning cannot disclose specific chapter",
-					FederationPublicBanWarnings.recruitPopupWarningText("Unrostered")
+					PublicBanWarnings.recruitPopupWarningText("Unrostered")
 						.contains("Holy Chaos"));
 	}
 
 	@Test public void keyHolderCanStillReceivePrivateWarningsForRosteredTarget()
 	{
 		prepare();
-		Map<String, FederationBanDirectoryClient.Chapter> chapter = new LinkedHashMap<>();
+		Map<String, BanDirectoryClient.Chapter> chapter = new LinkedHashMap<>();
 		chapter.put("Holy Chaos",
-					new FederationBanDirectoryClient.Chapter("Holy Chaos", 1795000000, 1));
-		FederationBanDirectoryClient.Snapshot bans = new FederationBanDirectoryClient.Snapshot(
-			Collections.singletonList(new FederationBanDirectoryClient.Entry(
+					new BanDirectoryClient.Chapter("Holy Chaos", 1795000000, 1));
+		BanDirectoryClient.Snapshot bans = new BanDirectoryClient.Snapshot(
+			Collections.singletonList(new BanDirectoryClient.Entry(
 				"Holy Chaos", "Rostered", "tracked", 1795000000, "", "", "", false)),
 			chapter);
-		List<String> matches = FederationRecruitmentGuard.matchingChapters(bans, "rostered");
+		List<String> matches = RecruitmentGuard.matchingChapters(bans, "rostered");
 		assertEquals(Collections.singletonList("Holy Chaos"), matches);
 		assertTrue(
-			FederationPublicBanWarnings.privateVisible(true, true, "Rostered", matches, roster));
+			PublicBanWarnings.privateVisible(true, true, "Rostered", matches, roster));
 		assertFalse(
-			FederationPublicBanWarnings.privateVisible(false, false, "Rostered", matches, roster));
+			PublicBanWarnings.privateVisible(false, false, "Rostered", matches, roster));
 	}
 
 	@Test public void womMemberWithoutNativeClanStillGetsRecruitmentWarnings()
 	{
 		prepare();
-		FederationSession session = new FederationSession();
+		EmpireSession session = new EmpireSession();
 		session.observe("rostered", "");
 		long generation = session.generation();
 		WomDirectoryClient.Snapshot data = new WomDirectoryClient.Snapshot(
@@ -89,9 +89,9 @@ public class FederationPublicBanWarningsTest
 		assertTrue(session.publicBanWarningMatch("rostered", "Unrostered"));
 		assertFalse(session.publicBanWarningMatch("rostered", "Rostered"));
 		assertEquals("Unrostered",
-					 FederationRecruitmentGuard.recruitmentTarget(
+					 RecruitmentGuard.recruitmentTarget(
 						 "Recruit", null, "<col=ffffff>Unrostered</col> (level-126)"));
-		assertTrue(FederationPublicBanWarnings.publicWarningText("Unrostered")
+		assertTrue(PublicBanWarnings.publicWarningText("Unrostered")
 					   .contains("BAN-LIST WARNING"));
 		session.observe("outsider", "");
 		assertFalse(session.publicBanWarningMatch("outsider", "Unrostered"));
@@ -100,7 +100,7 @@ public class FederationPublicBanWarningsTest
 	@Test public void sessionClearsNonMemberWarningsOnAccountSwitch()
 	{
 		prepare();
-		FederationSession session = new FederationSession();
+		EmpireSession session = new EmpireSession();
 		session.observe("Rostered", "Holy Empire");
 		long generation = session.generation();
 		WomDirectoryClient.Snapshot data = new WomDirectoryClient.Snapshot(

@@ -11,8 +11,8 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
-import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Graphics;
 import javax.swing.BorderFactory;
 import javax.swing.JComponent;
 import javax.swing.Timer;
@@ -32,7 +32,7 @@ final class EmpireEmergencyTicker extends JComponent
 		setBackground(new Color(63, 29, 36));
 		setForeground(new Color(255, 205, 127));
 		setFont(new Font("SansSerif", Font.BOLD, 12));
-		setBorder(BorderFactory.createLineBorder(HolyEmpireTheme.CRIMSON, 2));
+		setBorder(BorderFactory.createLineBorder(EmpireTheme.CRIMSON, 2));
 		setPreferredSize(new Dimension(240, 33));
 		setMaximumSize(new Dimension(Integer.MAX_VALUE, 33));
 		setVisible(false);
@@ -116,7 +116,7 @@ final class EmpireEmergencyTicker extends JComponent
 			{
 				g.drawString(warning, x, baseline);
 			}
-			g.setColor(HolyEmpireTheme.CRIMSON);
+			g.setColor(EmpireTheme.CRIMSON);
 			g.drawRect(0, 0, getWidth() - 1, getHeight() - 1);
 		}
 		finally

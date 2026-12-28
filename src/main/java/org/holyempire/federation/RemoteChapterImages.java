@@ -35,6 +35,7 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
+
 import static org.holyempire.federation.ValidationChecks.rejectIf;
 
 /**
@@ -64,7 +65,7 @@ final class RemoteChapterImages
 	void useDirectory(ChapterDirectory directory)
 	{
 		Map<String, String> revisions = new HashMap<>();
-		for (HolyEmpireChapterCatalog.Chapter chapter : directory.ordered)
+		for (ChapterCatalog.Chapter chapter : directory.ordered)
 		{
 			if (chapter.iconSha256 != null && chapter.iconSha256.matches("[0-9a-f]{64}"))
 			{
@@ -143,16 +144,10 @@ final class RemoteChapterImages
 							  .build();
 		try (Response response = http.newCall(request).execute())
 		{
-			if (response.code() != 200 || response.body() == null)
-			{
-				throw new IOException("Chapter artwork unavailable: HTTP " + response.code());
-			}
+			rejectIf(response.code() != 200 || response.body() == null, "Chapter artwork unavailable: HTTP " + response.code());
 			ResponseBody body = response.body();
-			if (body.contentLength() > MAX_BYTES || body.contentType() == null ||
-				!"image/png".equals(body.contentType().toString().split(";")[0]))
-			{
-				throw new IOException("Unexpected chapter artwork type or length");
-			}
+			rejectIf(body.contentLength() > MAX_BYTES || body.contentType() == null ||
+				!"image/png".equals(body.contentType().toString().split(";")[0]), "Unexpected chapter artwork type or length");
 			try (InputStream input = body.byteStream())
 			{
 				byte[] bytes = input.readNBytes(MAX_BYTES + 1);

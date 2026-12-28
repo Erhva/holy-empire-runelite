@@ -21,7 +21,7 @@ public class FederationMinimapDotTest
 		Graphics2D graphics = image.createGraphics();
 		try
 		{
-			FederationMinimapDot.draw(graphics, 8, 8, Color.MAGENTA);
+			MinimapDot.draw(graphics, 8, 8, Color.MAGENTA);
 		}
 		finally
 		{
@@ -56,7 +56,7 @@ public class FederationMinimapDotTest
 		Graphics2D graphics = image.createGraphics();
 		try
 		{
-			FederationMinimapDot.draw(graphics, 6, 6, Color.CYAN);
+			MinimapDot.draw(graphics, 6, 6, Color.CYAN);
 		}
 		finally
 		{
@@ -72,7 +72,7 @@ public class FederationMinimapDotTest
 		Graphics2D graphics = image.createGraphics();
 		try
 		{
-			FederationMinimapDot.draw(graphics, 6, 6, null);
+			MinimapDot.draw(graphics, 6, 6, null);
 		}
 		finally
 		{

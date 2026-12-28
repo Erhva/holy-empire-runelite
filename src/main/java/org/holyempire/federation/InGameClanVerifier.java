@@ -10,6 +10,7 @@ package org.holyempire.federation;
 import java.util.List;
 import net.runelite.api.clan.ClanMember;
 import net.runelite.api.clan.ClanSettings;
+
 import static org.holyempire.federation.WomDirectoryClient.normalize;
 
 /**
@@ -29,7 +30,7 @@ final class InGameClanVerifier
 		{
 			return "";
 		}
-		for (HolyEmpireChapterCatalog.Chapter chapter : HolyEmpireChapterCatalog.ORDERED)
+		for (ChapterCatalog.Chapter chapter : ChapterCatalog.ORDERED)
 		{
 			if (chapter.hasWomRoster() &&
 				(target.equals(normalize(chapter.name)) ||

@@ -18,7 +18,7 @@ public class HolyEmpireManualAttendanceHistoryTest
 	@Test public void manualHistoryRequestIsAccountScoped() throws IOException
 	{
 		com.google.gson.JsonObject data = new JsonParser().parse(
-			HolyEmpireAttendanceReportClient.manualHistoryRequest("Harohad")).getAsJsonObject();
+			AttendanceReportClient.manualHistoryRequest("Harohad")).getAsJsonObject();
 		Assert.assertEquals("manual", data.get("scope").getAsString());
 		Assert.assertEquals("harohad", data.get("rsn").getAsString());
 		Assert.assertEquals(2, data.entrySet().size());
@@ -27,13 +27,13 @@ public class HolyEmpireManualAttendanceHistoryTest
 	@Test(expected=IOException.class)
 	public void rejectsManualHistoryWithoutActiveAccount() throws IOException
 	{
-		HolyEmpireAttendanceReportClient.manualHistoryRequest("");
+		AttendanceReportClient.manualHistoryRequest("");
 	}
 
 	@Test public void acceptsManualReportMetadata() throws IOException
 	{
-		HolyEmpireAttendanceReportClient.ManualEntry entry =
-			HolyEmpireAttendanceReportClient.parseManualHistory(
+		AttendanceReportClient.ManualEntry entry =
+			AttendanceReportClient.parseManualHistory(
 				entries("manual:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")).get(0);
 		Assert.assertEquals(22, entry.number);
 		Assert.assertEquals("Soul Vs Cadia", entry.title);
@@ -43,13 +43,13 @@ public class HolyEmpireManualAttendanceHistoryTest
 
 	@Test(expected=IOException.class) public void rejectsScheduledEvents() throws IOException
 	{
-		HolyEmpireAttendanceReportClient.parseManualHistory(entries("1573933979667538011"));
+		AttendanceReportClient.parseManualHistory(entries("1573933979667538011"));
 	}
 
 	@Test(expected=IOException.class) public void rejectsDuplicateEvents() throws IOException
 	{
 		JsonArray items = entries("manual:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
 		items.add(items.get(0));
-		HolyEmpireAttendanceReportClient.parseManualHistory(items);
+		AttendanceReportClient.parseManualHistory(items);
 	}
 }

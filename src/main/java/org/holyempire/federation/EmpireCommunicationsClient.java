@@ -11,6 +11,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.io.IOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -19,15 +20,16 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
 import org.holyempire.federation.ChapterEventsClient.MemberSession;
-import static org.holyempire.federation.ValidationChecks.rejectIf;
-import static org.holyempire.federation.JsonFields.requiredLong;
-import static org.holyempire.federation.JsonFields.requiredString;
+
 import static com.google.common.base.Strings.nullToEmpty;
+import static org.holyempire.federation.ValidationChecks.rejectIf;
 
 /** Public read-only Empire communications + Owner-only publication API. */
 final class EmpireCommunicationsClient
@@ -38,6 +40,7 @@ final class EmpireCommunicationsClient
 	private static final String POST_PATH = "/v1/empire-comms/publish";
 	private static final String MANAGE_PATH = "/v1/empire-comms/manage";
 
+	@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 	static final class Notice
 	{
 		final long id;
@@ -53,23 +56,6 @@ final class EmpireCommunicationsClient
 		final String postedBy;
 		final boolean canManage;
 
-		Notice(long id, String kind, String title, String body, long createdAt, long expiresAt,
-			   String discordUrl, long updatedAt, String scope, String targetChapter,
-			   String postedBy, boolean canManage)
-		{
-			this.postedBy = postedBy;
-			this.canManage = canManage;
-			this.scope = scope;
-			this.targetChapter = targetChapter;
-			this.discordUrl = discordUrl;
-			this.updatedAt = updatedAt;
-			this.id = id;
-			this.kind = kind;
-			this.title = title;
-			this.body = body;
-			this.createdAt = createdAt;
-			this.expiresAt = expiresAt;
-		}
 
 		String fullMessage()
 		{
@@ -228,7 +214,7 @@ final class EmpireCommunicationsClient
 			return false;
 		try
 		{
-			java.net.URI value = java.net.URI.create(url);
+			URI value = URI.create(url);
 			return "https".equals(value.getScheme()) && "discord.com".equals(value.getHost()) &&
 				value.getPort() == -1 && value.getRawQuery() == null &&
 				value.getRawFragment() == null && value.getUserInfo() == null &&
@@ -285,7 +271,7 @@ final class EmpireCommunicationsClient
 					JsonObject doc = parseObject(failure.bytes());
 					if (doc.has("error") && doc.get("error").isJsonPrimitive())
 					{
-						String detail = requiredString(doc, "error");
+						String detail = doc.get("error").getAsString();
 						if (detail.length() <= 180 && detail.matches("[A-Za-z0-9 ,.;:!?'()/-]+"))
 							reason = detail;
 					}
@@ -322,9 +308,9 @@ final class EmpireCommunicationsClient
 		try
 		{
 			rejectIf(doc.get("schema_version").getAsInt() != 1 ||
-				!KIND.equals(requiredString(doc, "kind")), "Unsupported Empire communications feed");
-			long generated = requiredLong(doc, "generated_at");
-			long sequence = requiredLong(doc, "sequence");
+				!KIND.equals(doc.get("kind").getAsString()), "Unsupported Empire communications feed");
+			long generated = doc.get("generated_at").getAsLong();
+			long sequence = doc.get("sequence").getAsLong();
 			rejectIf(sequence < 0 || sequence > Long.MAX_VALUE - 100 ||
 				generated > now.getEpochSecond() + 300 || generated < now.getEpochSecond() - 300, "Empire communications are stale");
 			List<Notice> announcements =
@@ -384,13 +370,13 @@ final class EmpireCommunicationsClient
 	{
 		try
 		{
-			long id = requiredLong(doc, "id");
-			String kind = requiredString(doc, "kind");
-			String title = requiredString(doc, "title");
-			String body = requiredString(doc, "body");
-			long created = requiredLong(doc, "created_at");
+			long id = doc.get("id").getAsLong();
+			String kind = doc.get("kind").getAsString();
+			String title = doc.get("title").getAsString();
+			String body = doc.get("body").getAsString();
+			long created = doc.get("created_at").getAsLong();
 			long expires =
-				doc.get("expires_at").isJsonNull() ? 0 : requiredLong(doc, "expires_at");
+				doc.get("expires_at").isJsonNull() ? 0 : doc.get("expires_at").getAsLong();
 			rejectIf(id < 1 || !kind.matches("(broadcast|announcement|emergency)") ||
 				!valid(title, 72) || !valid(body, 350) || created < 0 ||
 				("emergency".equals(kind) && expires < created), "Invalid communications record");
@@ -400,7 +386,7 @@ final class EmpireCommunicationsClient
 				target.contains("<") || target.contains(">"), "Invalid broadcast audience");
 			String link = JsonFields.optionalString(doc, "discord_url", "");
 			long modified = doc.has("updated_at") && !doc.get("updated_at").isJsonNull()
-								? requiredLong(doc, "updated_at")
+								? doc.get("updated_at").getAsLong()
 								: created;
 			rejectIf(!link.isEmpty() && (!"announcement".equals(kind) || !isDiscordPostUrl(link)), "Invalid Discord post URL");
 			rejectIf(modified < created, "Invalid update timestamp");

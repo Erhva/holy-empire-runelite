@@ -24,18 +24,30 @@ public class HolyEmpireChapterCatalogTest
 		"Holy Soul",	"Holy Calf",  "Holy Lights",  "Holy Smokes", "Sacred Blade",
 		"Ultramarines", "Holy Chaos"};
 
+	@Test public void bundledFallbackPreservesLegacyIdsAndClanChatAliases()
+	{
+		assertArrayEquals(new int[] {4586, 26050, 24957, 25581, 25023, 25200, 25714, 26631,
+			26034, 25197, 25721, 25972, 25577, 24596, 24039, 25230}, WomDirectoryClient.GROUPS);
+		assertArrayEquals(new String[] {"Holy Empire", "Holy Chaos", "Holy Guard", "Sacred Order",
+			"Holy Heart", "Holy Soul", "Holy Lights", "Six Shooters", "Holy Smokes", "Holy Cow",
+			"Holy Calf", "Sacred Blade", "Cadia", "House of 465", "World 465", "Holy Kingdom"}, WomDirectoryClient.CLANS);
+		assertArrayEquals(new String[] {"Holy Empire", "Holy Chaos", "Holy Guard", "Sacred Order",
+			"Holy Heart", "Holy Soul", "Holy Lights", "Six Shooters", "Holy Smokes", "Holy Cow",
+			"Holy Calf", "Empire", "Cadia", "House of 465", "world 465", "holy kingdom"}, WomDirectoryClient.CLAN_CHATS);
+	}
+
 	@Test public void orderedChapterCardsAreUniqueAndComplete()
 	{
 		List<String> actual = new ArrayList<>();
 		Set<String> unique = new HashSet<>();
-		for (HolyEmpireChapterCatalog.Chapter chapter : HolyEmpireChapterCatalog.ORDERED)
+		for (ChapterCatalog.Chapter chapter : ChapterCatalog.ORDERED)
 		{
 			actual.add(chapter.name);
 			assertTrue("Duplicate chapter " + chapter.name, unique.add(chapter.name));
 			assertFalse(chapter.subtitle().isEmpty());
 			assertNotNull("Missing classpath icon " + chapter.iconKey,
 						  getClass().getResource("/chapter-icons/" + chapter.iconKey + ".png"));
-			assertEquals(32, HolyEmpireAssets.chapterIcon(chapter.iconKey).getIconWidth());
+			assertEquals(32, EmpireAssets.chapterIcon(chapter.iconKey).getIconWidth());
 		}
 		assertArrayEquals(EXPECTED, actual.toArray(new String[0]));
 	}
@@ -43,16 +55,16 @@ public class HolyEmpireChapterCatalogTest
 	@Test public void rosterSourceMappingIsUnchanged()
 	{
 		Set<String> supplied = new HashSet<>(Arrays.asList(WomDirectoryClient.CLANS));
-		for (HolyEmpireChapterCatalog.Chapter chapter : HolyEmpireChapterCatalog.ORDERED)
+		for (ChapterCatalog.Chapter chapter : ChapterCatalog.ORDERED)
 		{
 			assertEquals(!chapter.name.equals("Ultramarines"), chapter.hasWomRoster());
 		}
 		assertEquals(16, supplied.size());
-		assertNull(HolyEmpireChapterCatalog.get("Unknown"));
-		assertEquals("F2P friendly", HolyEmpireChapterCatalog.get("Ultramarines").subtitle());
+		assertNull(ChapterCatalog.get("Unknown"));
+		assertEquals("F2P friendly", ChapterCatalog.get("Ultramarines").subtitle());
 		assertEquals("P2P only · EU/UK clan",
-					 HolyEmpireChapterCatalog.get("House of 465").subtitle());
-		assertEquals("P2P only · PvP clan", HolyEmpireChapterCatalog.get("Holy Guard").subtitle());
+					 ChapterCatalog.get("House of 465").subtitle());
+		assertEquals("P2P only · PvP clan", ChapterCatalog.get("Holy Guard").subtitle());
 	}
 
 	@Test public void properOsrsRankImagesAreBundled()
@@ -60,11 +72,11 @@ public class HolyEmpireChapterCatalogTest
 		for (String role : Arrays.asList("owner", "deputy_owner", "tzkal", "vanguard", "brigadier",
 										 "legend", "supervisor", "bronze", "captain"))
 		{
-			Icon icon = HolyEmpireAssets.rankIcon(role);
+			Icon icon = EmpireAssets.rankIcon(role);
 			assertNotNull("Missing rank " + role, icon);
 			assertTrue("Unexpected rank size " + role, icon.getIconWidth() > 0);
 		}
-		assertNull(HolyEmpireAssets.rankIcon("unranked"));
-		assertNull(HolyEmpireAssets.rankIcon("custom_rank_with_no_known_icon"));
+		assertNull(EmpireAssets.rankIcon("unranked"));
+		assertNull(EmpireAssets.rankIcon("custom_rank_with_no_known_icon"));
 	}
 }

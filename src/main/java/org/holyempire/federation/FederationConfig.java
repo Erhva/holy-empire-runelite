@@ -72,7 +72,7 @@ public interface FederationConfig extends Config
 	default Color
 	memberColor()
 	{
-		return FederationPalette.DEFAULT_DOT_COLOR;
+		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	// Keep the original saved priority key; only its native dropdown is hidden.
@@ -138,7 +138,7 @@ public interface FederationConfig extends Config
 				position = 11, section = minimapDotSection)
 	default Color enemyClanColor()
 	{
-		return HolyEmpirePlayerWarnings.DEFAULT_ENEMY_COLOR;
+		return PlayerWarnings.DEFAULT_ENEMY_COLOR;
 	}
 
 	@ConfigItem(keyName = "respectGuestIndicators", name = "Prefer Guest Indicators names",
@@ -415,7 +415,7 @@ public interface FederationConfig extends Config
 	default Color
 	dotColorHolyEmpire()
 	{
-		return FederationPalette.DEFAULT_DOT_COLOR;
+		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameHolyEmpire", name = "Holy Empire tag",
@@ -433,7 +433,7 @@ public interface FederationConfig extends Config
 	default Color
 	dotColorWorld465()
 	{
-		return FederationPalette.DEFAULT_DOT_COLOR;
+		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameWorld465", name = "World 465 tag",
@@ -451,7 +451,7 @@ public interface FederationConfig extends Config
 	default Color
 	dotColorHouseOf465()
 	{
-		return FederationPalette.DEFAULT_DOT_COLOR;
+		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameHouseOf465", name = "House of 465 tag",
@@ -469,7 +469,7 @@ public interface FederationConfig extends Config
 	default Color
 	dotColorHolyGuard()
 	{
-		return FederationPalette.DEFAULT_DOT_COLOR;
+		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameHolyGuard", name = "Holy Guard tag",
@@ -487,7 +487,7 @@ public interface FederationConfig extends Config
 	default Color
 	dotColorHolyKingdom()
 	{
-		return FederationPalette.DEFAULT_DOT_COLOR;
+		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameHolyKingdom", name = "Holy Kingdom tag",
@@ -505,7 +505,7 @@ public interface FederationConfig extends Config
 	default Color
 	dotColorSacredOrder()
 	{
-		return FederationPalette.DEFAULT_DOT_COLOR;
+		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameSacredOrder", name = "Sacred Order tag",
@@ -523,7 +523,7 @@ public interface FederationConfig extends Config
 	default Color
 	dotColorHolyHeart()
 	{
-		return FederationPalette.DEFAULT_DOT_COLOR;
+		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameHolyHeart", name = "Holy Heart tag",
@@ -541,7 +541,7 @@ public interface FederationConfig extends Config
 	default Color
 	dotColorSixShooters()
 	{
-		return FederationPalette.DEFAULT_DOT_COLOR;
+		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameSixShooters", name = "Six Shooters tag",
@@ -559,7 +559,7 @@ public interface FederationConfig extends Config
 	default Color
 	dotColorCadia()
 	{
-		return FederationPalette.DEFAULT_DOT_COLOR;
+		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameCadia", name = "Cadia tag",
@@ -577,7 +577,7 @@ public interface FederationConfig extends Config
 	default Color
 	dotColorHolyCow()
 	{
-		return FederationPalette.DEFAULT_DOT_COLOR;
+		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameHolyCow", name = "Holy Cow tag",
@@ -595,7 +595,7 @@ public interface FederationConfig extends Config
 	default Color
 	dotColorHolySoul()
 	{
-		return FederationPalette.DEFAULT_DOT_COLOR;
+		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameHolySoul", name = "Holy Soul tag",
@@ -613,7 +613,7 @@ public interface FederationConfig extends Config
 	default Color
 	dotColorHolyCalf()
 	{
-		return FederationPalette.DEFAULT_DOT_COLOR;
+		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameHolyCalf", name = "Holy Calf tag",
@@ -631,7 +631,7 @@ public interface FederationConfig extends Config
 	default Color
 	dotColorHolyLights()
 	{
-		return FederationPalette.DEFAULT_DOT_COLOR;
+		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameHolyLights", name = "Holy Lights tag",
@@ -649,7 +649,7 @@ public interface FederationConfig extends Config
 	default Color
 	dotColorHolySmokes()
 	{
-		return FederationPalette.DEFAULT_DOT_COLOR;
+		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameHolySmokes", name = "Holy Smokes tag",
@@ -667,7 +667,7 @@ public interface FederationConfig extends Config
 	default Color
 	dotColorSacredBlade()
 	{
-		return FederationPalette.DEFAULT_DOT_COLOR;
+		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameSacredBlade", name = "Sacred Blade tag",
@@ -685,7 +685,7 @@ public interface FederationConfig extends Config
 	default Color
 	dotColorUltramarines()
 	{
-		return FederationPalette.DEFAULT_DOT_COLOR;
+		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameUltramarines", name = "Ultramarines tag",
@@ -703,7 +703,7 @@ public interface FederationConfig extends Config
 	default Color
 	dotColorHolyChaos()
 	{
-		return FederationPalette.DEFAULT_DOT_COLOR;
+		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameHolyChaos", name = "Holy Chaos tag",
@@ -721,7 +721,7 @@ public interface FederationConfig extends Config
 	default Color
 	dotColorHolyMafia()
 	{
-		return FederationPalette.DEFAULT_DOT_COLOR;
+		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameHolyMafia", name = "Holy Mafia tag",
@@ -741,7 +741,7 @@ public interface FederationConfig extends Config
 	default String
 	banSyncEndpoint()
 	{
-		return FederationBanUploadClient.OFFICIAL_ENDPOINT;
+		return BanUploadClient.OFFICIAL_ENDPOINT;
 	}
 
 	@ConfigItem(keyName = "banSyncToken", name = "Chapter upload credential",

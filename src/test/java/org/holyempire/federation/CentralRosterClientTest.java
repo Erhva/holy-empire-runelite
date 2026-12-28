@@ -141,7 +141,7 @@ public class CentralRosterClientTest
 		JsonArray hashes = new JsonArray();
 		for (String name : names)
 		{
-			hashes.add(FederationPublicBanWarnings.hash(name));
+			hashes.add(PublicBanWarnings.hash(name));
 		}
 		feed.add("digests", hashes);
 		warningCompressed = gzip(feed.toString().getBytes(StandardCharsets.UTF_8));
@@ -170,9 +170,9 @@ public class CentralRosterClientTest
 		WomDirectoryClient.Snapshot snapshot =
 			CentralRosterClient.fetch(base(), fixtureHttp());
 		assertTrue(snapshot.publicBanStatusAvailable);
-		assertTrue(FederationPublicBanWarnings.matches("Outside", snapshot.publicBanHashes,
+		assertTrue(PublicBanWarnings.matches("Outside", snapshot.publicBanHashes,
 													   snapshot.members));
-		assertFalse(FederationPublicBanWarnings.matches("test0", snapshot.publicBanHashes,
+		assertFalse(PublicBanWarnings.matches("test0", snapshot.publicBanHashes,
 														snapshot.members));
 	}
 

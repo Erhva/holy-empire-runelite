@@ -1,0 +1,33 @@
+# id	title	category	combat	skills	raid base	completion modes	hiscore sprite key
+barbarian_assault	Barbarian Assault	Minigames	true	Attack,Strength,Defence,Hitpoints,Ranged,Prayer,Magic	barbarian_assault		BARBARIAN_ASSAULT
+callisto	Callisto	Bossing	true	Attack,Strength,Defence,Hitpoints,Ranged,Prayer,Magic	callisto		CALLISTO
+chambers_of_xeric_cm	Chambers of Xeric · Challenge Mode	Raids	true	Attack,Strength,Defence,Hitpoints,Ranged,Prayer,Magic,Herblore	chambers_of_xeric	normal,cm	CHAMBERS_OF_XERIC_CHALLENGE_MODE
+chambers_of_xeric	Chambers of Xeric · Normal	Raids	true	Attack,Strength,Defence,Hitpoints,Ranged,Prayer,Magic,Herblore	chambers_of_xeric	normal,cm	CHAMBERS_OF_XERIC
+gwd_zilyana	Commander Zilyana	Bossing	true	Attack,Strength,Defence,Hitpoints,Ranged,Prayer,Magic	gwd_zilyana		COMMANDER_ZILYANA
+corporeal_beast	Corporeal Beast	Bossing	true	Attack,Strength,Defence,Hitpoints,Ranged,Prayer,Magic	corporeal_beast		CORPOREAL_BEAST
+dagannoth_kings	Dagannoth Kings	Bossing	true	Attack,Strength,Defence,Hitpoints,Ranged,Prayer,Magic	dagannoth_kings		DAGANNOTH_KINGS
+gwd_graardor	General Graardor	Bossing	true	Attack,Strength,Defence,Hitpoints,Ranged,Prayer,Magic	gwd_graardor		GENERAL_GRAARDOR
+guardians_of_the_rift	Guardians of the Rift	Minigames	false	Runecraft	guardians_of_the_rift		RIFTS_CLOSED
+heroes_quest	Heroes Quest	Quests	false		heroes_quest		HEROES_QUEST
+hueycoatl	Hueycoatl	Bossing	true	Attack,Strength,Defence,Hitpoints,Ranged,Prayer,Magic	hueycoatl		THE_HUEYCOATL
+gwd_kril_tsutsaroth	K'ril Tsutsaroth	Bossing	true	Attack,Strength,Defence,Hitpoints,Ranged,Prayer,Magic	gwd_kril_tsutsaroth		KRIL_TSUTSAROTH
+gwd_kree_arra	Kree'arra	Bossing	true	Attack,Strength,Defence,Hitpoints,Ranged,Prayer,Magic	gwd_kree_arra		KREEARRA
+nex	Nex	Bossing	true	Attack,Strength,Defence,Hitpoints,Ranged,Prayer,Magic	nex		NEX
+nightmare	Nightmare	Bossing	true	Attack,Strength,Defence,Hitpoints,Ranged,Prayer,Magic	nightmare		NIGHTMARE
+pest_control	Pest Control	Minigames	true	Attack,Strength,Defence,Hitpoints,Ranged,Prayer,Magic	pest_control		PEST_CONTROL
+royal_titans	Royal Titans	Bossing	true	Attack,Strength,Defence,Hitpoints,Ranged,Prayer,Magic	royal_titans		THE_ROYAL_TITANS
+scurrius	Scurrius	Bossing	true	Attack,Strength,Defence,Hitpoints,Ranged,Prayer,Magic	scurrius		SCURRIUS
+shield_of_arrav	Shield of Arrav	Quests	false		shield_of_arrav		SHIELD_OF_ARRAV
+tempoross	Tempoross	Minigames	false	Fishing	tempoross		TEMPOROSS
+the_fractured_archive	The Fractured Archive	Raids	true	Attack,Strength,Defence,Hitpoints,Ranged,Prayer,Magic	the_fractured_archive	normal	THE_FRACTURED_ARCHIVE
+theatre_of_blood_entry	Theatre of Blood · Entry	Raids	true	Attack,Strength,Defence,Hitpoints,Ranged,Prayer,Magic	theatre_of_blood	entry,normal,hard	THEATRE_OF_BLOOD
+theatre_of_blood_hard	Theatre of Blood · Hard	Raids	true	Attack,Strength,Defence,Hitpoints,Ranged,Prayer,Magic	theatre_of_blood	entry,normal,hard	THEATRE_OF_BLOOD_HARD_MODE
+theatre_of_blood	Theatre of Blood · Normal	Raids	true	Attack,Strength,Defence,Hitpoints,Ranged,Prayer,Magic	theatre_of_blood	entry,normal,hard	THEATRE_OF_BLOOD
+tombs_of_amascut_entry	Tombs of Amascut · Entry	Raids	true	Attack,Strength,Defence,Hitpoints,Ranged,Prayer,Magic	tombs_of_amascut	entry,normal,expert	TOMBS_OF_AMASCUT
+tombs_of_amascut_expert	Tombs of Amascut · Expert	Raids	true	Attack,Strength,Defence,Hitpoints,Ranged,Prayer,Magic	tombs_of_amascut	entry,normal,expert	TOMBS_OF_AMASCUT_EXPERT
+tombs_of_amascut	Tombs of Amascut · Normal	Raids	true	Attack,Strength,Defence,Hitpoints,Ranged,Prayer,Magic	tombs_of_amascut	entry,normal,expert	TOMBS_OF_AMASCUT
+venenatis	Venenatis	Bossing	true	Attack,Strength,Defence,Hitpoints,Ranged,Prayer,Magic	venenatis		VENENATIS
+volcanic_mine	Volcanic Mine	Minigames	false	Mining	volcanic_mine		MINING
+wintertodt	Wintertodt	Minigames	false	Firemaking	wintertodt		WINTERTODT
+yama	Yama	Bossing	true	Attack,Strength,Defence,Hitpoints,Ranged,Prayer,Magic	yama		YAMA
+zalcano	Zalcano	Minigames	false	Mining	zalcano		ZALCANO

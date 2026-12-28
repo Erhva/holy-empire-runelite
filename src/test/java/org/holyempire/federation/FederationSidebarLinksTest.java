@@ -97,14 +97,14 @@ public class FederationSidebarLinksTest
 				java.awt.Graphics2D graphics = image.createGraphics();
 				button.paint(graphics);
 				graphics.dispose();
-				int highlighted = HolyEmpireTheme.HOVER.getRGB();
+				int highlighted = EmpireTheme.HOVER.getRGB();
 				for (int[] point : new int[][] {{2, 2}, {28, 2}, {2, 28}, {28, 28}})
 				{
 					assertEquals("Unfilled hover corner at " + point[0] + "," + point[1] + " for " +
 									 name,
 								 highlighted, image.getRGB(point[0], point[1]));
 				}
-				assertEquals(HolyEmpireTheme.HOVER, button.getBackground());
+				assertEquals(EmpireTheme.HOVER, button.getBackground());
 				event = new java.awt.event.MouseEvent(
 					button, java.awt.event.MouseEvent.MOUSE_EXITED, 0, 0, 5, 5, 0, false);
 				for (java.awt.event.MouseListener listener : button.getMouseListeners())

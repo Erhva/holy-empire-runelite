@@ -8,6 +8,7 @@ package org.holyempire.federation;
 
 import java.util.ArrayList;
 import java.util.List;
+
 import static com.google.common.base.Strings.isNullOrEmpty;
 
 /**

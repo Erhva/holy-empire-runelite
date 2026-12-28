@@ -31,7 +31,7 @@ public class FederationSessionTest
 		Map<String, List<WomDirectoryClient.ChapterMember>> chapters = new HashMap<>();
 		chapters.put("Holy Empire", Collections.singletonList(
 										new WomDirectoryClient.ChapterMember("Alpha", "owner", false, "")));
-		FederationSession state = new FederationSession();
+		EmpireSession state = new EmpireSession();
 		state.observe("alpha", "Holy Empire");
 		assertTrue(state.publish("alpha", state.generation(),
 								 new WomDirectoryClient.Snapshot(roster, chapters, 0, java.util.Collections.emptySet(), false, ChapterDirectory.legacy())));
@@ -43,7 +43,7 @@ public class FederationSessionTest
 
 	@Test public void loginAndLogoutImmediatelyClear()
 	{
-		FederationSession state = new FederationSession();
+		EmpireSession state = new EmpireSession();
 		assertTrue(state.observe("Alpha", "Holy Empire"));
 		assertTrue(state.publish("alpha", state.generation(), sample("alpha")));
 		assertTrue(state.isEligible());
@@ -55,7 +55,7 @@ public class FederationSessionTest
 
 	@Test public void anyRosterMemberCanSeeRoster()
 	{
-		FederationSession state = new FederationSession();
+		EmpireSession state = new EmpireSession();
 		state.observe("beta", "Holy Chaos");
 		assertTrue(state.publish("beta", state.generation(), sample("alpha")));
 		assertTrue(state.isEligible());
@@ -64,7 +64,7 @@ public class FederationSessionTest
 
 	@Test public void unknownAccountCannotSeeRoster()
 	{
-		FederationSession state = new FederationSession();
+		EmpireSession state = new EmpireSession();
 		state.observe("outsider", "Holy Empire");
 		assertTrue(state.publish("outsider", state.generation(), sample("alpha")));
 		assertFalse(state.isEligible());
@@ -73,7 +73,7 @@ public class FederationSessionTest
 
 	@Test public void oldResponseCannotOverwriteLaterLogin()
 	{
-		FederationSession state = new FederationSession();
+		EmpireSession state = new EmpireSession();
 		state.observe("alpha", "Holy Empire");
 		long firstGeneration = state.generation();
 		state.observe("beta", "Holy Chaos");
@@ -87,7 +87,7 @@ public class FederationSessionTest
 
 	@Test public void returningToSameAccountRejectsOldSnapshot()
 	{
-		FederationSession state = new FederationSession();
+		EmpireSession state = new EmpireSession();
 		state.observe("alpha", "Holy Empire");
 		long old = state.generation();
 		state.observe("beta", "Holy Chaos");
@@ -98,7 +98,7 @@ public class FederationSessionTest
 
 	@Test public void failedRefreshDisablesPreviouslyEligibleAccount()
 	{
-		FederationSession state = new FederationSession();
+		EmpireSession state = new EmpireSession();
 		state.observe("alpha", "Holy Empire");
 		long generation = state.generation();
 		state.publish("alpha", generation, sample("alpha"));
@@ -108,7 +108,7 @@ public class FederationSessionTest
 
 	@Test public void womRosterMembershipGrantsAccessRegardlessOfNativeChapter()
 	{
-		FederationSession state = new FederationSession();
+		EmpireSession state = new EmpireSession();
 		state.observe("alpha", "Holy Chaos");
 		assertTrue(state.publish("alpha", state.generation(), sample("alpha")));
 		assertTrue(state.isEligible());
@@ -120,7 +120,7 @@ public class FederationSessionTest
 
 	@Test public void nativeClanDisappearanceRetainsWomBasedMembershipAfterRefresh()
 	{
-		FederationSession state = new FederationSession();
+		EmpireSession state = new EmpireSession();
 		state.observe("alpha", "Holy Empire");
 		long before = state.generation();
 		assertTrue(state.publish("alpha", before, sample("alpha")));
@@ -134,7 +134,7 @@ public class FederationSessionTest
 
 	@Test public void nativeChapterSwitchRejectsInFlightResponseEvenForSameAccount()
 	{
-		FederationSession state = new FederationSession();
+		EmpireSession state = new EmpireSession();
 		state.observe("alpha", "Holy Empire");
 		long old = state.generation();
 		state.observe("alpha", "Holy Chaos");
@@ -149,7 +149,7 @@ public class FederationSessionTest
 		Map<String, List<WomDirectoryClient.ChapterMember>> chapters = new HashMap<>();
 		chapters.put("Sacred Order", Collections.singletonList(
 			new WomDirectoryClient.ChapterMember("my sp00n", "sheriff", false, "")));
-		FederationSession state = new FederationSession();
+		EmpireSession state = new EmpireSession();
 		state.observe("MY_SP00N", "");
 		assertTrue(state.publish("my sp00n", state.generation(),
 			new WomDirectoryClient.Snapshot(roster, chapters, 0, java.util.Collections.emptySet(), false, ChapterDirectory.legacy())));
@@ -163,7 +163,7 @@ public class FederationSessionTest
 	}
 	@Test public void eligibilityFenceRejectsLogoutAndLaterLoginOfSameAccount()
 	{
-		FederationSession state = new FederationSession();
+		EmpireSession state = new EmpireSession();
 		state.observe("alpha", "Holy Empire");
 		state.publish("alpha", state.generation(), sample("alpha"));
 		java.util.function.BooleanSupplier fence = state.eligibilityFence();

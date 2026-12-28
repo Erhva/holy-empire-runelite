@@ -78,8 +78,8 @@ public class EmpireEventsPersonalInterestStabilityTest
 			assertEquals("", other.getText());
 			javax.swing.border.LineBorder border =
 				(javax.swing.border.LineBorder)bell.getBorder();
-			assertEquals(interested ? HolyEmpireTheme.RSVP_GOING_EDGE
-				: HolyEmpireTheme.SILVER_EDGE, border.getLineColor());
+			assertEquals(interested ? EmpireTheme.RSVP_GOING_EDGE
+				: EmpireTheme.SILVER_EDGE, border.getLineColor());
 		});
 	}
 

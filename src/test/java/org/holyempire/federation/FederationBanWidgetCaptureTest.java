@@ -75,7 +75,7 @@ public class FederationBanWidgetCaptureTest
 	{
 		try
 		{
-			FederationBanWidgetCapture.read(client, WHEN);
+			BanWidgetCapture.read(client, WHEN);
 			fail("Expected capture refusal");
 		}
 		catch (IllegalStateException | IllegalArgumentException ex)
@@ -92,8 +92,8 @@ public class FederationBanWidgetCaptureTest
 				   new Widget[] {widget("<col=ff0000>Bad Guy</col>", false, null),
 								 widget("<col=aa>Other Person</col>", false, null),
 								 widget("Other Person", false, null), widget("", false, null)});
-		FederationBanRegistry.Snapshot result =
-			FederationBanWidgetCapture.read(client("Holy Guard", visible, bans, true), WHEN);
+		BanRegistry.Snapshot result =
+			BanWidgetCapture.read(client("Holy Guard", visible, bans, true), WHEN);
 		assertEquals("Holy Guard", result.chapter);
 		assertEquals(2, result.names.size());
 		assertEquals("Bad Guy", result.names.get(0));
@@ -110,8 +110,8 @@ public class FederationBanWidgetCaptureTest
 				widget("Another Ban", false, null),
 				widget("", true, null)
 			});
-		FederationBanRegistry.Snapshot snapshot =
-			FederationBanWidgetCapture.read(client("Holy Guard",page,container,true),WHEN);
+		BanRegistry.Snapshot snapshot =
+			BanWidgetCapture.read(client("Holy Guard",page,container,true),WHEN);
 		assertEquals(2,snapshot.names.size());
 		assertEquals("Still Banned",snapshot.names.get(0));
 		assertEquals("Another Ban",snapshot.names.get(1));
@@ -124,7 +124,7 @@ public class FederationBanWidgetCaptureTest
 		sparse[2] = widget("<col=ff8c00>imhigh999</col>", false, null);
 		sparse[411] = widget("ILOVEDP3", false, null);
 		sparse[1199] = widget("Fahern Yama", false, null);
-		FederationBanRegistry.Snapshot snapshot = FederationBanWidgetCapture.read(
+		BanRegistry.Snapshot snapshot = BanWidgetCapture.read(
 			client("Holy Chaos", visible, widget(null, false, sparse), true), WHEN);
 		assertEquals("Holy Chaos", snapshot.chapter);
 		assertEquals(3, snapshot.names.size());
@@ -164,11 +164,11 @@ public class FederationBanWidgetCaptureTest
 		shouldReject(client("Holy Empire", parent, null, true), "Open your");
 		shouldReject(client("Holy Empire", parent, populated, false), "Log into");
 		assertEquals(0,
-					 FederationBanWidgetCapture
+					 BanWidgetCapture
 						 .read(client("Holy Empire", parent, widget(null, false, null), true), WHEN)
 						 .names.size());
 		assertEquals(
-			0, FederationBanWidgetCapture
+			0, BanWidgetCapture
 				   .read(client("Holy Empire", parent,
 								widget(null, false, new Widget[] {widget("", false, null)}), true),
 						 WHEN)

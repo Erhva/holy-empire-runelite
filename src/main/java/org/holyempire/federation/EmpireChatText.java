@@ -13,6 +13,7 @@ import net.runelite.api.ChatMessageType;
 import net.runelite.client.chat.ChatMessageBuilder;
 import net.runelite.client.chat.QueuedMessage;
 import net.runelite.client.util.Text;
+
 import static com.google.common.base.Strings.isNullOrEmpty;
 
 /** One safe Jagex-chat formatting path for all user-visible Empire notices. */

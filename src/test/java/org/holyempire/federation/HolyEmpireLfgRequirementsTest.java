@@ -69,21 +69,21 @@ public class HolyEmpireLfgRequirementsTest
         Map<Integer, Integer> varps = new HashMap<>();
 
         Client low = fakeClient(35, skills, varbits, varps);
-        assertFalse(HolyEmpireLfgRequirements.missingRequirements(low, "wintertodt").isEmpty());
-        assertFalse(HolyEmpireLfgRequirements.missingRequirements(low, "tempoross").isEmpty());
-        assertFalse(HolyEmpireLfgRequirements.missingRequirements(low, "pest_control").isEmpty());
-        assertFalse(HolyEmpireLfgRequirements.missingRequirements(low, "callisto").isEmpty());
-        assertFalse(HolyEmpireLfgRequirements.missingRequirements(low, "venenatis").isEmpty());
+        assertFalse(LfgRequirements.missingRequirements(low, "wintertodt").isEmpty());
+        assertFalse(LfgRequirements.missingRequirements(low, "tempoross").isEmpty());
+        assertFalse(LfgRequirements.missingRequirements(low, "pest_control").isEmpty());
+        assertFalse(LfgRequirements.missingRequirements(low, "callisto").isEmpty());
+        assertFalse(LfgRequirements.missingRequirements(low, "venenatis").isEmpty());
 
         skills.put(Skill.FIREMAKING, 50);
         skills.put(Skill.FISHING, 35);
         varbits.put(VarbitID.WILDERNESS_DIARY_MEDIUM_COMPLETE, 1);
         Client ready = fakeClient(40, skills, varbits, varps);
-        assertTrue(HolyEmpireLfgRequirements.missingRequirements(ready, "wintertodt").isEmpty());
-        assertTrue(HolyEmpireLfgRequirements.missingRequirements(ready, "tempoross").isEmpty());
-        assertTrue(HolyEmpireLfgRequirements.missingRequirements(ready, "pest_control").isEmpty());
-        assertTrue(HolyEmpireLfgRequirements.missingRequirements(ready, "callisto").isEmpty());
-        assertTrue(HolyEmpireLfgRequirements.missingRequirements(ready, "venenatis").isEmpty());
+        assertTrue(LfgRequirements.missingRequirements(ready, "wintertodt").isEmpty());
+        assertTrue(LfgRequirements.missingRequirements(ready, "tempoross").isEmpty());
+        assertTrue(LfgRequirements.missingRequirements(ready, "pest_control").isEmpty());
+        assertTrue(LfgRequirements.missingRequirements(ready, "callisto").isEmpty());
+        assertTrue(LfgRequirements.missingRequirements(ready, "venenatis").isEmpty());
     }
 
     @Test
@@ -99,31 +99,31 @@ public class HolyEmpireLfgRequirementsTest
         varps.put(VarPlayerID.TROLL_QUEST, 20);
 
         Client blocked = fakeClient(100, skills, varbits, varps);
-        List<String> kreeMissing = HolyEmpireLfgRequirements.missingRequirements(blocked, "gwd_kree_arra");
+        List<String> kreeMissing = LfgRequirements.missingRequirements(blocked, "gwd_kree_arra");
         assertEquals(3, kreeMissing.size());
 
         // Defeated Dad (30) + 60 Agility + 70 Ranged satisfies Kree'arra
         varps.put(VarPlayerID.TROLL_QUEST, 30);
         skills.put(Skill.AGILITY, 60);
         skills.put(Skill.RANGED, 70);
-        assertTrue(HolyEmpireLfgRequirements.missingRequirements(blocked, "gwd_kree_arra").isEmpty());
+        assertTrue(LfgRequirements.missingRequirements(blocked, "gwd_kree_arra").isEmpty());
 
         // Easy CA also satisfies GWD entry even without Troll Stronghold
         varps.put(VarPlayerID.TROLL_QUEST, 0);
         varbits.put(VarbitID.CA_TIER_STATUS_EASY, 1);
-        assertTrue(HolyEmpireLfgRequirements.missingRequirements(blocked, "gwd_kree_arra").isEmpty());
+        assertTrue(LfgRequirements.missingRequirements(blocked, "gwd_kree_arra").isEmpty());
 
         // Zilyana 70 Agility, Graardor 70 Strength, K'ril 70 Hitpoints
-        assertFalse(HolyEmpireLfgRequirements.missingRequirements(blocked, "gwd_zilyana").isEmpty());
-        assertFalse(HolyEmpireLfgRequirements.missingRequirements(blocked, "gwd_graardor").isEmpty());
-        assertFalse(HolyEmpireLfgRequirements.missingRequirements(blocked, "gwd_kril_tsutsaroth").isEmpty());
+        assertFalse(LfgRequirements.missingRequirements(blocked, "gwd_zilyana").isEmpty());
+        assertFalse(LfgRequirements.missingRequirements(blocked, "gwd_graardor").isEmpty());
+        assertFalse(LfgRequirements.missingRequirements(blocked, "gwd_kril_tsutsaroth").isEmpty());
 
         skills.put(Skill.AGILITY, 70);
         skills.put(Skill.STRENGTH, 70);
         skills.put(Skill.HITPOINTS, 70);
-        assertTrue(HolyEmpireLfgRequirements.missingRequirements(blocked, "gwd_zilyana").isEmpty());
-        assertTrue(HolyEmpireLfgRequirements.missingRequirements(blocked, "gwd_graardor").isEmpty());
-        assertTrue(HolyEmpireLfgRequirements.missingRequirements(blocked, "gwd_kril_tsutsaroth").isEmpty());
+        assertTrue(LfgRequirements.missingRequirements(blocked, "gwd_zilyana").isEmpty());
+        assertTrue(LfgRequirements.missingRequirements(blocked, "gwd_graardor").isEmpty());
+        assertTrue(LfgRequirements.missingRequirements(blocked, "gwd_kril_tsutsaroth").isEmpty());
     }
 
     @Test
@@ -136,12 +136,12 @@ public class HolyEmpireLfgRequirementsTest
         Map<Integer, Integer> varps = new HashMap<>();
         Client low = fakeClient(80, skills, varbits, varps);
 
-        List<String> graardor = HolyEmpireLfgRequirements.missingRequirements(low, "gwd_graardor");
+        List<String> graardor = LfgRequirements.missingRequirements(low, "gwd_graardor");
         assertEquals(2, graardor.size());
         assertEquals("Troll Stronghold (Partial Completion) or Easy Combat Achievements", graardor.get(0));
         assertEquals("70 Strength", graardor.get(1));
 
-        String formatted = HolyEmpireLfgRequirements.formatMissing(graardor);
+        String formatted = LfgRequirements.formatMissing(graardor);
         assertEquals(
             "Requirements not met:\nTroll Stronghold (Partial Completion) or Easy Combat Achievements\n70 Strength",
             formatted);

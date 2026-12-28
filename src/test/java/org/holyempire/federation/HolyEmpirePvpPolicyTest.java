@@ -21,21 +21,21 @@ public class HolyEmpirePvpPolicyTest
 	@Test public void nonPvpWorldDoesNotSuppressEmpirePlayerIdentifiers()
 	{
 		assertFalse(
-			HolyEmpirePvpPolicy.suppressPlayerIndicators(0, 0, EnumSet.of(WorldType.MEMBERS)));
+			PvpPolicy.suppressPlayerIndicators(0, 0, EnumSet.of(WorldType.MEMBERS)));
 		assertFalse(
-			HolyEmpirePvpPolicy.suppressPlayerIndicators(0, 0, EnumSet.noneOf(WorldType.class)));
+			PvpPolicy.suppressPlayerIndicators(0, 0, EnumSet.noneOf(WorldType.class)));
 	}
 
 	@Test public void wildernessAndPvpAreaVarbitsSuppressAllEmpireIdentifiers()
 	{
 		assertTrue(
-			HolyEmpirePvpPolicy.suppressPlayerIndicators(1, 0, EnumSet.of(WorldType.MEMBERS)));
+			PvpPolicy.suppressPlayerIndicators(1, 0, EnumSet.of(WorldType.MEMBERS)));
 		assertTrue(
-			HolyEmpirePvpPolicy.suppressPlayerIndicators(0, 1, EnumSet.of(WorldType.MEMBERS)));
+			PvpPolicy.suppressPlayerIndicators(0, 1, EnumSet.of(WorldType.MEMBERS)));
 		assertTrue(
-			HolyEmpirePvpPolicy.suppressPlayerIndicators(2, 0, EnumSet.of(WorldType.MEMBERS)));
+			PvpPolicy.suppressPlayerIndicators(2, 0, EnumSet.of(WorldType.MEMBERS)));
 		assertTrue(
-			HolyEmpirePvpPolicy.suppressPlayerIndicators(0, 3, EnumSet.of(WorldType.MEMBERS)));
+			PvpPolicy.suppressPlayerIndicators(0, 3, EnumSet.of(WorldType.MEMBERS)));
 	}
 
 	@Test public void pvpWorldTypesSuppressIdentifiersEvenOutsideWilderness()
@@ -45,15 +45,15 @@ public class HolyEmpirePvpPolicyTest
 				 WorldType.PVP_ARENA, WorldType.LAST_MAN_STANDING, WorldType.TOURNAMENT_WORLD})
 		{
 			assertTrue("PvP indicator exposure on " + world,
-					   HolyEmpirePvpPolicy.suppressPlayerIndicators(
+					   PvpPolicy.suppressPlayerIndicators(
 						   0, 0, EnumSet.of(WorldType.MEMBERS, world)));
 		}
 	}
 
 	@Test public void missingWorldContextDefaultsToNoEmpirePlayerIdentifiers()
 	{
-		assertTrue(HolyEmpirePvpPolicy.suppressPlayerIndicators(0, 0, null));
-		assertTrue(HolyEmpirePvpPolicy.suppressPlayerIndicators((Client)null));
+		assertTrue(PvpPolicy.suppressPlayerIndicators(0, 0, null));
+		assertTrue(PvpPolicy.suppressPlayerIndicators((Client)null));
 	}
 
 	@Test public void realClientVarbitsAndWorldTypesFeedSameGate()
@@ -62,10 +62,10 @@ public class HolyEmpirePvpPolicyTest
 		Client wilderness = client(1, 0, EnumSet.of(WorldType.MEMBERS));
 		Client pvpArea = client(0, 1, EnumSet.of(WorldType.MEMBERS));
 		Client pvpWorld = client(0, 0, EnumSet.of(WorldType.MEMBERS, WorldType.PVP));
-		assertFalse(HolyEmpirePvpPolicy.suppressPlayerIndicators(nonPvp));
-		assertTrue(HolyEmpirePvpPolicy.suppressPlayerIndicators(wilderness));
-		assertTrue(HolyEmpirePvpPolicy.suppressPlayerIndicators(pvpArea));
-		assertTrue(HolyEmpirePvpPolicy.suppressPlayerIndicators(pvpWorld));
+		assertFalse(PvpPolicy.suppressPlayerIndicators(nonPvp));
+		assertTrue(PvpPolicy.suppressPlayerIndicators(wilderness));
+		assertTrue(PvpPolicy.suppressPlayerIndicators(pvpArea));
+		assertTrue(PvpPolicy.suppressPlayerIndicators(pvpWorld));
 	}
 
 	@Test public void minimapOverlayIsSuppressedBeforeLookingUpPlayersInPvp()

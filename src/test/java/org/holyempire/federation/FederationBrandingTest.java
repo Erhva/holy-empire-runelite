@@ -18,7 +18,7 @@ public class FederationBrandingTest
 {
 	@Test public void federationDotDefaultMatchesUserIconBlue()
 	{
-		Color color = FederationPalette.DEFAULT_DOT_COLOR;
+		Color color = EmpirePalette.DEFAULT_DOT_COLOR;
 		assertEquals(new Color(152, 200, 248), color);
 	}
 

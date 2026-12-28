@@ -28,8 +28,8 @@ public class HolyEmpireMoveArrowTest
 
 	@Test public void drawsActualUpAndDownArrowsInsteadOfMissingFontGlyphs()
 	{
-		JButton up = HolyEmpireMoveArrow.button(true);
-		JButton down = HolyEmpireMoveArrow.button(false);
+		JButton up = MoveArrow.button(true);
+		JButton down = MoveArrow.button(false);
 		assertEquals("", up.getText());
 		assertEquals("", down.getText());
 		assertNotNull(up.getIcon());

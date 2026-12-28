@@ -127,11 +127,11 @@ public class WomChapterRosterTest
 						  new WomDirectoryClient.ChapterMember("Deputy Two", "deputy_owner", false, ""),
 						  new WomDirectoryClient.ChapterMember("Bronze User", "bronze", false, ""));
 		List<WomDirectoryClient.ChapterMember> found =
-			HolyEmpireRosterIndex.searchChapter(members, "deputy");
+			RosterIndex.searchChapter(members, "deputy");
 		assertEquals(2, found.size());
 		assertEquals("Deputy One", found.get(0).name);
 		assertEquals("Deputy Two", found.get(1).name);
-		assertEquals(1, HolyEmpireRosterIndex.searchChapter(members, "bronze user").size());
+		assertEquals(1, RosterIndex.searchChapter(members, "bronze user").size());
 	}
 
 	@Test public void chatsStayAlignedWithAll16Groups()

@@ -16,11 +16,14 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
-import static org.holyempire.federation.ValidationChecks.rejectIf;
+
 import static org.holyempire.federation.JsonFields.requiredString;
+import static org.holyempire.federation.ValidationChecks.rejectIf;
 
 /**
  * Fetches an identity-free public snapshot from our roster host, NEVER from
@@ -33,6 +36,7 @@ final class DiscordEventsClient
 	static final int MAX_BYTES = 262144;
 	static final long MAX_AGE_SECONDS = 86400;
 
+	@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 	static final class Event
 	{
 		final String scope;
@@ -60,28 +64,6 @@ final class DiscordEventsClient
 				 going, maybe, declined, yours, "chapter".equals(scope) ? going + maybe : -1);
 		}
 
-		Event(String scope, String chapter, String id, String name, String description,
-			  String status, String location, Instant start, Instant end, String url,
-			  String imageUrl, int going, int maybe, int declined, String yours,
-			  int interestedCount)
-		{
-			this.scope = scope;
-			this.chapter = chapter;
-			this.id = id;
-			this.name = name;
-			this.description = description;
-			this.status = status;
-			this.location = location;
-			this.start = start;
-			this.end = end;
-			this.url = url;
-			this.imageUrl = imageUrl;
-			this.rsvpGoing = going;
-			this.rsvpMaybe = maybe;
-			this.rsvpDeclined = declined;
-			this.myRsvp = yours;
-			this.interestedCount = interestedCount;
-		}
 
 		Event withPersonalRsvp(String yours)
 		{
@@ -203,13 +185,10 @@ final class DiscordEventsClient
 				String location = text(item, "location", 120);
 				String status = requiredString(item, "status");
 				String link = requiredString(item, "url");
-				if (!snowflake(id) || !ids.add(id) || name.isEmpty() ||
+				rejectIf(!snowflake(id) || !ids.add(id) || name.isEmpty() ||
 					(!"scheduled".equals(status) && !"live".equals(status) &&
 					 !"completed".equals(status)) ||
-					!("https://discord.com/events/" + guild + "/" + id).equals(link))
-				{
-					throw new IOException("Invalid Discord event record");
-				}
+					!("https://discord.com/events/" + guild + "/" + id).equals(link), "Invalid Discord event record");
 				Instant start = Instant.parse(requiredString(item, "start_time"));
 				Instant end = item.get("end_time").isJsonNull()
 								  ? null

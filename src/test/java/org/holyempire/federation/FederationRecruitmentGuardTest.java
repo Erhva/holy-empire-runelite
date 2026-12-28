@@ -17,49 +17,49 @@ import static org.junit.Assert.*;
 
 public class FederationRecruitmentGuardTest
 {
-	private FederationBanDirectoryClient.Snapshot snapshot()
+	private BanDirectoryClient.Snapshot snapshot()
 	{
-		Map<String, FederationBanDirectoryClient.Chapter> chapters = new LinkedHashMap<>();
+		Map<String, BanDirectoryClient.Chapter> chapters = new LinkedHashMap<>();
 		chapters.put("Holy Chaos",
-					 new FederationBanDirectoryClient.Chapter("Holy Chaos", 1795000000, 1));
+					 new BanDirectoryClient.Chapter("Holy Chaos", 1795000000, 1));
 		chapters.put("Holy Empire",
-					 new FederationBanDirectoryClient.Chapter("Holy Empire", 1795000001, 2));
-		return new FederationBanDirectoryClient.Snapshot(
-			Arrays.asList(new FederationBanDirectoryClient.Entry("Holy Chaos", "Banned One",
+					 new BanDirectoryClient.Chapter("Holy Empire", 1795000001, 2));
+		return new BanDirectoryClient.Snapshot(
+			Arrays.asList(new BanDirectoryClient.Entry("Holy Chaos", "Banned One",
 																 "tracked", 1795000000, "", "", "", false),
-						  new FederationBanDirectoryClient.Entry("Holy Empire", "Banned One",
+						  new BanDirectoryClient.Entry("Holy Empire", "Banned One",
 																 "unresolved", 1795000001, "", "", "", false),
-						  new FederationBanDirectoryClient.Entry("Holy Chaos", "Other Name",
+						  new BanDirectoryClient.Entry("Holy Chaos", "Other Name",
 																 "tracked", 1795000000, "", "", "", false)),
 			chapters);
 	}
 
 	@Test public void matchesOnlyNativeRecruitMenuOption()
 	{
-		assertEquals("Banned One", FederationRecruitmentGuard.recruitmentTarget(
+		assertEquals("Banned One", RecruitmentGuard.recruitmentTarget(
 									   "Recruit", "Banned One", "Other Name"));
 		assertEquals("Banned One",
-					 FederationRecruitmentGuard.recruitmentTarget(
+					 RecruitmentGuard.recruitmentTarget(
 						 "<col=fff>Recruit</col>", null, "<col=fff>Banned One</col> (level-126)"));
-		assertEquals("Banned One", FederationRecruitmentGuard.recruitmentTarget(
+		assertEquals("Banned One", RecruitmentGuard.recruitmentTarget(
 									   "Recruit", null, "Banned One [Holy Chaos]"));
 		for (String other : Arrays.asList("Invite", "Invite to party", "Trade with", "Follow",
 										  "Recruit to party", "Accept", "Kick", "Examine", "Apply"))
 		{
 			assertNull(
 				"Never intercept unrelated menu action: " + other,
-				FederationRecruitmentGuard.recruitmentTarget(other, "Banned One", "Banned One"));
+				RecruitmentGuard.recruitmentTarget(other, "Banned One", "Banned One"));
 		}
 	}
 
 	@Test public void exactCaseInsensitiveNameAndAllMatchedChapters()
 	{
 		List<String> matches =
-			FederationRecruitmentGuard.matchingChapters(snapshot(), "banned   one");
+			RecruitmentGuard.matchingChapters(snapshot(), "banned   one");
 		assertEquals(Arrays.asList("Holy Chaos", "Holy Empire"), matches);
-		assertTrue(FederationRecruitmentGuard.matchingChapters(snapshot(), "Banned").isEmpty());
-		assertTrue(FederationRecruitmentGuard.matchingChapters(snapshot(), "Not Banned").isEmpty());
-		assertTrue(FederationRecruitmentGuard.matchingChapters(null, "Banned One").isEmpty());
+		assertTrue(RecruitmentGuard.matchingChapters(snapshot(), "Banned").isEmpty());
+		assertTrue(RecruitmentGuard.matchingChapters(snapshot(), "Not Banned").isEmpty());
+		assertTrue(RecruitmentGuard.matchingChapters(null, "Banned One").isEmpty());
 	}
 
 	@Test public void keyMemberRecruitPopupUsesExactRequestedWording()
@@ -67,32 +67,32 @@ public class FederationRecruitmentGuardTest
 		assertEquals("HOLY EMPIRE BAN-LIST WARNING\n\n"
 						 + "Banned One is banned in:\nHoly Chaos\nHoly Empire\n\n"
 						 + "Confirm their ban status before recruiting.",
-					 FederationRecruitmentGuard.recruitPopupWarningText(
+					 RecruitmentGuard.recruitPopupWarningText(
 						 "Banned One",
-						 FederationRecruitmentGuard.matchingChapters(snapshot(), "Banned One")));
-		assertNull(FederationRecruitmentGuard.recruitPopupWarningText("Not Banned",
+						 RecruitmentGuard.matchingChapters(snapshot(), "Banned One")));
+		assertNull(RecruitmentGuard.recruitPopupWarningText("Not Banned",
 																	  Collections.emptyList()));
-		assertNull(FederationRecruitmentGuard.recruitPopupWarningText(
+		assertNull(RecruitmentGuard.recruitPopupWarningText(
 			"Invalid#Name", Collections.singletonList("Holy Chaos")));
 	}
 
 	@Test public void warnedRecruitmentDisplaysChaptersOnlyToApprovedOfficer()
 	{
-		String matching = FederationRecruitmentGuard.warningText(
-			"Banned One", FederationRecruitmentGuard.matchingChapters(snapshot(), "Banned One"),
+		String matching = RecruitmentGuard.warningText(
+			"Banned One", RecruitmentGuard.matchingChapters(snapshot(), "Banned One"),
 			true);
 		assertTrue(matching.contains("BAN-LIST WARNING"));
 		assertTrue(matching.contains("Holy Chaos"));
 		assertTrue(matching.contains("Holy Empire"));
 		assertNull(
 			"A verified non-match causes no false accusation",
-			FederationRecruitmentGuard.warningText("Not Banned", Collections.emptyList(), true));
+			RecruitmentGuard.warningText("Not Banned", Collections.emptyList(), true));
 		String hidden =
-			FederationRecruitmentGuard.warningText("Banned One", Collections.emptyList(), false);
+			RecruitmentGuard.warningText("Banned One", Collections.emptyList(), false);
 		assertTrue(hidden.contains("could not be verified"));
 		assertFalse(hidden.contains("Holy Chaos"));
 		assertFalse(hidden.contains("is banned"));
-		assertNull(FederationRecruitmentGuard.recruitmentTarget("Recruit", "Invalid#Name",
+		assertNull(RecruitmentGuard.recruitmentTarget("Recruit", "Invalid#Name",
 																"Invalid#Name"));
 	}
 }

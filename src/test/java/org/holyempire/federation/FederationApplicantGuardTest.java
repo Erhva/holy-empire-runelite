@@ -21,136 +21,136 @@ public class FederationApplicantGuardTest
 	private static final int ACCEPT = InterfaceID.ClansApplicants.ACCEPT;
 	private static final int OTHER = InterfaceID.ClansApplicants.REJECT;
 
-	private FederationBanDirectoryClient.Snapshot directory()
+	private BanDirectoryClient.Snapshot directory()
 	{
-		Map<String, FederationBanDirectoryClient.Chapter> chapters = new LinkedHashMap<>();
+		Map<String, BanDirectoryClient.Chapter> chapters = new LinkedHashMap<>();
 		chapters.put("Holy Chaos",
-					 new FederationBanDirectoryClient.Chapter("Holy Chaos", 1795000000, 1));
+					 new BanDirectoryClient.Chapter("Holy Chaos", 1795000000, 1));
 		chapters.put("Holy Empire",
-					 new FederationBanDirectoryClient.Chapter("Holy Empire", 1795000001, 2));
-		return new FederationBanDirectoryClient.Snapshot(
-			Arrays.asList(new FederationBanDirectoryClient.Entry("Holy Chaos", "Harohad",
+					 new BanDirectoryClient.Chapter("Holy Empire", 1795000001, 2));
+		return new BanDirectoryClient.Snapshot(
+			Arrays.asList(new BanDirectoryClient.Entry("Holy Chaos", "Harohad",
 																 "unresolved", 1795000000, "", "", "", false),
-						  new FederationBanDirectoryClient.Entry("Holy Empire", "Banned One",
+						  new BanDirectoryClient.Entry("Holy Empire", "Banned One",
 																 "tracked", 1795000001, "", "", "", false)),
 			chapters);
 	}
 
 	@Test public void detectsNativeApplicantsAcceptAndNotOtherAcceptButtons()
 	{
-		assertTrue(FederationApplicantGuard.isApplicantAcceptance("Accept", ACCEPT, 0));
-		assertTrue(FederationApplicantGuard.isApplicantAcceptance("Select", 0, ACCEPT));
+		assertTrue(ApplicantGuard.isApplicantAcceptance("Accept", ACCEPT, 0));
+		assertTrue(ApplicantGuard.isApplicantAcceptance("Select", 0, ACCEPT));
 		assertTrue(
-			FederationApplicantGuard.isApplicantAcceptance("<col=fff>Accept</col>", OTHER, 0));
-		assertFalse(FederationApplicantGuard.isApplicantAcceptance("Accept", 0, 0));
-		assertFalse(FederationApplicantGuard.isApplicantAcceptance("Select", OTHER, 0));
-		assertFalse(FederationApplicantGuard.isApplicantAcceptance("Reject", OTHER, 0));
-		assertFalse(FederationApplicantGuard.isApplicantAcceptance("Reject", ACCEPT, 0));
-		assertFalse(FederationApplicantGuard.isApplicantAcceptance("Recruit", 0, 0));
-		assertFalse(FederationApplicantGuard.isApplicantAcceptance(
+			ApplicantGuard.isApplicantAcceptance("<col=fff>Accept</col>", OTHER, 0));
+		assertFalse(ApplicantGuard.isApplicantAcceptance("Accept", 0, 0));
+		assertFalse(ApplicantGuard.isApplicantAcceptance("Select", OTHER, 0));
+		assertFalse(ApplicantGuard.isApplicantAcceptance("Reject", OTHER, 0));
+		assertFalse(ApplicantGuard.isApplicantAcceptance("Reject", ACCEPT, 0));
+		assertFalse(ApplicantGuard.isApplicantAcceptance("Recruit", 0, 0));
+		assertFalse(ApplicantGuard.isApplicantAcceptance(
 			"Accept", InterfaceID.ClansApplicants.ACCEPT + 65536, 0));
 	}
 
 	@Test public void matchesOnlySelectedDetailsNotUnrelatedApplicants()
 	{
 		assertEquals("Harohad",
-					 FederationApplicantGuard.matchedBannedApplicant(
+					 ApplicantGuard.matchedBannedApplicant(
 						 directory(), Arrays.asList("Applicant: <col=ffee00>Harohad</col>",
 													"Combat level: 126")));
-		assertEquals("Harohad", FederationApplicantGuard.matchedBannedApplicant(
+		assertEquals("Harohad", ApplicantGuard.matchedBannedApplicant(
 									directory(), Collections.singletonList("Harohad (level-126)")));
 		assertNull("A non-banned applicant is not falsely accused",
-				   FederationApplicantGuard.matchedBannedApplicant(
+				   ApplicantGuard.matchedBannedApplicant(
 					   directory(), Collections.singletonList("Safe User")));
 		assertNull("No directory means no private leakage",
-				   FederationApplicantGuard.matchedBannedApplicant(
+				   ApplicantGuard.matchedBannedApplicant(
 					   null, Collections.singletonList("Harohad")));
 		assertNull("Do not match a different person's name embedded in a sentence",
-				   FederationApplicantGuard.matchedBannedApplicant(
+				   ApplicantGuard.matchedBannedApplicant(
 					   directory(), Collections.singletonList("A player named Harohad applied")));
 		assertNull("Ambiguous selected details must not pick the wrong applicant",
-				   FederationApplicantGuard.matchedBannedApplicant(
+				   ApplicantGuard.matchedBannedApplicant(
 					   directory(), Arrays.asList("Harohad", "Banned One")));
 	}
 
 	@Test public void clearKnownBannedAndUnknownStatusAreDistinguished()
 	{
-		FederationBanDirectoryClient.Snapshot approved = directory();
-		assertEquals(FederationApplicantGuard.Status.BANNED,
-					 FederationApplicantGuard.status(
+		BanDirectoryClient.Snapshot approved = directory();
+		assertEquals(ApplicantGuard.Status.BANNED,
+					 ApplicantGuard.status(
 						 approved, Collections.singletonList("Applicant: Harohad")));
-		assertEquals(FederationApplicantGuard.Status.CLEAR,
-					 FederationApplicantGuard.status(
+		assertEquals(ApplicantGuard.Status.CLEAR,
+					 ApplicantGuard.status(
 						 approved, Arrays.asList("Applicant: Safe Player", "Combat level: 100")));
-		assertEquals(FederationApplicantGuard.Status.UNVERIFIED,
-					 FederationApplicantGuard.status(
+		assertEquals(ApplicantGuard.Status.UNVERIFIED,
+					 ApplicantGuard.status(
 						 approved, Collections.singletonList("Applicant name unavailable")));
 		assertEquals(
-			FederationApplicantGuard.Status.UNVERIFIED,
-			FederationApplicantGuard.status(null, Collections.singletonList("Applicant: Harohad")));
+			ApplicantGuard.Status.UNVERIFIED,
+			ApplicantGuard.status(null, Collections.singletonList("Applicant: Harohad")));
 		assertEquals(
-			FederationApplicantGuard.Status.UNVERIFIED,
-			FederationApplicantGuard.status(approved, Arrays.asList("Harohad", "Safe Player")));
+			ApplicantGuard.Status.UNVERIFIED,
+			ApplicantGuard.status(approved, Arrays.asList("Harohad", "Safe Player")));
 	}
 
 	@Test public void onlyConfirmedBanCancelsApplicantsAccept()
 	{
 		assertTrue(
-			FederationApplicantGuard.shouldCancelAccept(FederationApplicantGuard.Status.BANNED));
+			ApplicantGuard.shouldCancelAccept(ApplicantGuard.Status.BANNED));
 		assertFalse(
 			"A verified nonmatch must not cause a popup or cancellation",
-			FederationApplicantGuard.shouldCancelAccept(FederationApplicantGuard.Status.CLEAR));
+			ApplicantGuard.shouldCancelAccept(ApplicantGuard.Status.CLEAR));
 		assertFalse("An unresolved name must not interrupt ordinary applicants",
-					FederationApplicantGuard.shouldCancelAccept(
-						FederationApplicantGuard.Status.UNVERIFIED));
+					ApplicantGuard.shouldCancelAccept(
+						ApplicantGuard.Status.UNVERIFIED));
 	}
 
 	@Test public void emptyApplicantsScreenDoesNotWarnOrBlock()
 	{
-		FederationBanDirectoryClient.Snapshot approved = directory();
+		BanDirectoryClient.Snapshot approved = directory();
 		List<String> emptyScreen = Arrays.asList("Choose an applicant", "---", "Skill total: ---",
 												 "Invite applications", "Back", "Refresh", "...");
-		assertNull(FederationApplicantGuard.selectedApplicantName(emptyScreen));
-		assertFalse(FederationApplicantGuard.hasSelectedIdentityEvidence(emptyScreen));
-		assertTrue(FederationApplicantGuard.hasSelectedIdentityEvidence(
+		assertNull(ApplicantGuard.selectedApplicantName(emptyScreen));
+		assertFalse(ApplicantGuard.hasSelectedIdentityEvidence(emptyScreen));
+		assertTrue(ApplicantGuard.hasSelectedIdentityEvidence(
 			Arrays.asList("Harohad", "99", "Skill total: 1820")));
-		assertNull(FederationApplicantGuard.matchedBannedApplicant(approved, emptyScreen));
-		assertFalse(FederationApplicantGuard.shouldCancelAccept(
-			FederationApplicantGuard.status(approved, emptyScreen)));
-		assertFalse(FederationApplicantGuard.shouldCancelAccept(FederationApplicantGuard.status(
+		assertNull(ApplicantGuard.matchedBannedApplicant(approved, emptyScreen));
+		assertFalse(ApplicantGuard.shouldCancelAccept(
+			ApplicantGuard.status(approved, emptyScreen)));
+		assertFalse(ApplicantGuard.shouldCancelAccept(ApplicantGuard.status(
 			approved, Collections.singletonList("Applicant: Safe Person"))));
-		assertTrue(FederationApplicantGuard.shouldCancelAccept(FederationApplicantGuard.status(
+		assertTrue(ApplicantGuard.shouldCancelAccept(ApplicantGuard.status(
 			approved, Collections.singletonList("Applicant: Harohad"))));
 	}
 
 	@Test public void selectedNameDetectionPrefersExplicitNameNotOtherFields()
 	{
 		assertEquals("Harohad",
-					 FederationApplicantGuard.selectedApplicantName(Arrays.asList(
+					 ApplicantGuard.selectedApplicantName(Arrays.asList(
 						 "Applicant: Harohad", "Combat level: 126", "Total level: 1850")));
-		assertEquals("Harohad", FederationApplicantGuard.selectedApplicantName(
+		assertEquals("Harohad", ApplicantGuard.selectedApplicantName(
 									Arrays.asList("Harohad", "Combat level: 126")));
-		assertEquals("Harohad", FederationApplicantGuard.selectedApplicantName(Arrays.asList(
+		assertEquals("Harohad", ApplicantGuard.selectedApplicantName(Arrays.asList(
 									"Harohad", "99", "84", "72", "---", "Skill total: 2050")));
-		assertEquals("123", FederationApplicantGuard.selectedApplicantName(
+		assertEquals("123", ApplicantGuard.selectedApplicantName(
 								Arrays.asList("Applicant: 123", "99", "82")));
-		assertNull(FederationApplicantGuard.selectedApplicantName(
+		assertNull(ApplicantGuard.selectedApplicantName(
 			Arrays.asList("99", "84", "72", "---", "Skill total: 2050")));
 		assertNull(
-			FederationApplicantGuard.selectedApplicantName(Arrays.asList("Harohad", "Banned One")));
-		assertNull(FederationApplicantGuard.selectedApplicantName(
+			ApplicantGuard.selectedApplicantName(Arrays.asList("Harohad", "Banned One")));
+		assertNull(ApplicantGuard.selectedApplicantName(
 			Arrays.asList("Applicant: Harohad", "Applicant: Banned One")));
 		assertNull(
-			FederationApplicantGuard.selectedApplicantName(Collections.singletonList("Accept")));
+			ApplicantGuard.selectedApplicantName(Collections.singletonList("Accept")));
 	}
 
 	@Test public void warnsWithoutLeakingPrivateNamesWhenSelectedNameUnknown()
 	{
-		String generic = FederationApplicantGuard.unverifiedWarning();
+		String generic = ApplicantGuard.unverifiedWarning();
 		assertTrue(generic.contains("not been verified"));
 		assertTrue(generic.contains("Owner or Deputy Owner"));
 		assertFalse(generic.contains("Harohad"));
-		String matched = FederationApplicantGuard.bannedWarning(
+		String matched = ApplicantGuard.bannedWarning(
 			"Harohad", Collections.singletonList("Holy Chaos"));
 		assertTrue(matched.contains("Harohad"));
 		assertTrue(matched.contains("Holy Chaos"));

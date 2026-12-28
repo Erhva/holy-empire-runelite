@@ -8,10 +8,13 @@
 package org.holyempire.federation;
 
 import java.util.function.IntUnaryOperator;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import net.runelite.api.SpriteID;
 import net.runelite.api.gameval.VarbitID;
 
 /** The party prayer display order, sprites and unlock requirements share one definition. */
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 enum PartyPrayer
 {
 	THICK_SKIN(1, SpriteID.PRAYER_THICK_SKIN, SpriteID.PRAYER_THICK_SKIN_DISABLED),
@@ -58,15 +61,6 @@ enum PartyPrayer
 		this(level, normalSprite, disabledSprite, 0, -1, 0);
 	}
 
-	PartyPrayer(int level, int normalSprite, int disabledSprite, int defence, int varbit, int unlockValue)
-	{
-		this.level = level;
-		this.normalSprite = normalSprite;
-		this.disabledSprite = disabledSprite;
-		this.defence = defence;
-		this.varbit = varbit;
-		this.unlockValue = unlockValue;
-	}
 
 	int sprite(boolean usable)
 	{

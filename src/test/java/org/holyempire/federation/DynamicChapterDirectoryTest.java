@@ -34,7 +34,7 @@ public class DynamicChapterDirectoryTest
 
 	@After public void tearDown()
 	{
-		HolyEmpireChapterCatalog.update(ChapterDirectory.legacy());
+		ChapterCatalog.update(ChapterDirectory.legacy());
 		if (server != null)
 		{
 			server.stop(0);
@@ -91,7 +91,7 @@ public class DynamicChapterDirectoryTest
 		payload.addProperty("group_count", 17);
 		payload.add("chapters", chapters);
 		JsonArray groups = new JsonArray();
-		for (HolyEmpireChapterCatalog.Chapter chapter :
+		for (ChapterCatalog.Chapter chapter :
 			 ChapterDirectory.parse(chapters, 17).ordered)
 		{
 			if (!chapter.hasWomRoster())
@@ -162,14 +162,14 @@ public class DynamicChapterDirectoryTest
 		assertEquals(17, result.directory.groupCount());
 		assertEquals(17, result.chapters.size());
 		assertEquals("New Legion", result.members.get("legionuser").get(0));
-		FederationSession session = new FederationSession();
+		EmpireSession session = new EmpireSession();
 		session.observe("LegionUser", "");
 		assertTrue(session.publish("legionuser", session.generation(), result));
 		assertTrue(session.isEligible());
-		assertNotNull(HolyEmpireChapterCatalog.get("New Legion"));
+		assertNotNull(ChapterCatalog.get("New Legion"));
 		assertEquals("New Legion", InGameClanVerifier.recognizedChapter("Legion CC"));
 		assertEquals("New Legion", InGameClanVerifier.recognizedChapter("New Legion"));
-		assertNull(HolyEmpireChapterCatalog.get("Not A Chapter"));
+		assertNull(ChapterCatalog.get("Not A Chapter"));
 	}
 
 	@Test public void emptyNewChapterStillAppearsAndHasNoVerifiedMembers() throws Exception
@@ -181,11 +181,11 @@ public class DynamicChapterDirectoryTest
 		assertTrue(result.chapters.containsKey("New Legion"));
 		assertTrue(result.chapters.get("New Legion").isEmpty());
 		assertFalse(result.members.containsKey("legionuser"));
-		FederationSession member = new FederationSession();
+		EmpireSession member = new EmpireSession();
 		member.observe("LegacyUser", "");
 		assertTrue(member.publish("legacyuser", member.generation(), result));
 		assertTrue(member.isEligible());
-		assertNotNull(HolyEmpireChapterCatalog.get("New Legion"));
+		assertNotNull(ChapterCatalog.get("New Legion"));
 		assertEquals("New Legion", InGameClanVerifier.recognizedChapter("Legion CC"));
 	}
 

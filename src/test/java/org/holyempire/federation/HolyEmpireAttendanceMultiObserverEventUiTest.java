@@ -50,8 +50,8 @@ public class HolyEmpireAttendanceMultiObserverEventUiTest
 			panel[0].update(
 				Collections.singletonMap("observer", Collections.singletonList("Holy Empire")),
 				Collections.emptyMap());
-			Map<String, HolyEmpireAttendanceEventStatusClient.State> active = new HashMap<>();
-			active.put(id, new HolyEmpireAttendanceEventStatusClient.State(
+			Map<String, AttendanceEventStatusClient.State> active = new HashMap<>();
+			active.put(id, new AttendanceEventStatusClient.State(
 							   "ongoing", 1, start + 3000, 0, "empire", "", "Recovered Empire Mass",
 							   "", "", start));
 			panel[0].displayAttendanceServerStates(active);
@@ -91,8 +91,8 @@ public class HolyEmpireAttendanceMultiObserverEventUiTest
 				new DiscordEventsClient.Snapshot(System.currentTimeMillis(),
 												 Collections.singletonList(event)),
 				() -> true, false);
-			Map<String, HolyEmpireAttendanceEventStatusClient.State> active = new HashMap<>();
-			active.put(id, new HolyEmpireAttendanceEventStatusClient.State(
+			Map<String, AttendanceEventStatusClient.State> active = new HashMap<>();
+			active.put(id, new AttendanceEventStatusClient.State(
 							   "ongoing", 2, end.getEpochSecond(), 0, "", "", "", "", "", 0L));
 			panel[0].displayAttendanceServerStates(active);
 			SwingUtilities.invokeAndWait(() -> {});
@@ -110,8 +110,8 @@ public class HolyEmpireAttendanceMultiObserverEventUiTest
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(
 				() -> Assert.assertNotNull(find(panel[0], "holyEmpireEvent:" + id)));
-			Map<String, HolyEmpireAttendanceEventStatusClient.State> finished = new HashMap<>();
-			finished.put(id, new HolyEmpireAttendanceEventStatusClient.State(
+			Map<String, AttendanceEventStatusClient.State> finished = new HashMap<>();
+			finished.put(id, new AttendanceEventStatusClient.State(
 								 "ended", 0, end.getEpochSecond(), end.getEpochSecond() + 1200, "", "", "", "", "", 0L));
 			panel[0].displayAttendanceServerStates(finished);
 			SwingUtilities.invokeAndWait(() -> {});

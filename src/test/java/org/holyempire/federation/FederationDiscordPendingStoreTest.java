@@ -24,16 +24,16 @@ public class FederationDiscordPendingStoreTest
         throws Exception
     {
         Path root=tmp.getRoot().toPath().resolve("pending-oauth");
-        FederationDiscordPendingStore store=new FederationDiscordPendingStore(
-            new FederationOfficerCredentialStore(Filepath.Unchecked.getRooted(root)));
+        DiscordPendingStore store=new DiscordPendingStore(
+            new OfficerCredentialStore(Filepath.Unchecked.getRooted(root)));
         ChapterEventsClient.OAuthAttempt ticket=new ChapterEventsClient.OAuthAttempt(
             "0123456789abcdef0123456789abcdef",
             "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGH",
             "https://discord.com/oauth2/authorize",
             Instant.now().getEpochSecond()+2L*86400L);
         store.save("Example RSN","Holy Chaos",ticket);
-        FederationDiscordPendingStore reopened=new FederationDiscordPendingStore(
-            new FederationOfficerCredentialStore(Filepath.Unchecked.getRooted(root)));
+        DiscordPendingStore reopened=new DiscordPendingStore(
+            new OfficerCredentialStore(Filepath.Unchecked.getRooted(root)));
         ChapterEventsClient.OAuthAttempt loaded=reopened.read("Example RSN","Holy Chaos");
         assertNotNull(loaded);
         assertEquals(ticket.id,loaded.id);
@@ -55,8 +55,8 @@ public class FederationDiscordPendingStoreTest
 
     @Test public void expiredOrExcessivelyLongTicketsNeverResume() throws Exception
     {
-        FederationDiscordPendingStore store=new FederationDiscordPendingStore(
-            new FederationOfficerCredentialStore(Filepath.Unchecked.getRooted(
+        DiscordPendingStore store=new DiscordPendingStore(
+            new OfficerCredentialStore(Filepath.Unchecked.getRooted(
                 tmp.getRoot().toPath().resolve("pending-extra"))));
         ChapterEventsClient.OAuthAttempt expired=new ChapterEventsClient.OAuthAttempt(
             "0123456789abcdef0123456789abcdef",
