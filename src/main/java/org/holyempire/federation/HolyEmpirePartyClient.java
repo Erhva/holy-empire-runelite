@@ -218,7 +218,7 @@ final class HolyEmpirePartyClient
 				for (JsonElement row : rows)
 				{
 					JsonObject m = row.getAsJsonObject();
-					String chap = m.has("chapter") && !m.get("chapter").isJsonNull() ? m.get("chapter").getAsString() : "Guest";
+					String chap = JsonFields.optionalString(m, "chapter", "Guest");
 					Person person = new Person(id(m, "id"), name(m), m.get("mine").getAsBoolean(), m.get("leader").getAsBoolean(), chap, "");
 					if (m.has("state")) person.state = m.getAsJsonObject("state");
 					members.add(person);
@@ -243,8 +243,8 @@ final class HolyEmpirePartyClient
 			for (JsonElement row : invitationRows)
 			{
 				JsonObject i = row.getAsJsonObject();
-				String act = i.has("activity") && !i.get("activity").isJsonNull() ? i.get("activity").getAsString() : "";
-				int memberCount = i.has("member_count") && !i.get("member_count").isJsonNull() ? i.get("member_count").getAsInt() : 1;
+				String act = JsonFields.optionalString(i, "activity", "");
+				int memberCount = JsonFields.optionalInt(i, "member_count", 1);
 				Map<String, Integer> invSkills = new LinkedHashMap<>();
 				if (i.has("skills") && i.get("skills").isJsonObject())
 				{
@@ -260,8 +260,8 @@ final class HolyEmpirePartyClient
 			for (JsonElement row : reqRows)
 			{
 				JsonObject r = row.getAsJsonObject();
-				String act = r.has("activity") && !r.get("activity").isJsonNull() ? r.get("activity").getAsString() : "";
-				int cb = r.has("combat") && !r.get("combat").isJsonNull() ? r.get("combat").getAsInt() : 0;
+				String act = JsonFields.optionalString(r, "activity", "");
+				int cb = JsonFields.optionalInt(r, "combat", 0);
 				Map<String, Integer> reqSkills = new LinkedHashMap<>();
 				if (r.has("skills") && r.get("skills").isJsonObject())
 				{
@@ -270,8 +270,7 @@ final class HolyEmpirePartyClient
 						reqSkills.put(e.getKey(), e.getValue().getAsInt());
 					}
 				}
-				String reqWarn = r.has("requirement_warning") && !r.get("requirement_warning").isJsonNull()
-					? r.get("requirement_warning").getAsString() : "";
+				String reqWarn = JsonFields.optionalString(r, "requirement_warning", "");
 				if (reqWarn.length() > 300) reqWarn = reqWarn.substring(0, 300);
 				joinRequests.add(new Person(id(r, "id"), name(r), false, false, "", act, 0, cb, reqSkills, reqWarn));
 			}

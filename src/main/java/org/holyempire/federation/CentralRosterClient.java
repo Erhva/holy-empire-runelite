@@ -28,7 +28,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPInputStream;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -76,12 +75,7 @@ final class CentralRosterClient
 	{
 		// Clone RuneLite's injected client to retain its TLS/platform integration,
 		// while preventing redirects to another host (including the private API).
-		OkHttpClient bounded = http.newBuilder()
-								   .followRedirects(false)
-								   .followSslRedirects(false)
-								   .connectTimeout(5, TimeUnit.SECONDS)
-								   .readTimeout(8, TimeUnit.SECONDS)
-								   .build();
+		OkHttpClient bounded = BoundedHttp.client(http, 5, 8);
 		Request request = new Request.Builder()
 							  .url(url)
 							  .get()

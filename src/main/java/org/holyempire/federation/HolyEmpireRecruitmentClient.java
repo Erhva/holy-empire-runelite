@@ -53,11 +53,8 @@ final class HolyEmpireRecruitmentClient
 			.followSslRedirects(false).connectTimeout(3, TimeUnit.SECONDS)
 			.readTimeout(4, TimeUnit.SECONDS)
 			.callTimeout(6, TimeUnit.SECONDS).build();
-		Request request = new Request.Builder().url(ENDPOINT)
-			.header("Authorization", "Bearer " + session.token)
-			.header("Accept", "application/json")
-			.post(RequestBody.create(JSON, bytes))
-			.build();
+		Request request = BoundedHttp.authorizedJsonPost(ENDPOINT, session.token,
+			RequestBody.create(JSON, bytes));
 		try (Response response = bounded.newCall(request).execute())
 		{
 			return response.code() == 200 || response.code() == 202;

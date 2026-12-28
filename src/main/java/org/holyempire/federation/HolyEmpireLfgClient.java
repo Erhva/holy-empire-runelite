@@ -18,7 +18,6 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 import net.runelite.api.Client;
 import net.runelite.api.Skill;
 import okhttp3.MediaType;
@@ -109,33 +108,38 @@ final class HolyEmpireLfgClient
 	}
 
 	static final List<Activity> ACTIVITIES = sortedActivities();
+	private static Activity combatActivity(String id, String title, boolean raid)
+	{
+		return new Activity(id, title, true, raid, "Attack", "Strength", "Defence", "Hitpoints", "Ranged", "Prayer", "Magic");
+	}
+
 	private static List<Activity> sortedActivities()
 	{
 		List<Activity> list = new ArrayList<>(Arrays.asList(
-		new Activity("barbarian_assault", "Barbarian Assault", true, false, "Attack", "Strength", "Defence", "Hitpoints", "Ranged", "Prayer", "Magic"),
-		new Activity("callisto", "Callisto", true, false, "Attack", "Strength", "Defence", "Hitpoints", "Ranged", "Prayer", "Magic"),
+		combatActivity("barbarian_assault", "Barbarian Assault", false),
+		combatActivity("callisto", "Callisto", false),
 		new Activity("chambers_of_xeric", "Chambers of Xeric", true, true, "Attack", "Strength", "Defence", "Hitpoints", "Ranged", "Prayer", "Magic", "Herblore"),
-		new Activity("corporeal_beast", "Corporeal Beast", true, false, "Attack", "Strength", "Defence", "Hitpoints", "Ranged", "Prayer", "Magic"),
-		new Activity("dagannoth_kings", "Dagannoth Kings", true, false, "Attack", "Strength", "Defence", "Hitpoints", "Ranged", "Prayer", "Magic"),
+		combatActivity("corporeal_beast", "Corporeal Beast", false),
+		combatActivity("dagannoth_kings", "Dagannoth Kings", false),
 		new Activity("guardians_of_the_rift", "Guardians of the Rift", false, false, "Runecraft"),
-		new Activity("gwd_graardor", "General Graardor", true, false, "Attack", "Strength", "Defence", "Hitpoints", "Ranged", "Prayer", "Magic"),
-		new Activity("gwd_kree_arra", "Kree'arra", true, false, "Attack", "Strength", "Defence", "Hitpoints", "Ranged", "Prayer", "Magic"),
-		new Activity("gwd_kril_tsutsaroth", "K'ril Tsutsaroth", true, false, "Attack", "Strength", "Defence", "Hitpoints", "Ranged", "Prayer", "Magic"),
-		new Activity("gwd_zilyana", "Commander Zilyana", true, false, "Attack", "Strength", "Defence", "Hitpoints", "Ranged", "Prayer", "Magic"),
-		new Activity("hueycoatl", "Hueycoatl", true, false, "Attack", "Strength", "Defence", "Hitpoints", "Ranged", "Prayer", "Magic"),
-		new Activity("nex", "Nex", true, false, "Attack", "Strength", "Defence", "Hitpoints", "Ranged", "Prayer", "Magic"),
-		new Activity("pest_control", "Pest Control", true, false, "Attack", "Strength", "Defence", "Hitpoints", "Ranged", "Prayer", "Magic"),
-		new Activity("royal_titans", "Royal Titans", true, false, "Attack", "Strength", "Defence", "Hitpoints", "Ranged", "Prayer", "Magic"),
-		new Activity("scurrius", "Scurrius", true, false, "Attack", "Strength", "Defence", "Hitpoints", "Ranged", "Prayer", "Magic"),
+		combatActivity("gwd_graardor", "General Graardor", false),
+		combatActivity("gwd_kree_arra", "Kree'arra", false),
+		combatActivity("gwd_kril_tsutsaroth", "K'ril Tsutsaroth", false),
+		combatActivity("gwd_zilyana", "Commander Zilyana", false),
+		combatActivity("hueycoatl", "Hueycoatl", false),
+		combatActivity("nex", "Nex", false),
+		combatActivity("pest_control", "Pest Control", false),
+		combatActivity("royal_titans", "Royal Titans", false),
+		combatActivity("scurrius", "Scurrius", false),
 		new Activity("tempoross", "Tempoross", false, false, "Fishing"),
-		new Activity("the_fractured_archive", "The Fractured Archive", true, true, "Attack", "Strength", "Defence", "Hitpoints", "Ranged", "Prayer", "Magic"),
-		new Activity("nightmare", "Nightmare", true, false, "Attack", "Strength", "Defence", "Hitpoints", "Ranged", "Prayer", "Magic"),
-		new Activity("theatre_of_blood", "Theatre of Blood", true, true, "Attack", "Strength", "Defence", "Hitpoints", "Ranged", "Prayer", "Magic"),
-		new Activity("tombs_of_amascut", "Tombs of Amascut", true, true, "Attack", "Strength", "Defence", "Hitpoints", "Ranged", "Prayer", "Magic"),
-		new Activity("venenatis", "Venenatis", true, false, "Attack", "Strength", "Defence", "Hitpoints", "Ranged", "Prayer", "Magic"),
+		combatActivity("the_fractured_archive", "The Fractured Archive", true),
+		combatActivity("nightmare", "Nightmare", false),
+		combatActivity("theatre_of_blood", "Theatre of Blood", true),
+		combatActivity("tombs_of_amascut", "Tombs of Amascut", true),
+		combatActivity("venenatis", "Venenatis", false),
 		new Activity("volcanic_mine", "Volcanic Mine", false, false, "Mining"),
 		new Activity("wintertodt", "Wintertodt", false, false, "Firemaking"),
-		new Activity("yama", "Yama", true, false, "Attack", "Strength", "Defence", "Hitpoints", "Ranged", "Prayer", "Magic"),
+		combatActivity("yama", "Yama", false),
 		new Activity("zalcano", "Zalcano", false, false, "Mining"),
 		new Activity("shield_of_arrav", "Shield of Arrav", false, false),
 		new Activity("heroes_quest", "Heroes Quest", false, false)
@@ -304,8 +308,7 @@ final class HolyEmpireLfgClient
 		{
 			throw new IOException("Looking for Group request too large");
 		}
-		OkHttpClient bounded = http.newBuilder().followRedirects(false).followSslRedirects(false)
-			.connectTimeout(3, TimeUnit.SECONDS).readTimeout(4, TimeUnit.SECONDS).build();
+		OkHttpClient bounded = BoundedHttp.client(http, 3, 4);
 		Request request = new Request.Builder().url(ENDPOINT)
 			.header("Accept", "application/json")
 			.post(RequestBody.create(MediaType.parse("application/json"), data)).build();
@@ -330,20 +333,8 @@ final class HolyEmpireLfgClient
 				}
 				throw new IOException("Service returned HTTP " + response.code());
 			}
-			ResponseBody body = response.body();
-			if (body == null || body.contentLength() > MAX_RESPONSE)
-			{
-				throw new IOException("LFG response unavailable");
-			}
-			byte[] bytes;
-			try (InputStream stream = body.byteStream())
-			{
-				bytes = stream.readNBytes(MAX_RESPONSE + 1);
-			}
-			if (bytes.length > MAX_RESPONSE)
-			{
-				throw new IOException("LFG response too large");
-			}
+			byte[] bytes = BoundedHttp.read(response.body(), MAX_RESPONSE,
+				"LFG response unavailable", "LFG response too large");
 			try
 			{
 				return new JsonParser().parse(new String(bytes, StandardCharsets.UTF_8))
@@ -507,14 +498,12 @@ final class HolyEmpireLfgClient
 			String contact=member.has("contact_id")?member.get("contact_id").getAsString():"";
 			if(!contact.matches("[0-9a-f]{32}")) contact="";
 			boolean mine = member.get("mine").getAsBoolean();
-			String memberGang = member.has("gang") && !member.get("gang").isJsonNull()
-				? member.get("gang").getAsString() : "";
+			String memberGang = JsonFields.optionalString(member, "gang", "");
 			result.add(new Member(name, chapter,
 				Collections.unmodifiableMap(levels), mine,
 				activity.combat ? optionalInt(member, "combat_level", 3, 126) : null,
 				activity.raid ? optionalInt(member, "raid_completions", 0, 10000000) : null,
-				member.has("raid_count_source") && !member.get("raid_count_source").isJsonNull()
-					? member.get("raid_count_source").getAsString() : "", modes, contact, memberGang));
+				JsonFields.optionalString(member, "raid_count_source", ""), modes, contact, memberGang));
 		}
 		Snapshot snap=new Snapshot(activity,result);
 		if(payload.has("parties")&&payload.get("parties").isJsonArray())
@@ -524,8 +513,8 @@ final class HolyEmpireLfgClient
 			{
 				if(!el.isJsonObject())continue;
 				JsonObject po=el.getAsJsonObject();
-				String pid=po.has("id")&&!po.get("id").isJsonNull()?po.get("id").getAsString():"";
-				String leader=po.has("leader")&&!po.get("leader").isJsonNull()?po.get("leader").getAsString():"";
+				String pid=JsonFields.optionalString(po, "id", "");
+				String leader=JsonFields.optionalString(po, "leader", "");
 				String act=po.has("activity")&&!po.get("activity").isJsonNull()?po.get("activity").getAsString():activity.id;
 				boolean mine=po.has("mine")&&po.get("mine").getAsBoolean();
 				boolean requested=po.has("requested")&&po.get("requested").getAsBoolean();
@@ -536,8 +525,8 @@ final class HolyEmpireLfgClient
 					{
 						if(!mel.isJsonObject())continue;
 						JsonObject mo=mel.getAsJsonObject();
-						String mname=mo.has("name")&&!mo.get("name").isJsonNull()?mo.get("name").getAsString():"";
-						String mchap=mo.has("chapter")&&!mo.get("chapter").isJsonNull()?mo.get("chapter").getAsString():"Guest";
+						String mname=JsonFields.optionalString(mo, "name", "");
+						String mchap=JsonFields.optionalString(mo, "chapter", "Guest");
 						Integer mcb=mo.has("combat")&&!mo.get("combat").isJsonNull()?mo.get("combat").getAsInt():null;
 						Integer mps=mo.has("primary_skill")&&!mo.get("primary_skill").isJsonNull()?mo.get("primary_skill").getAsInt():null;
 						boolean mlead=mo.has("leader")&&mo.get("leader").getAsBoolean();

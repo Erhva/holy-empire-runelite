@@ -7,28 +7,16 @@ package org.holyempire.federation;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
-import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
-import okhttp3.Request;
-import okhttp3.RequestBody;
-import okhttp3.Response;
-import okhttp3.ResponseBody;
+import org.holyempire.federation.ChapterEventsClient.MemberSession;
 
 /** Authenticated chapter admin Points client (synchronized with Discord /points). */
 final class HolyEmpirePointsClient
 {
-	private static final String ENDPOINT = ChapterEventsClient.BASE + "/v1/chapter-events/read";
-	private static final int MAX_RESPONSE = 512 * 1024;
-	private static final MediaType JSON = MediaType.parse("application/json");
 
 	static final class MemberEntry
 	{
@@ -93,16 +81,16 @@ final class HolyEmpirePointsClient
 	{
 	}
 
-	static Overview fetchOverview(ChapterEventsClient.MemberSession session, String query,
+	static Overview fetchOverview(MemberSession session, String query,
 								  OkHttpClient http) throws IOException
 	{
 		JsonObject payload = new JsonObject();
 		payload.addProperty("action", "overview");
 		payload.addProperty("query", query == null ? "" : query.trim());
-		return parse(post(session, payload, http));
+		return parse(ChapterAdminRequest.post(ChapterAdminRequest.Kind.POINTS, session, payload, http));
 	}
 
-	static Overview adjustPoints(ChapterEventsClient.MemberSession session, String action,
+	static Overview adjustPoints(MemberSession session, String action,
 								 String rsn, int amount, String query,
 								 OkHttpClient http) throws IOException
 	{
@@ -111,10 +99,10 @@ final class HolyEmpirePointsClient
 		payload.addProperty("rsn", rsn == null ? "" : rsn.trim());
 		payload.addProperty("amount", amount);
 		payload.addProperty("query", query == null ? "" : query.trim());
-		return parse(post(session, payload, http));
+		return parse(ChapterAdminRequest.post(ChapterAdminRequest.Kind.POINTS, session, payload, http));
 	}
 
-	static Overview awardAttendance(ChapterEventsClient.MemberSession session, String reportNumber,
+	static Overview awardAttendance(MemberSession session, String reportNumber,
 									int amount, String query,
 									OkHttpClient http) throws IOException
 	{
@@ -123,67 +111,7 @@ final class HolyEmpirePointsClient
 		payload.addProperty("report", reportNumber == null ? "" : reportNumber.trim());
 		payload.addProperty("amount", amount);
 		payload.addProperty("query", query == null ? "" : query.trim());
-		return parse(post(session, payload, http));
-	}
-
-	private static JsonObject post(ChapterEventsClient.MemberSession session, JsonObject inner,
-								   OkHttpClient http) throws IOException
-	{
-		if (session == null || session.token == null || session.token.isEmpty())
-		{
-			throw new IOException("Verify Discord as a chapter admin first.");
-		}
-		JsonObject envelope = new JsonObject();
-		envelope.add("points_request", inner);
-		byte[] bodyBytes = envelope.toString().getBytes(StandardCharsets.UTF_8);
-		OkHttpClient client = http.newBuilder()
-			.connectTimeout(8, TimeUnit.SECONDS)
-			.readTimeout(15, TimeUnit.SECONDS)
-			.followRedirects(false)
-			.build();
-		Request request = new Request.Builder()
-			.url(ENDPOINT)
-			.header("Authorization", "Bearer " + session.token)
-			.header("Accept", "application/json")
-			.post(RequestBody.create(JSON, bodyBytes))
-			.build();
-		try (Response response = client.newCall(request).execute())
-		{
-			ResponseBody body = response.body();
-			byte[] raw = body == null ? new byte[0] : readBounded(body.byteStream(), MAX_RESPONSE);
-			String text = new String(raw, StandardCharsets.UTF_8);
-			if (!response.isSuccessful())
-			{
-				String detail = "HTTP " + response.code();
-				try
-				{
-					JsonObject err = new JsonParser().parse(text).getAsJsonObject();
-					if (err.has("error") && !err.get("error").isJsonNull())
-					{
-						detail = err.get("error").getAsString();
-					}
-				}
-				catch (RuntimeException ignored) {}
-				throw new IOException(detail);
-			}
-			return new JsonParser().parse(text).getAsJsonObject();
-		}
-	}
-
-	private static byte[] readBounded(InputStream in, int maxBytes) throws IOException
-	{
-		ByteArrayOutputStream out = new ByteArrayOutputStream();
-		byte[] buf = new byte[4096];
-		int n;
-		while ((n = in.read(buf)) >= 0)
-		{
-			if (out.size() + n > maxBytes)
-			{
-				throw new IOException("Chapter points response too large.");
-			}
-			out.write(buf, 0, n);
-		}
-		return out.toByteArray();
+		return parse(ChapterAdminRequest.post(ChapterAdminRequest.Kind.POINTS, session, payload, http));
 	}
 
 	static Overview parse(JsonObject root) throws IOException
@@ -191,12 +119,9 @@ final class HolyEmpirePointsClient
 		try
 		{
 			boolean enabled = root.has("enabled") && root.get("enabled").getAsBoolean();
-			String chapter = root.has("chapter") && !root.get("chapter").isJsonNull()
-				? root.get("chapter").getAsString() : "";
-			int pendingCount = root.has("pending_count") && !root.get("pending_count").isJsonNull()
-				? root.get("pending_count").getAsInt() : 0;
-			String message = root.has("message") && !root.get("message").isJsonNull()
-				? root.get("message").getAsString() : "";
+			String chapter = JsonFields.optionalString(root, "chapter", "");
+			int pendingCount = JsonFields.optionalInt(root, "pending_count", 0);
+			String message = JsonFields.optionalString(root, "message", "");
 			List<MemberEntry> members = new ArrayList<>();
 			if (root.has("members") && root.get("members").isJsonArray())
 			{
@@ -206,9 +131,9 @@ final class HolyEmpirePointsClient
 					members.add(new MemberEntry(
 						o.get("rsn").getAsString(),
 						o.get("points").getAsInt(),
-						o.has("raw_rank") && !o.get("raw_rank").isJsonNull() ? o.get("raw_rank").getAsString() : "",
-						o.has("current_rank") && !o.get("current_rank").isJsonNull() ? o.get("current_rank").getAsString() : "",
-						o.has("eligible_rank") && !o.get("eligible_rank").isJsonNull() ? o.get("eligible_rank").getAsString() : "",
+						JsonFields.optionalString(o, "raw_rank", ""),
+						JsonFields.optionalString(o, "current_rank", ""),
+						JsonFields.optionalString(o, "eligible_rank", ""),
 						o.has("promote") && o.get("promote").getAsBoolean()));
 				}
 			}
@@ -220,7 +145,7 @@ final class HolyEmpirePointsClient
 					JsonObject o = el.getAsJsonObject();
 					reports.add(new ReportEntry(
 						o.get("number").getAsString(),
-						o.has("title") && !o.get("title").isJsonNull() ? o.get("title").getAsString() : "Attendance",
+						JsonFields.optionalString(o, "title", "Attendance"),
 						o.has("attendees") ? o.get("attendees").getAsInt() : 0,
 						o.has("awarded") && o.get("awarded").getAsBoolean()));
 				}

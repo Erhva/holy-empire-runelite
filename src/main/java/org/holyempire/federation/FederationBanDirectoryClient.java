@@ -12,20 +12,17 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
-import okhttp3.ResponseBody;
 
 /**
  * Read-only combined private ban view. Retrieved only with a verified officer's
@@ -116,12 +113,7 @@ final class FederationBanDirectoryClient
 		JsonObject requestJson = new JsonObject();
 		requestJson.addProperty("chapter", approvedChapter);
 		requestJson.addProperty("mode", "list");
-		OkHttpClient bounded = client.newBuilder()
-								   .followRedirects(false)
-								   .followSslRedirects(false)
-								   .connectTimeout(5, TimeUnit.SECONDS)
-								   .readTimeout(8, TimeUnit.SECONDS)
-								   .build();
+		OkHttpClient bounded = BoundedHttp.client(client, 5, 8);
 		Request request =
 			new Request.Builder()
 				.url(base.replaceAll("/+$", "") + "/v1/ban-check")
@@ -137,20 +129,8 @@ final class FederationBanDirectoryClient
 				throw new IOException("Private ban directory returned HTTP " + response.code() +
 									  ".");
 			}
-			ResponseBody body = response.body();
-			if (body == null || body.contentLength() > MAX_RESPONSE)
-			{
-				throw new IOException("Private ban directory response too large.");
-			}
-			byte[] bytes;
-			try (InputStream stream = body.byteStream())
-			{
-				bytes = stream.readNBytes(MAX_RESPONSE + 1);
-			}
-			if (bytes.length > MAX_RESPONSE)
-			{
-				throw new IOException("Private ban directory response too large.");
-			}
+			byte[] bytes = BoundedHttp.read(response.body(), MAX_RESPONSE,
+				"Private ban directory response too large.", "Private ban directory response too large.");
 			try
 			{
 				JsonObject document = new JsonParser()
@@ -197,13 +177,9 @@ final class FederationBanDirectoryClient
 					{
 						throw new IOException("Invalid private ban directory entry.");
 					}
-					String category = row.has("category") && !row.get("category").isJsonNull()
-						? row.get("category").getAsString() : "";
-					String reason = row.has("reason") && !row.get("reason").isJsonNull()
-						? row.get("reason").getAsString() : "";
-					String operator = row.has("reason_operator") &&
-						!row.get("reason_operator").isJsonNull()
-						? row.get("reason_operator").getAsString() : "";
+					String category = JsonFields.optionalString(row, "category", "");
+					String reason = JsonFields.optionalString(row, "reason", "");
+					String operator = JsonFields.optionalString(row, "reason_operator", "");
 					boolean published = row.has("discord_posted") &&
 						row.get("discord_posted").getAsBoolean();
 					if ((!category.isEmpty() && !FederationBanReasonClient.CATEGORIES.contains(category)) ||

@@ -9,19 +9,16 @@ package org.holyempire.federation;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
-import okhttp3.ResponseBody;
 
 /** Admin-only, explicitly requested reason metadata and Servo-Skull publication. */
 final class FederationBanReasonClient
@@ -64,9 +61,7 @@ final class FederationBanReasonClient
 		data.addProperty("chapter", chapter);
 		data.addProperty("rsn", rsn);
 		data.addProperty("revision", revision);
-		OkHttpClient bounded = http.newBuilder().followRedirects(false)
-			.followSslRedirects(false).connectTimeout(5, TimeUnit.SECONDS)
-			.readTimeout(12, TimeUnit.SECONDS).build();
+		OkHttpClient bounded = BoundedHttp.client(http, 5, 12);
 		Request request = new Request.Builder()
 			.url(endpoint.replaceAll("/+$", "") + "/v1/ban-sync")
 			.header("Authorization", "Bearer " + bearer)
@@ -78,16 +73,8 @@ final class FederationBanReasonClient
 			if (response.code() != 200)
 				throw new IOException("Could not clear ban reason (HTTP " +
 					response.code() + "). Refresh the private ban list and retry.");
-			ResponseBody body = response.body();
-			if (body == null || body.contentLength() > 4096)
-				throw new IOException("Invalid reason-clear acknowledgement.");
-			byte[] raw;
-			try (InputStream stream = body.byteStream())
-			{
-				raw = stream.readNBytes(4097);
-			}
-			if (raw.length > 4096)
-				throw new IOException("Invalid reason-clear acknowledgement.");
+			byte[] raw = BoundedHttp.read(response.body(), 4096,
+				"Invalid reason-clear acknowledgement.", "Invalid reason-clear acknowledgement.");
 			try
 			{
 				JsonObject doc = new JsonParser().parse(
@@ -144,12 +131,7 @@ final class FederationBanReasonClient
 			.toString().getBytes(StandardCharsets.UTF_8);
 		if (requestBytes.length > 4096)
 			throw new IOException("Ban reason request exceeds safe limit.");
-		OkHttpClient bounded = http.newBuilder()
-			.followRedirects(false)
-			.followSslRedirects(false)
-			.connectTimeout(5, TimeUnit.SECONDS)
-			.readTimeout(12, TimeUnit.SECONDS)
-			.build();
+		OkHttpClient bounded = BoundedHttp.client(http, 5, 12);
 		Request request = new Request.Builder()
 			.url(endpoint.replaceAll("/+$", "") + "/v1/ban-sync")
 			.header("Authorization", "Bearer " + bearer)
@@ -162,16 +144,8 @@ final class FederationBanReasonClient
 			if (response.code() != 200)
 				throw new IOException("Ban reason was not saved (HTTP " +
 					response.code() + "). Please refresh the ban list and retry.");
-			ResponseBody body = response.body();
-			if (body == null || body.contentLength() > 4096)
-				throw new IOException("Invalid ban reason acknowledgement.");
-			byte[] raw;
-			try (InputStream stream = body.byteStream())
-			{
-				raw = stream.readNBytes(4097);
-			}
-			if (raw.length > 4096)
-				throw new IOException("Ban reason acknowledgement exceeds safe limit.");
+			byte[] raw = BoundedHttp.read(response.body(), 4096,
+				"Invalid ban reason acknowledgement.", "Ban reason acknowledgement exceeds safe limit.");
 			try
 			{
 				JsonObject doc = new JsonParser()

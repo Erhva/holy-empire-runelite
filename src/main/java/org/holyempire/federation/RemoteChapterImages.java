@@ -27,7 +27,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
 import javax.imageio.ImageIO;
 import javax.swing.Icon;
 import javax.swing.ImageIcon;
@@ -57,12 +56,7 @@ final class RemoteChapterImages
 
 	RemoteChapterImages(OkHttpClient http, Filepath cacheDir)
 	{
-		this.http = http.newBuilder()
-						.followRedirects(false)
-						.followSslRedirects(false)
-						.connectTimeout(5, TimeUnit.SECONDS)
-						.readTimeout(8, TimeUnit.SECONDS)
-						.build();
+		this.http = BoundedHttp.client(http, 5, 8);
 		this.cacheDir = cacheDir;
 	}
 

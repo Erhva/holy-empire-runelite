@@ -12,18 +12,15 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
-import okhttp3.ResponseBody;
 
 /** Private aggregate status, never exposes other observers' identities. */
 final class HolyEmpireAttendanceEventStatusClient
@@ -90,34 +87,16 @@ final class HolyEmpireAttendanceEventStatusClient
 		}
 		JsonObject request = new JsonObject();
 		request.add("events", events);
-		OkHttpClient bounded = client.newBuilder()
-								   .followRedirects(false)
-								   .followSslRedirects(false)
-								   .connectTimeout(5, TimeUnit.SECONDS)
-								   .readTimeout(10, TimeUnit.SECONDS)
-								   .build();
+		OkHttpClient bounded = BoundedHttp.client(client, 5, 10);
 		Request post =
-			new Request.Builder()
-				.url(origin + "/v1/attendance/states")
-				.header("Authorization", "Bearer " + member.token)
-				.header("Accept", "application/json")
-				.post(RequestBody.create(MediaType.parse("application/json"),
-										 request.toString().getBytes(StandardCharsets.UTF_8)))
-				.build();
+			BoundedHttp.authorizedJsonPost(origin + "/v1/attendance/states", member.token,
+			RequestBody.create(MediaType.parse("application/json"), request.toString().getBytes(StandardCharsets.UTF_8)));
 		try (Response response = bounded.newCall(post).execute())
 		{
 			if (response.code() != 200)
 				throw new IOException("Event status HTTP " + response.code());
-			ResponseBody body = response.body();
-			if (body == null || body.contentLength() > 16000)
-				throw new IOException("Invalid attendance status response");
-			byte[] raw;
-			try (InputStream stream = body.byteStream())
-			{
-				raw = stream.readNBytes(16001);
-			}
-			if (raw.length > 16000)
-				throw new IOException("Attendance status too large");
+			byte[] raw = BoundedHttp.read(response.body(), 16000,
+				"Invalid attendance status response", "Attendance status too large");
 			try
 			{
 				JsonObject root = new JsonParser()

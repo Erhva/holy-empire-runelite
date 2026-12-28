@@ -9,8 +9,9 @@ package org.holyempire.federation;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.Base64;
 import java.util.Arrays;
+import java.util.Base64;
+import org.holyempire.federation.ChapterEventsClient.OAuthAttempt;
 
 /** Owner-only, account-specific local OAuth ticket recovery; never sync tickets. */
 final class FederationDiscordPendingStore
@@ -22,7 +23,7 @@ final class FederationDiscordPendingStore
 		privateData = store;
 	}
 
-	synchronized void save(String rsn, String chapter, ChapterEventsClient.OAuthAttempt ticket)
+	synchronized void save(String rsn, String chapter, OAuthAttempt ticket)
 		throws IOException
 	{
 		if (chapter == null || chapter.length() > 64 ||
@@ -44,7 +45,7 @@ final class FederationDiscordPendingStore
 		}
 	}
 
-	synchronized ChapterEventsClient.OAuthAttempt read(String rsn, String chapter)
+	synchronized OAuthAttempt read(String rsn, String chapter)
 	{
 		try
 		{
@@ -64,7 +65,7 @@ final class FederationDiscordPendingStore
 			long now = Instant.now().getEpochSecond();
 			if (expires <= now || expires > now + 3L * 86400L + 60L)
 				return null;
-			return new ChapterEventsClient.OAuthAttempt(
+			return new OAuthAttempt(
 				lines[0], lines[1], "", expires);
 		}
 		catch (RuntimeException error)

@@ -10,6 +10,7 @@ package org.holyempire.federation;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -19,7 +20,6 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -120,12 +120,7 @@ final class FederationBanUploadClient
 		}
 		// A bearer credential must never be forwarded to a redirected hostname.
 		// This derived client inherits RuneLite's TLS and proxy configuration.
-		OkHttpClient bounded = http.newBuilder()
-								   .followRedirects(false)
-								   .followSslRedirects(false)
-								   .connectTimeout(5, TimeUnit.SECONDS)
-								   .readTimeout(7, TimeUnit.SECONDS)
-								   .build();
+		OkHttpClient bounded = BoundedHttp.client(http, 5, 7);
 		Request request =
 			new Request.Builder()
 				.url(normalized + "/v1/ban-sync")
@@ -152,19 +147,19 @@ final class FederationBanUploadClient
 				catch (NumberFormatException ignored)
 				{
 				}
-				throw new java.io.IOException(
+				throw new IOException(
 					"Ban sync is temporarily rate-limited (HTTP 429). "
 					+ "This upload did not change the central ban list. " + detail);
 			}
 			if (response.code() != 200)
 			{
-				throw new java.io.IOException("Ban-sync server refused upload (HTTP " +
+				throw new IOException("Ban-sync server refused upload (HTTP " +
 											  response.code() + ").");
 			}
 			ResponseBody responseBody = response.body();
 			if (responseBody == null || responseBody.contentLength() > 2048)
 			{
-				throw new java.io.IOException("Ban-sync acknowledgement missing or too large.");
+				throw new IOException("Ban-sync acknowledgement missing or too large.");
 			}
 			byte[] data;
 			try (InputStream stream = responseBody.byteStream())
@@ -173,7 +168,7 @@ final class FederationBanUploadClient
 			}
 			if (data.length > 2048)
 			{
-				throw new java.io.IOException("Ban-sync acknowledgement too large.");
+				throw new IOException("Ban-sync acknowledgement too large.");
 			}
 			JsonObject result =
 				new JsonParser().parse(new String(data, StandardCharsets.UTF_8)).getAsJsonObject();
@@ -181,11 +176,11 @@ final class FederationBanUploadClient
 				!capture.chapter.equals(result.get("chapter").getAsString()) ||
 				result.get("count").getAsInt() != capture.names.size())
 			{
-				throw new java.io.IOException("Ban-sync acknowledgement did not match capture.");
+				throw new IOException("Ban-sync acknowledgement did not match capture.");
 			}
 			int revision = result.get("revision").getAsInt();
 			if (revision < 1)
-				throw new java.io.IOException("Ban-sync revision was invalid.");
+				throw new IOException("Ban-sync revision was invalid.");
 			Set<String> available = new HashSet<>();
 			for (String name : capture.names)
 				available.add(WomDirectoryClient.normalize(name));
@@ -195,21 +190,21 @@ final class FederationBanUploadClient
 			{
 				JsonArray additions = result.getAsJsonArray("new_bans");
 				if (additions == null || additions.size() > capture.names.size())
-					throw new java.io.IOException("Invalid synced ban changes.");
+					throw new IOException("Invalid synced ban changes.");
 				for (com.google.gson.JsonElement element : additions)
 				{
 					String name = element.getAsString();
 					String normalizedName = WomDirectoryClient.normalize(name);
 					if (FederationBanRegistry.validName(name) == null ||
 						!available.contains(normalizedName) || !seen.add(normalizedName))
-						throw new java.io.IOException("Unexpected synced ban name.");
+						throw new IOException("Unexpected synced ban name.");
 					fresh.add(name);
 				}
 			}
 			int removed = result.has("removed_bans")
 				? result.get("removed_bans").getAsInt() : 0;
 			if (removed < 0 || removed > FederationBanRegistry.MAX_PER_CHAPTER)
-				throw new java.io.IOException("Invalid removed-ban count.");
+				throw new IOException("Invalid removed-ban count.");
 			String message = "Synced " + capture.names.size() + " bans for " +
 				capture.chapter + " (revision " + revision + ").";
 			if (removed > 0)

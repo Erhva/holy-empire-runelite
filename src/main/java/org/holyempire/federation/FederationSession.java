@@ -11,6 +11,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.holyempire.federation.WomDirectoryClient.ChapterMember;
 
 /**
  * Generation-checked session: WOM roster determines membership; native clan authorizes officer
@@ -22,8 +23,8 @@ final class FederationSession
 	private String nativeChapter = "";
 	private long generation;
 	private Map<String, List<String>> roster = Collections.emptyMap();
-	private Map<String, List<WomDirectoryClient.ChapterMember>> chapters = Collections.emptyMap();
-	private Map<String, WomDirectoryClient.ChapterMember> rankIndex = Collections.emptyMap();
+	private Map<String, List<ChapterMember>> chapters = Collections.emptyMap();
+	private Map<String, ChapterMember> rankIndex = Collections.emptyMap();
 	private java.util.Set<String> publicBanHashes = Collections.emptySet();
 	private boolean publicBanStatusAvailable;
 	private boolean eligible;
@@ -84,10 +85,10 @@ final class FederationSession
 		publicBanStatusAvailable = eligible && data.publicBanStatusAvailable;
 		if (eligible)
 		{
-			Map<String, WomDirectoryClient.ChapterMember> index = new HashMap<>();
+			Map<String, ChapterMember> index = new HashMap<>();
 			for (HolyEmpireChapterCatalog.Chapter chapter : HolyEmpireChapterCatalog.ORDERED)
 			{
-				for (WomDirectoryClient.ChapterMember member :
+				for (ChapterMember member :
 					 chapters.getOrDefault(chapter.name, Collections.emptyList()))
 				{
 					index.putIfAbsent(WomDirectoryClient.normalize(member.name), member);
@@ -112,14 +113,14 @@ final class FederationSession
 		return true;
 	}
 
-	synchronized Map<String, List<WomDirectoryClient.ChapterMember>> chaptersFor(String current)
+	synchronized Map<String, List<ChapterMember>> chaptersFor(String current)
 	{
 		return eligible && account.equals(WomDirectoryClient.normalize(current))
 			? chapters
 			: Collections.emptyMap();
 	}
 
-	synchronized WomDirectoryClient.ChapterMember rankFor(String name)
+	synchronized ChapterMember rankFor(String name)
 	{
 		return eligible ? rankIndex.get(WomDirectoryClient.normalize(name)) : null;
 	}

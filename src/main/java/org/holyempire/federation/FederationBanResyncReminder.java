@@ -7,6 +7,7 @@
 package org.holyempire.federation;
 
 import java.util.LinkedHashSet;
+import java.util.Locale;
 import java.util.Set;
 
 /** Session-local read-only comparison of the visible native clan bans. */
@@ -23,7 +24,7 @@ final class FederationBanResyncReminder
 		if (option == null)
 			return false;
 		String cleaned = net.runelite.client.util.Text.removeTags(option)
-			.trim().toLowerCase(java.util.Locale.ROOT);
+			.trim().toLowerCase(Locale.ROOT);
 		return cleaned.equals("ban") || cleaned.equals("ban member") ||
 			cleaned.equals("ban player") || cleaned.equals("ban user") ||
 			cleaned.equals("ban from clan") || cleaned.equals("kick") ||
@@ -39,7 +40,7 @@ final class FederationBanResyncReminder
 		if (option == null || (widgetId >>> 16) != FederationBanWidgetCapture.BANS_GROUP)
 			return false;
 		String cleaned = net.runelite.client.util.Text.removeTags(option)
-			.trim().toLowerCase(java.util.Locale.ROOT);
+			.trim().toLowerCase(Locale.ROOT);
 		return cleaned.equals("add") || cleaned.equals("remove") ||
 			cleaned.equals("delete") || cleaned.equals("unban") ||
 			cleaned.equals("add ban") || cleaned.equals("remove ban") ||
@@ -50,7 +51,7 @@ final class FederationBanResyncReminder
 	{
 		if (message == null) return false;
 		String text=net.runelite.client.util.Text.removeTags(message)
-			.toLowerCase(java.util.Locale.ROOT).trim();
+			.toLowerCase(Locale.ROOT).trim();
 		return text.matches("(?s).*\\b(?:has been|was)\\s+(?:banned|unbanned|kicked|expelled)\\s+from\\s+(?:the |your )?clan\\b.*")
 			|| text.matches("(?s).*\\byou have\\s+(?:banned|unbanned|kicked|expelled)\\b.*\\b(?:clan|member)\\b.*")
 			|| text.matches("(?s).*\\b(?:added|removed)\\b.*\\b(?:clan|ban)\\s+list\\b.*")

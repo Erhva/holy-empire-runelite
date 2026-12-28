@@ -11,7 +11,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -29,7 +28,6 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
-import okhttp3.ResponseBody;
 
 /** Private, chapter-scoped event API. Never mixes officer and member tokens. */
 final class ChapterEventsClient
@@ -145,20 +143,8 @@ final class ChapterEventsClient
 			{
 				throw new IOException("Chapter events server returned HTTP " + response.code());
 			}
-			ResponseBody body = response.body();
-			if (body == null || body.contentLength() > MAX_RESPONSE)
-			{
-				throw new IOException("Chapter events response too large");
-			}
-			byte[] raw;
-			try (InputStream input = body.byteStream())
-			{
-				raw = input.readNBytes(MAX_RESPONSE + 1);
-			}
-			if (raw.length > MAX_RESPONSE)
-			{
-				throw new IOException("Chapter events response too large");
-			}
+			byte[] raw = BoundedHttp.read(response.body(), MAX_RESPONSE,
+				"Chapter events response too large", "Chapter events response too large");
 			try
 			{
 				return new JsonParser()
@@ -221,12 +207,7 @@ final class ChapterEventsClient
 		{
 			throw new IOException("Invalid Discord verification request");
 		}
-		OkHttpClient bounded = http.newBuilder()
-								   .followRedirects(false)
-								   .followSslRedirects(false)
-								   .connectTimeout(5, TimeUnit.SECONDS)
-								   .readTimeout(8, TimeUnit.SECONDS)
-								   .build();
+		OkHttpClient bounded = BoundedHttp.client(http, 5, 8);
 		Request request = new Request.Builder()
 							  .url(origin() + "/v1/discord-connect/" + operation)
 							  .header("Accept", "application/json")
@@ -240,20 +221,8 @@ final class ChapterEventsClient
 									  response.code() +
 									  "). Reconnect in Discord if your role changed.");
 			}
-			ResponseBody body = response.body();
-			if (body == null || body.contentLength() > 4096)
-			{
-				throw new IOException("Invalid Discord verification response");
-			}
-			byte[] raw;
-			try (InputStream input = body.byteStream())
-			{
-				raw = input.readNBytes(4097);
-			}
-			if (raw.length > 4096)
-			{
-				throw new IOException("Discord verification response too large");
-			}
+			byte[] raw = BoundedHttp.read(response.body(), 4096,
+				"Invalid Discord verification response", "Discord verification response too large");
 			try
 			{
 				return new JsonParser()
@@ -397,13 +366,9 @@ final class ChapterEventsClient
 				throw new IOException("Discord role does not match your chapter");
 			}
 			String remembered =
-				info.has("remember_token") && !info.get("remember_token").isJsonNull()
-					? info.get("remember_token").getAsString()
-					: "";
+				JsonFields.optionalString(info, "remember_token", "");
 			long rememberUntil =
-				info.has("remember_expires_at") && !info.get("remember_expires_at").isJsonNull()
-					? info.get("remember_expires_at").getAsLong()
-					: 0;
+				JsonFields.optionalLong(info, "remember_expires_at", 0);
 			if (!remembered.isEmpty() &&
 				(!remembered.matches("[A-Za-z0-9_-]{32,128}") ||
 				 rememberUntil <= Instant.now().getEpochSecond() ||
@@ -411,9 +376,7 @@ final class ChapterEventsClient
 			{
 				throw new IOException("Invalid remembered Discord credential");
 			}
-			String role = info.has("role") && !info.get("role").isJsonNull()
-							  ? info.get("role").getAsString()
-							  : "";
+			String role = JsonFields.optionalString(info, "role", "");
 			if (role.length() > 64 || role.contains("<") || role.contains(">") ||
 				role.contains("\n") || role.contains("\r"))
 				throw new IOException("Invalid Discord role label");

@@ -19,6 +19,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.text.JTextComponent;
 import net.runelite.client.config.ConfigManager;
+import net.runelite.client.util.Filepath;
 
 /**
  * RuneLite ConfigPanel only has predefined field types, so the plugin replaces
@@ -35,7 +36,7 @@ final class EmpireHighlightOrderSettings
 	static final String SOUND_PICKER_NAME = "holyEmpirePartySoundPicker";
 	private static final String CONFIG_PANEL = "net.runelite.client.plugins.config.ConfigPanel";
 	private final ConfigManager manager;
-	private final net.runelite.client.util.Filepath customPartySoundPath;
+	private final Filepath customPartySoundPath;
 	private final Map<JPanel, Component> originals = new WeakHashMap<>();
 	private Timer timer;
 	private volatile boolean running;
@@ -46,7 +47,7 @@ final class EmpireHighlightOrderSettings
 	}
 
 	EmpireHighlightOrderSettings(ConfigManager manager,
-		net.runelite.client.util.Filepath customPartySoundPath)
+		Filepath customPartySoundPath)
 	{
 		this.manager = manager;
 		this.customPartySoundPath = customPartySoundPath;
@@ -152,7 +153,7 @@ final class EmpireHighlightOrderSettings
 	}
 
 	static boolean replaceSoundFilePlaceholder(JPanel row, String currentName,
-		net.runelite.client.util.Filepath destinationPath,
+		Filepath destinationPath,
 		java.util.function.Consumer<String> save)
 	{
 		if (row == null || !(row.getLayout() instanceof BorderLayout) || save == null)
@@ -195,18 +196,18 @@ final class EmpireHighlightOrderSettings
 			{
 				return;
 			}
-			net.runelite.client.util.Filepath.Chooser chooser =
-				new net.runelite.client.util.Filepath.Chooser()
+			Filepath.Chooser chooser =
+				new Filepath.Chooser()
 					.setIsOpen()
 					.setAcceptsFiles()
 					.setDialogTitle("Select Party Notification Sound (.wav)")
 					.addExtensionFilter("WAV Audio Files (*.wav)", "wav");
-			java.util.List<net.runelite.client.util.Filepath> chosen = chooser.showDialog(picker);
+			java.util.List<Filepath> chosen = chooser.showDialog(picker);
 			if (chosen == null || chosen.isEmpty())
 			{
 				return;
 			}
-			net.runelite.client.util.Filepath selected = chosen.get(0);
+			Filepath selected = chosen.get(0);
 			try
 			{
 				if (!selected.isFile())
@@ -218,7 +219,7 @@ final class EmpireHighlightOrderSettings
 				{
 					return;
 				}
-				net.runelite.client.util.Filepath parent = destinationPath.getParent();
+				Filepath parent = destinationPath.getParent();
 				if (parent != null && !parent.exists())
 				{
 					parent.createDirectories();

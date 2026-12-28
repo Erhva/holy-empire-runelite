@@ -20,19 +20,20 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.holyempire.federation.HolyEmpireChapterCatalog.Chapter;
 
 /** Immutable, checksum-verified chapter definitions received from the fixed Holy Empire origin. */
 final class ChapterDirectory
 {
 	static final int MAX_GROUPS = 64;
-	final List<HolyEmpireChapterCatalog.Chapter> ordered;
-	private final Map<Integer, HolyEmpireChapterCatalog.Chapter> groupById;
+	final List<Chapter> ordered;
+	private final Map<Integer, Chapter> groupById;
 
-	private ChapterDirectory(List<HolyEmpireChapterCatalog.Chapter> chapters)
+	private ChapterDirectory(List<Chapter> chapters)
 	{
 		ordered = Collections.unmodifiableList(new ArrayList<>(chapters));
-		Map<Integer, HolyEmpireChapterCatalog.Chapter> byId = new LinkedHashMap<>();
-		for (HolyEmpireChapterCatalog.Chapter chapter : chapters)
+		Map<Integer, Chapter> byId = new LinkedHashMap<>();
+		for (Chapter chapter : chapters)
 		{
 			if (chapter.groupId > 0)
 			{
@@ -47,18 +48,18 @@ final class ChapterDirectory
 		return groupById.size();
 	}
 
-	HolyEmpireChapterCatalog.Chapter forGroup(int id)
+	Chapter forGroup(int id)
 	{
 		return groupById.get(id);
 	}
 
 	static ChapterDirectory legacy()
 	{
-		List<HolyEmpireChapterCatalog.Chapter> result = new ArrayList<>();
+		List<Chapter> result = new ArrayList<>();
 		int order = 0;
-		for (HolyEmpireChapterCatalog.Chapter chapter : HolyEmpireChapterCatalog.DEFAULT_ORDERED)
+		for (Chapter chapter : HolyEmpireChapterCatalog.DEFAULT_ORDERED)
 		{
-			result.add(new HolyEmpireChapterCatalog.Chapter(
+			result.add(new Chapter(
 				chapter.groupId, chapter.name, chapter.clanChat, chapter.iconKey, chapter.access,
 				chapter.detail, order++));
 		}
@@ -119,7 +120,7 @@ final class ChapterDirectory
 		{
 			throw new IOException("Invalid chapter directory size");
 		}
-		List<HolyEmpireChapterCatalog.Chapter> chapters = new ArrayList<>();
+		List<Chapter> chapters = new ArrayList<>();
 		Set<Integer> ids = new HashSet<>();
 		Set<String> names = new HashSet<>();
 		Set<String> chats = new HashSet<>();
@@ -153,7 +154,7 @@ final class ChapterDirectory
 			{
 				iconSha256 = string(row, "icon_sha256", "[0-9a-f]{64}", 64);
 			}
-			chapters.add(new HolyEmpireChapterCatalog.Chapter(id, name, chat, icon, access, detail,
+			chapters.add(new Chapter(id, name, chat, icon, access, detail,
 															  order, iconSha256));
 		}
 		if (ids.size() != expectedGroups)
@@ -167,7 +168,7 @@ final class ChapterDirectory
 	JsonArray toJson()
 	{
 		JsonArray output = new JsonArray();
-		for (HolyEmpireChapterCatalog.Chapter chapter : ordered)
+		for (Chapter chapter : ordered)
 		{
 			JsonObject row = new JsonObject();
 			if (chapter.groupId > 0)

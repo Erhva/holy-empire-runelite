@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import org.holyempire.federation.EmpireCommunicationsClient.Notice;
 
 /** Deliver at most once per client session, never replay stale broadcasts. */
 final class EmpireCommunicationsInbox
@@ -27,18 +28,18 @@ final class EmpireCommunicationsInbox
 		emergencyShownAtLogin = -1;
 	}
 
-	synchronized List<EmpireCommunicationsClient.Notice>
+	synchronized List<Notice>
 	newMessages(EmpireCommunicationsClient.Snapshot feed, Instant now)
 	{
 		if (feed == null || now == null)
 		{
 			return Collections.emptyList();
 		}
-		List<EmpireCommunicationsClient.Notice> result = new ArrayList<>();
+		List<Notice> result = new ArrayList<>();
 		long highest = highestReceivedId;
-		List<EmpireCommunicationsClient.Notice> ordered = new ArrayList<>(feed.broadcasts);
+		List<Notice> ordered = new ArrayList<>(feed.broadcasts);
 		ordered.sort(Comparator.comparingLong(n -> n.id));
-		for (EmpireCommunicationsClient.Notice note : ordered)
+		for (Notice note : ordered)
 		{
 			highest = Math.max(highest, note.id);
 			if (note.id <= highestReceivedId || note.createdAt < now.getEpochSecond() - 150 ||
@@ -49,7 +50,7 @@ final class EmpireCommunicationsInbox
 			result.add(note);
 		}
 		highestReceivedId = highest;
-		EmpireCommunicationsClient.Notice emergency = feed.emergency;
+		Notice emergency = feed.emergency;
 		if (emergencyReplayPending && emergency != null &&
 			emergency.expiresAt > now.getEpochSecond() && emergency.id != emergencyShownAtLogin &&
 			result.stream().noneMatch(n -> n.id == emergency.id))

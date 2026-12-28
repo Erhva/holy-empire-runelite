@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.holyempire.federation.WomDirectoryClient.ChapterMember;
 
 /** Indexed rank lookup avoids a linear roster scan for every global search result. */
 final class HolyEmpireChapterRankIndex
@@ -20,15 +21,15 @@ final class HolyEmpireChapterRankIndex
 	{
 	}
 
-	static Map<String, Map<String, WomDirectoryClient.ChapterMember>>
-	build(Map<String, List<WomDirectoryClient.ChapterMember>> chapters)
+	static Map<String, Map<String, ChapterMember>>
+	build(Map<String, List<ChapterMember>> chapters)
 	{
-		Map<String, Map<String, WomDirectoryClient.ChapterMember>> indexed = new HashMap<>();
-		for (Map.Entry<String, List<WomDirectoryClient.ChapterMember>> chapter :
+		Map<String, Map<String, ChapterMember>> indexed = new HashMap<>();
+		for (Map.Entry<String, List<ChapterMember>> chapter :
 			 chapters.entrySet())
 		{
-			Map<String, WomDirectoryClient.ChapterMember> names = new LinkedHashMap<>();
-			for (WomDirectoryClient.ChapterMember member : chapter.getValue())
+			Map<String, ChapterMember> names = new LinkedHashMap<>();
+			for (ChapterMember member : chapter.getValue())
 			{
 				names.putIfAbsent(WomDirectoryClient.normalize(member.name), member);
 			}
@@ -37,8 +38,8 @@ final class HolyEmpireChapterRankIndex
 		return Collections.unmodifiableMap(indexed);
 	}
 
-	static WomDirectoryClient.ChapterMember
-	find(Map<String, Map<String, WomDirectoryClient.ChapterMember>> index, String chapter,
+	static ChapterMember
+	find(Map<String, Map<String, ChapterMember>> index, String chapter,
 		 String name)
 	{
 		return index.getOrDefault(chapter, Collections.emptyMap())

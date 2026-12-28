@@ -29,6 +29,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import net.runelite.client.util.Filepath;
+import org.holyempire.federation.WomDirectoryClient.ChapterMember;
+import org.slf4j.LoggerFactory;
 
 /** Private local cache of PUBLIC WOM rosters, not an identity-verification mechanism. */
 final class WomSnapshotCache
@@ -103,7 +105,7 @@ final class WomSnapshotCache
 			catch (Exception writeError)
 			{
 				// Disk-cache failure does not invalidate fresh remote data.
-				org.slf4j.LoggerFactory.getLogger(WomSnapshotCache.class)
+				LoggerFactory.getLogger(WomSnapshotCache.class)
 					.warn("Could not persist public WOM roster cache", writeError);
 			}
 			return new Result(current, false);
@@ -115,7 +117,7 @@ final class WomSnapshotCache
 			// API requests or WOM-specific rate-limit exceptions.
 			long delay = FAILURE_BACKOFF_MS;
 			retryAt = now + delay;
-			org.slf4j.LoggerFactory.getLogger(WomSnapshotCache.class)
+			LoggerFactory.getLogger(WomSnapshotCache.class)
 				.warn("WOM roster refresh failed; retry in at least {} seconds: {}", delay / 1000,
 					  failure.toString());
 			if (cached != null && age >= 0 && age < MAX_STALE_MS)
@@ -181,7 +183,7 @@ final class WomSnapshotCache
 			ChapterDirectory directory =
 				ChapterDirectory.parse(document.getAsJsonArray("directory"), groups.size());
 			Map<String, Set<String>> combined = new HashMap<>();
-			Map<String, List<WomDirectoryClient.ChapterMember>> chapters = new LinkedHashMap<>();
+			Map<String, List<ChapterMember>> chapters = new LinkedHashMap<>();
 			Set<Integer> ids = new HashSet<>();
 			for (JsonElement item : groups)
 			{
@@ -231,7 +233,7 @@ final class WomSnapshotCache
 		catch (Exception error)
 		{
 			// Corrupt/incompatible local data is ignored; the live WOM path is authoritative.
-			org.slf4j.LoggerFactory.getLogger(WomSnapshotCache.class)
+			LoggerFactory.getLogger(WomSnapshotCache.class)
 				.debug("Ignoring unreadable WOM roster cache: {}", error.toString());
 		}
 	}
@@ -250,7 +252,7 @@ final class WomSnapshotCache
 			{
 				continue;
 			}
-			List<WomDirectoryClient.ChapterMember> roster = snapshot.chapters.get(chapter.name);
+			List<ChapterMember> roster = snapshot.chapters.get(chapter.name);
 			if (roster == null || roster.isEmpty())
 			{
 				throw new IOException("Missing WOM chapter");
@@ -258,7 +260,7 @@ final class WomSnapshotCache
 			JsonObject group = new JsonObject();
 			group.addProperty("id", chapter.groupId);
 			JsonArray memberships = new JsonArray();
-			for (WomDirectoryClient.ChapterMember member : roster)
+			for (ChapterMember member : roster)
 			{
 				JsonObject item = new JsonObject();
 				JsonObject player = new JsonObject();

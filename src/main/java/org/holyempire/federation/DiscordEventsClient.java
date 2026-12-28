@@ -11,18 +11,15 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
-import java.io.InputStream;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
-import okhttp3.ResponseBody;
 
 /**
  * Fetches an identity-free public snapshot from our roster host, NEVER from
@@ -176,12 +173,7 @@ final class DiscordEventsClient
 
 	static Snapshot fetch(OkHttpClient http) throws IOException
 	{
-		OkHttpClient bounded = http.newBuilder()
-								   .followRedirects(false)
-								   .followSslRedirects(false)
-								   .connectTimeout(5, TimeUnit.SECONDS)
-								   .readTimeout(8, TimeUnit.SECONDS)
-								   .build();
+		OkHttpClient bounded = BoundedHttp.client(http, 5, 8);
 		Request.Builder builder = new Request.Builder()
 									  .url(URL)
 									  .get()
@@ -199,20 +191,8 @@ final class DiscordEventsClient
 			{
 				throw new IOException("Events response was not JSON");
 			}
-			ResponseBody body = response.body();
-			if (body == null || body.contentLength() > MAX_BYTES)
-			{
-				throw new IOException("Events feed exceeds limit");
-			}
-			byte[] payload;
-			try (InputStream input = body.byteStream())
-			{
-				payload = input.readNBytes(MAX_BYTES + 1);
-			}
-			if (payload.length > MAX_BYTES)
-			{
-				throw new IOException("Events feed exceeds limit");
-			}
+			byte[] payload = BoundedHttp.read(response.body(), MAX_BYTES,
+				"Events feed exceeds limit", "Events feed exceeds limit");
 			return parse(new String(payload, java.nio.charset.StandardCharsets.UTF_8),
 						 Instant.now(), null);
 		}

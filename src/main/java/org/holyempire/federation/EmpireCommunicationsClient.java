@@ -12,7 +12,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -21,13 +20,13 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
+import org.holyempire.federation.ChapterEventsClient.MemberSession;
 
 /** Public read-only Empire communications + Owner-only publication API. */
 final class EmpireCommunicationsClient
@@ -160,12 +159,7 @@ final class EmpireCommunicationsClient
 
 	private static OkHttpClient bounded(OkHttpClient http)
 	{
-		return http.newBuilder()
-			.followRedirects(false)
-			.followSslRedirects(false)
-			.connectTimeout(5, TimeUnit.SECONDS)
-			.readTimeout(8, TimeUnit.SECONDS)
-			.build();
+		return BoundedHttp.client(http, 5, 8);
 	}
 
 	static Snapshot fetch(OkHttpClient http) throws IOException
@@ -173,13 +167,13 @@ final class EmpireCommunicationsClient
 		return fetch(http, null, null);
 	}
 
-	static Snapshot fetch(OkHttpClient http, ChapterEventsClient.MemberSession member,
+	static Snapshot fetch(OkHttpClient http, MemberSession member,
 						  String chapter) throws IOException
 	{
 		return fetch(http, member, chapter, null);
 	}
 
-	static Snapshot fetch(OkHttpClient http, ChapterEventsClient.MemberSession member,
+	static Snapshot fetch(OkHttpClient http, MemberSession member,
 						  String chapter, Snapshot prior) throws IOException
 	{
 		Request.Builder builder =
@@ -212,21 +206,21 @@ final class EmpireCommunicationsClient
 		}
 	}
 
-	static Notice publish(OkHttpClient http, ChapterEventsClient.MemberSession owner,
+	static Notice publish(OkHttpClient http, MemberSession owner,
 						  String chapter, String kind, String title, String message)
 		throws IOException
 	{
 		return publish(http, owner, chapter, kind, title, message, "", "empire");
 	}
 
-	static Notice publish(OkHttpClient http, ChapterEventsClient.MemberSession owner,
+	static Notice publish(OkHttpClient http, MemberSession owner,
 						  String chapter, String kind, String title, String message,
 						  String discordUrl) throws IOException
 	{
 		return publish(http, owner, chapter, kind, title, message, discordUrl, "empire");
 	}
 
-	static Notice publish(OkHttpClient http, ChapterEventsClient.MemberSession owner,
+	static Notice publish(OkHttpClient http, MemberSession owner,
 						  String chapter, String kind, String title, String message,
 						  String discordUrl, String audience) throws IOException
 	{
@@ -280,7 +274,7 @@ final class EmpireCommunicationsClient
 		}
 	}
 
-	static void emergencyAction(OkHttpClient http, ChapterEventsClient.MemberSession owner,
+	static void emergencyAction(OkHttpClient http, MemberSession owner,
 								String chapter, String action) throws IOException
 	{
 		if (owner == null || !owner.valid(chapter) ||
@@ -323,7 +317,7 @@ final class EmpireCommunicationsClient
 		}
 	}
 
-	static void manage(OkHttpClient http, ChapterEventsClient.MemberSession owner, String chapter,
+	static void manage(OkHttpClient http, MemberSession owner, String chapter,
 					   String action, long id, String title, String body, String discordUrl)
 		throws IOException
 	{
@@ -392,20 +386,8 @@ final class EmpireCommunicationsClient
 		{
 			throw new IOException("Invalid communications content type");
 		}
-		ResponseBody body = response.body();
-		if (body == null || body.contentLength() > MAX_BYTES)
-		{
-			throw new IOException("Communications payload too large");
-		}
-		byte[] result;
-		try (InputStream stream = body.byteStream())
-		{
-			result = stream.readNBytes(MAX_BYTES + 1);
-		}
-		if (result.length > MAX_BYTES)
-		{
-			throw new IOException("Communications payload too large");
-		}
+		byte[] result = BoundedHttp.read(response.body(), MAX_BYTES,
+			"Communications payload too large", "Communications payload too large");
 		return result;
 	}
 
@@ -519,18 +501,12 @@ final class EmpireCommunicationsClient
 			{
 				throw new IOException("Invalid communications record");
 			}
-			String audience = doc.has("scope") && !doc.get("scope").isJsonNull()
-								  ? doc.get("scope").getAsString()
-								  : "empire";
-			String target = doc.has("target_chapter") && !doc.get("target_chapter").isJsonNull()
-								? doc.get("target_chapter").getAsString()
-								: "";
+			String audience = JsonFields.optionalString(doc, "scope", "empire");
+			String target = JsonFields.optionalString(doc, "target_chapter", "");
 			if (!audience.matches("empire|chapter_command|all_admins") || target.length() > 80 ||
 				target.contains("<") || target.contains(">"))
 				throw new IOException("Invalid broadcast audience");
-			String link = doc.has("discord_url") && !doc.get("discord_url").isJsonNull()
-							  ? doc.get("discord_url").getAsString()
-							  : "";
+			String link = JsonFields.optionalString(doc, "discord_url", "");
 			long modified = doc.has("updated_at") && !doc.get("updated_at").isJsonNull()
 								? doc.get("updated_at").getAsLong()
 								: created;
@@ -538,9 +514,7 @@ final class EmpireCommunicationsClient
 				throw new IOException("Invalid Discord post URL");
 			if (modified < created)
 				throw new IOException("Invalid update timestamp");
-			String postedBy = doc.has("posted_by") && !doc.get("posted_by").isJsonNull()
-								  ? doc.get("posted_by").getAsString()
-								  : "Discord Member";
+			String postedBy = JsonFields.optionalString(doc, "posted_by", "Discord Member");
 			if (postedBy.isEmpty() || postedBy.length() > 64 ||
 				postedBy.chars().anyMatch(c -> c < 32 || c == 127))
 				throw new IOException("Invalid Discord poster name");

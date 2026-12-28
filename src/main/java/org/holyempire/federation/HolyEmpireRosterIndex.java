@@ -14,6 +14,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.holyempire.federation.WomDirectoryClient.ChapterMember;
 
 final class HolyEmpireRosterIndex
 {
@@ -48,7 +49,7 @@ final class HolyEmpireRosterIndex
 	 * but only actual WOM-listed characters are returned.
 	 */
 	static List<String> searchLinked(Map<String, List<String>> roster,
-		Map<String, List<WomDirectoryClient.ChapterMember>> chapters, String query)
+		Map<String, List<ChapterMember>> chapters, String query)
 	{
 		String normalized = WomDirectoryClient.normalize(query);
 		if (normalized.isEmpty() || chapters == null || chapters.isEmpty())
@@ -58,11 +59,11 @@ final class HolyEmpireRosterIndex
 
 		Map<String, String> altToMain = new HashMap<>();
 		Set<String> contradictory = new HashSet<>();
-		for (List<WomDirectoryClient.ChapterMember> members : chapters.values())
+		for (List<ChapterMember> members : chapters.values())
 		{
 			if (members == null)
 				continue;
-			for (WomDirectoryClient.ChapterMember member : members)
+			for (ChapterMember member : members)
 			{
 				if (!member.alt || member.altOf.isEmpty())
 					continue;
@@ -107,10 +108,10 @@ final class HolyEmpireRosterIndex
 	}
 
 	/** Keep the original WOM rank order and limit results to the selected CC. */
-	static List<WomDirectoryClient.ChapterMember> searchChapter(
-		List<WomDirectoryClient.ChapterMember> ranked, String query,
+	static List<ChapterMember> searchChapter(
+		List<ChapterMember> ranked, String query,
 		Map<String, List<String>> roster,
-		Map<String, List<WomDirectoryClient.ChapterMember>> chapters)
+		Map<String, List<ChapterMember>> chapters)
 	{
 		String needle = WomDirectoryClient.normalize(query);
 		if (needle.isEmpty())
@@ -118,8 +119,8 @@ final class HolyEmpireRosterIndex
 		Set<String> related = new HashSet<>();
 		for (String name : searchLinked(roster, chapters, query))
 			related.add(WomDirectoryClient.normalize(name));
-		List<WomDirectoryClient.ChapterMember> result = new ArrayList<>();
-		for (WomDirectoryClient.ChapterMember member : ranked)
+		List<ChapterMember> result = new ArrayList<>();
+		for (ChapterMember member : ranked)
 		{
 			if (related.contains(WomDirectoryClient.normalize(member.name)) ||
 				WomDirectoryClient.normalize(member.readableRank()).contains(needle))
@@ -128,16 +129,16 @@ final class HolyEmpireRosterIndex
 		return result;
 	}
 
-	static List<WomDirectoryClient.ChapterMember>
-	searchChapter(List<WomDirectoryClient.ChapterMember> ranked, String query)
+	static List<ChapterMember>
+	searchChapter(List<ChapterMember> ranked, String query)
 	{
 		String needle = WomDirectoryClient.normalize(query);
 		if (needle.isEmpty())
 		{
 			return new ArrayList<>(ranked);
 		}
-		List<WomDirectoryClient.ChapterMember> found = new ArrayList<>();
-		for (WomDirectoryClient.ChapterMember member : ranked)
+		List<ChapterMember> found = new ArrayList<>();
+		for (ChapterMember member : ranked)
 		{
 			if (WomDirectoryClient.normalize(member.name).contains(needle) ||
 				WomDirectoryClient.normalize(member.readableRank()).contains(needle))

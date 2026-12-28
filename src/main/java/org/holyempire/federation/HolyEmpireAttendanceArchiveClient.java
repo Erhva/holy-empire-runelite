@@ -11,16 +11,15 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
-import okhttp3.ResponseBody;
+import org.holyempire.federation.ChapterEventsClient.MemberSession;
+import org.holyempire.federation.HolyEmpireAttendanceTracker.Report;
 
 /** Explicit, officer-authenticated, private attendance uploads. No public CDN writes. */
 final class HolyEmpireAttendanceArchiveClient
@@ -32,7 +31,7 @@ final class HolyEmpireAttendanceArchiveClient
 	{
 	}
 
-	static JsonObject encode(HolyEmpireAttendanceTracker.Report report)
+	static JsonObject encode(Report report)
 	{
 		if (report == null || report.running)
 		{
@@ -41,7 +40,7 @@ final class HolyEmpireAttendanceArchiveClient
 		return encodeAt(report, report.endedAt);
 	}
 
-	static JsonObject encodeCheckpoint(HolyEmpireAttendanceTracker.Report report, long capturedAt)
+	static JsonObject encodeCheckpoint(Report report, long capturedAt)
 	{
 		if (report == null || capturedAt < report.startedAt)
 			throw new IllegalArgumentException("Invalid attendance checkpoint");
@@ -49,7 +48,7 @@ final class HolyEmpireAttendanceArchiveClient
 		return encodeAt(report, ended);
 	}
 
-	private static JsonObject encodeAt(HolyEmpireAttendanceTracker.Report report, long endedAt)
+	private static JsonObject encodeAt(Report report, long endedAt)
 	{
 		JsonObject result = new JsonObject();
 		result.addProperty("schema_version", 2);
@@ -105,22 +104,22 @@ final class HolyEmpireAttendanceArchiveClient
 		}
 	}
 
-	static String save(HolyEmpireAttendanceTracker.Report report,
-					   ChapterEventsClient.MemberSession session, OkHttpClient http)
+	static String save(Report report,
+					   MemberSession session, OkHttpClient http)
 		throws IOException
 	{
 		return saveWithNumber(report, session, http).uuid;
 	}
 
-	static Confirmation saveWithNumber(HolyEmpireAttendanceTracker.Report report,
-									   ChapterEventsClient.MemberSession session, OkHttpClient http)
+	static Confirmation saveWithNumber(Report report,
+									   MemberSession session, OkHttpClient http)
 		throws IOException
 	{
 		return saveEncodedWithNumber(encode(report), session, http);
 	}
 
 	static Confirmation saveEncodedWithNumber(JsonObject body,
-											  ChapterEventsClient.MemberSession session,
+											  MemberSession session,
 											  OkHttpClient http) throws IOException
 	{
 		if (body == null || session == null || !session.valid(session.chapter))
@@ -146,12 +145,7 @@ final class HolyEmpireAttendanceArchiveClient
 		{
 			throw new IOException("Attendance report exceeds server limit");
 		}
-		OkHttpClient bounded = http.newBuilder()
-								   .followRedirects(false)
-								   .followSslRedirects(false)
-								   .connectTimeout(5, TimeUnit.SECONDS)
-								   .readTimeout(10, TimeUnit.SECONDS)
-								   .build();
+		OkHttpClient bounded = BoundedHttp.client(http, 5, 10);
 		Request request =
 			new Request.Builder()
 				.url(origin + PATH)
@@ -165,20 +159,8 @@ final class HolyEmpireAttendanceArchiveClient
 			{
 				throw new IOException("Attendance archive returned HTTP " + response.code());
 			}
-			ResponseBody data = response.body();
-			if (data == null || data.contentLength() > 4096)
-			{
-				throw new IOException("Attendance archive response unavailable");
-			}
-			byte[] raw;
-			try (InputStream stream = data.byteStream())
-			{
-				raw = stream.readNBytes(4097);
-			}
-			if (raw.length > 4096)
-			{
-				throw new IOException("Invalid attendance archive response");
-			}
+			byte[] raw = BoundedHttp.read(response.body(), 4096,
+				"Attendance archive response unavailable", "Invalid attendance archive response");
 			try
 			{
 				JsonObject reply = new JsonParser()

@@ -10,15 +10,12 @@ package org.holyempire.federation;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.concurrent.TimeUnit;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
-import okhttp3.ResponseBody;
 
 /** Server-owned event attendance lease. No game input, no public CDN or local claims. */
 final class HolyEmpireAttendanceSessionClient
@@ -76,30 +73,13 @@ final class HolyEmpireAttendanceSessionClient
 		payload.addProperty("scope", scope);
 		payload.addProperty("chapter", chapter);
 		byte[] bytes = payload.toString().getBytes(StandardCharsets.UTF_8);
-		OkHttpClient bounded = http.newBuilder()
-								   .followRedirects(false)
-								   .followSslRedirects(false)
-								   .connectTimeout(5, TimeUnit.SECONDS)
-								   .readTimeout(10, TimeUnit.SECONDS)
-								   .build();
-		Request request = new Request.Builder()
-							  .url(origin + PATH)
-							  .header("Accept", "application/json")
-							  .header("Authorization", "Bearer " + member.token)
-							  .post(RequestBody.create(MediaType.parse("application/json"), bytes))
-							  .build();
+		OkHttpClient bounded = BoundedHttp.client(http, 5, 10);
+		Request request = BoundedHttp.authorizedJsonPost(origin + PATH, member.token,
+			RequestBody.create(MediaType.parse("application/json"), bytes));
 		try (Response response = bounded.newCall(request).execute())
 		{
-			ResponseBody body = response.body();
-			if (body == null || body.contentLength() > 4096)
-				throw new IOException("Invalid event attendance response");
-			byte[] raw;
-			try (InputStream in = body.byteStream())
-			{
-				raw = in.readNBytes(4097);
-			}
-			if (raw.length > 4096)
-				throw new IOException("Event attendance response too large");
+			byte[] raw = BoundedHttp.read(response.body(), 4096,
+				"Invalid event attendance response", "Event attendance response too large");
 			try
 			{
 				JsonObject result = new JsonParser()

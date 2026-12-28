@@ -12,18 +12,18 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.concurrent.TimeUnit;
-import java.util.Map;
-import java.util.List;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
-import okhttp3.ResponseBody;
+import org.holyempire.federation.ChapterEventsClient.MemberSession;
 
 /** Private, verified report history; no public R2 or roster endpoint. */
 final class HolyEmpireAttendanceReportClient
@@ -49,7 +49,7 @@ final class HolyEmpireAttendanceReportClient
 		}
 	}
 
-	static Saved fetch(String eventId, ChapterEventsClient.MemberSession member, OkHttpClient http)
+	static Saved fetch(String eventId, MemberSession member, OkHttpClient http)
 		throws IOException
 	{
 		if (member == null || !member.valid(member.chapter))
@@ -62,32 +62,14 @@ final class HolyEmpireAttendanceReportClient
 			throw new IOException("Trusted attendance archive required");
 		JsonObject body = new JsonObject();
 		body.addProperty("event_id", eventId);
-		OkHttpClient bounded = http.newBuilder()
-								   .followRedirects(false)
-								   .followSslRedirects(false)
-								   .connectTimeout(5, TimeUnit.SECONDS)
-								   .readTimeout(12, TimeUnit.SECONDS)
-								   .build();
+		OkHttpClient bounded = BoundedHttp.client(http, 5, 12);
 		Request request =
-			new Request.Builder()
-				.url(origin + PATH)
-				.header("Authorization", "Bearer " + member.token)
-				.header("Accept", "application/json")
-				.post(RequestBody.create(MediaType.parse("application/json"),
-										 body.toString().getBytes(StandardCharsets.UTF_8)))
-				.build();
+			BoundedHttp.authorizedJsonPost(origin + PATH, member.token,
+			RequestBody.create(MediaType.parse("application/json"), body.toString().getBytes(StandardCharsets.UTF_8)));
 		try (Response response = bounded.newCall(request).execute())
 		{
-			ResponseBody payload = response.body();
-			if (payload == null || payload.contentLength() > MAX_BYTES)
-				throw new IOException("Attendance report unavailable");
-			byte[] raw;
-			try (InputStream stream = payload.byteStream())
-			{
-				raw = stream.readNBytes(MAX_BYTES + 1);
-			}
-			if (raw.length > MAX_BYTES)
-				throw new IOException("Attendance report too large");
+			byte[] raw = BoundedHttp.read(response.body(), MAX_BYTES,
+				"Attendance report unavailable", "Attendance report too large");
 			try
 			{
 				JsonObject doc = new JsonParser()
@@ -118,12 +100,12 @@ final class HolyEmpireAttendanceReportClient
 		}
 	}
 
-	static java.util.Map<String, Integer> fetchIndex(ChapterEventsClient.MemberSession member,
+	static Map<String, Integer> fetchIndex(MemberSession member,
 													 OkHttpClient http) throws IOException
 	{
 		try
 		{
-			java.util.Map<String, Integer> result = new LinkedHashMap<>();
+			Map<String, Integer> result = new LinkedHashMap<>();
 			for (JsonElement item : requestIndex(member, http, "{}"))
 			{
 				JsonObject entry = item.getAsJsonObject();
@@ -167,7 +149,7 @@ final class HolyEmpireAttendanceReportClient
 		return body.toString();
 	}
 
-	static List<ManualEntry> fetchManualHistory(ChapterEventsClient.MemberSession member,
+	static List<ManualEntry> fetchManualHistory(MemberSession member,
 		OkHttpClient http, String account) throws IOException
 	{
 		return parseManualHistory(requestIndex(member, http, manualHistoryRequest(account)));
@@ -175,7 +157,7 @@ final class HolyEmpireAttendanceReportClient
 
 	static List<ManualEntry> parseManualHistory(JsonArray items) throws IOException
 	{
-		List<ManualEntry> result = new java.util.ArrayList<>();
+		List<ManualEntry> result = new ArrayList<>();
 		java.util.Set<String> seen = new java.util.HashSet<>();
 		try
 		{
@@ -203,7 +185,7 @@ final class HolyEmpireAttendanceReportClient
 		return result;
 	}
 
-	private static JsonArray requestIndex(ChapterEventsClient.MemberSession member,
+	private static JsonArray requestIndex(MemberSession member,
 		OkHttpClient http, String requestJson) throws IOException
 	{
 		if (member == null || !member.valid(member.chapter))
@@ -211,31 +193,13 @@ final class HolyEmpireAttendanceReportClient
 		String origin = ChapterEventsClient.origin();
 		if (!ChapterEventsClient.acceptedChapterOrigin(origin))
 			throw new IOException("Trusted attendance history required");
-		OkHttpClient bounded = http.newBuilder()
-								   .followRedirects(false)
-								   .followSslRedirects(false)
-								   .connectTimeout(5, TimeUnit.SECONDS)
-								   .readTimeout(10, TimeUnit.SECONDS)
-								   .build();
-		Request request = new Request.Builder()
-							  .url(origin + "/v1/attendance/index")
-							  .header("Authorization", "Bearer " + member.token)
-							  .header("Accept", "application/json")
-							  .post(RequestBody.create(MediaType.parse("application/json"),
-													   requestJson.getBytes(StandardCharsets.UTF_8)))
-							  .build();
+		OkHttpClient bounded = BoundedHttp.client(http, 5, 10);
+		Request request = BoundedHttp.authorizedJsonPost(origin + "/v1/attendance/index", member.token,
+			RequestBody.create(MediaType.parse("application/json"), requestJson.getBytes(StandardCharsets.UTF_8)));
 		try (Response response = bounded.newCall(request).execute())
 		{
-			ResponseBody body = response.body();
-			if (body == null || body.contentLength() > 128000)
-				throw new IOException("Attendance index unavailable");
-			byte[] raw;
-			try (InputStream stream = body.byteStream())
-			{
-				raw = stream.readNBytes(128001);
-			}
-			if (raw.length > 128000)
-				throw new IOException("Attendance index too large");
+			byte[] raw = BoundedHttp.read(response.body(), 128000,
+				"Attendance index unavailable", "Attendance index too large");
 			try
 			{
 				JsonObject doc = new JsonParser()
@@ -288,30 +252,30 @@ final class HolyEmpireAttendanceReportClient
 		int minimumMinutes, boolean present)
 	{
 		text.append(present ? "PRESENT MEMBERS" : "BELOW MINIMUM");
-		text.append(" (").append(String.format(java.util.Locale.ROOT,
+		text.append(" (").append(String.format(Locale.ROOT,
 			"%02d:%02d", minimumMinutes, 0)).append(" Minimum)\n");
 		text.append(SECTION_RULE).append("\n");
-		java.util.Map<String, java.util.List<AttendanceLine>> groups =
+		Map<String, List<AttendanceLine>> groups =
 			new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 		for (AttendanceLine row : rows)
 		{
 			if (meetsMinimum(row.ticks, minimumMinutes) == present)
-				groups.computeIfAbsent(row.chapter, key -> new java.util.ArrayList<>()).add(row);
+				groups.computeIfAbsent(row.chapter, key -> new ArrayList<>()).add(row);
 		}
-		for (java.util.Map.Entry<String, java.util.List<AttendanceLine>> group : groups.entrySet())
+		for (Map.Entry<String, List<AttendanceLine>> group : groups.entrySet())
 		{
-			java.util.List<AttendanceLine> members = group.getValue();
+			List<AttendanceLine> members = group.getValue();
 			members.sort(java.util.Comparator.comparing(row -> row.name,
 				String.CASE_INSENSITIVE_ORDER));
 			text.append("\n").append(group.getKey()).append(" (")
 				.append(members.size()).append(")\n");
 			text.append(CHAPTER_RULE).append("\n");
-			text.append(String.format(java.util.Locale.ROOT,
+			text.append(String.format(Locale.ROOT,
 				"%-" + NAME_COLUMN_WIDTH + "s| Time\n", "Name"));
 			for (AttendanceLine row : members)
 			{
 				long seconds = row.ticks * HolyEmpireAttendanceTracker.GAME_TICK_MILLIS / 1000L;
-				text.append(String.format(java.util.Locale.ROOT,
+				text.append(String.format(Locale.ROOT,
 					"%-" + NAME_COLUMN_WIDTH + "s| %02d:%02d\n",
 					row.name, seconds / 60, seconds % 60));
 			}
@@ -330,7 +294,7 @@ final class HolyEmpireAttendanceReportClient
 			return host;
 		if (takers.size() < 1 || takers.size() > 100)
 			throw new IOException("Invalid consolidated attendance takers");
-		java.util.List<String> names = new java.util.ArrayList<>();
+		List<String> names = new ArrayList<>();
 		java.util.Set<String> seen = new java.util.HashSet<>();
 		for (JsonElement taker : takers)
 		{
@@ -373,7 +337,7 @@ final class HolyEmpireAttendanceReportClient
 			JsonArray attendees = report.getAsJsonArray("attendees");
 			if (attendees == null || attendees.size() > 2000 || title.length() > 100)
 				throw new IOException("Invalid attendance report");
-			java.util.List<AttendanceLine> rows = new java.util.ArrayList<>();
+			List<AttendanceLine> rows = new ArrayList<>();
 			for (JsonElement element : attendees)
 			{
 				JsonObject row = element.getAsJsonObject();
@@ -389,7 +353,7 @@ final class HolyEmpireAttendanceReportClient
 			int minutes = DEFAULT_MINIMUM_MINUTES;
 			if (report.has("minimum_minutes"))
 			{
-				com.google.gson.JsonElement value = report.get("minimum_minutes");
+				JsonElement value = report.get("minimum_minutes");
 				if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber())
 					throw new IOException("Invalid attendance minimum");
 				minutes = value.getAsBigDecimal().intValueExact();
@@ -418,7 +382,7 @@ final class HolyEmpireAttendanceReportClient
 	{
 		if (report == null)
 			return "";
-		java.util.List<AttendanceLine> rows = new java.util.ArrayList<>();
+		List<AttendanceLine> rows = new ArrayList<>();
 		for (HolyEmpireAttendanceTracker.Entry entry : report.entries)
 			rows.add(new AttendanceLine(entry.name, entry.chapter, entry.ticks));
 		return formatReport(report.title, report.host, rows, minimumMinutes);

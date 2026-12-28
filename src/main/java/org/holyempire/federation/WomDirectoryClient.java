@@ -230,9 +230,7 @@ final class WomDirectoryClient
 				throw new IOException("Invalid RuneScape name");
 			}
 			combined.computeIfAbsent(key, k -> new TreeSet<>()).add(chapterName);
-			String rank = membership.has("role") && !membership.get("role").isJsonNull()
-							  ? membership.get("role").getAsString()
-							  : "unranked";
+			String rank = JsonFields.optionalString(membership, "role", "unranked");
 			// Alt membership comes from the signed central roster snapshot,
 			// never from a Discord role or a RuneLite client-side claim.
 			boolean alt = membership.has("alt") && membership.get("alt").isJsonPrimitive()

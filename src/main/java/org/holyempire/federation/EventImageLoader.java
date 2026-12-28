@@ -15,8 +15,8 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.Base64;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,6 +37,7 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
+import org.holyempire.federation.ChapterEventsClient.MemberSession;
 
 /**
  * First-party image previews only. The event record can never select the
@@ -52,7 +53,7 @@ final class EventImageLoader
 	private static final int CACHE_LIMIT = 12;
 	private static final String PUBLIC_ORIGIN = "https://roster.holyempireosrs.cc";
 	private final OkHttpClient http;
-	private final Supplier<ChapterEventsClient.MemberSession> currentMember;
+	private final Supplier<MemberSession> currentMember;
 	private final ThreadPoolExecutor workers;
 
 	private static final class CachedImage
@@ -76,14 +77,9 @@ final class EventImageLoader
 		};
 	private final Map<String, List<Consumer<ImageIcon>>> pending = new HashMap<>();
 
-	EventImageLoader(OkHttpClient http, Supplier<ChapterEventsClient.MemberSession> currentMember)
+	EventImageLoader(OkHttpClient http, Supplier<MemberSession> currentMember)
 	{
-		this.http = http.newBuilder()
-						.followRedirects(false)
-						.followSslRedirects(false)
-						.connectTimeout(5, TimeUnit.SECONDS)
-						.readTimeout(8, TimeUnit.SECONDS)
-						.build();
+		this.http = BoundedHttp.client(http, 5, 8);
 		this.currentMember = currentMember;
 		this.workers = new ThreadPoolExecutor(
 			2, 2, 30, TimeUnit.SECONDS, new ArrayBlockingQueue<>(24), task -> {
@@ -155,7 +151,7 @@ final class EventImageLoader
 		{
 			throw new IOException("Untrusted chapter image origin");
 		}
-		ChapterEventsClient.MemberSession member = currentMember.get();
+		MemberSession member = currentMember.get();
 		String bearer;
 		if (member != null && member.valid(event.chapter))
 		{

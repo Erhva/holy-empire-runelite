@@ -13,14 +13,13 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.LinkOption;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
-import net.runelite.client.util.Filepath;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -29,7 +28,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
+import net.runelite.client.util.Filepath;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
@@ -93,12 +92,7 @@ final class WomAchievementsClient
 							  .header("Accept", "application/json")
 							  .get()
 							  .build();
-		OkHttpClient bounded = http.newBuilder()
-								   .connectTimeout(5, TimeUnit.SECONDS)
-								   .readTimeout(8, TimeUnit.SECONDS)
-								   .followRedirects(false)
-								   .followSslRedirects(false)
-								   .build();
+		OkHttpClient bounded = BoundedHttp.client(http, 5, 8);
 		try (Response response = bounded.newCall(request).execute())
 		{
 			if (response.code() != 200 || !response.header("Content-Type", "")
