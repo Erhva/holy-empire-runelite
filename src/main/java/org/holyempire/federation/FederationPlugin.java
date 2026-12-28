@@ -5046,7 +5046,7 @@ public class FederationPlugin extends Plugin
 			boolean publicMatch = session.publicBanWarningMatch(currentAccount(), name);
 			boolean enemyMatch = !pvpSuppressed && EnemyClanDirectory.contains(enemyClanMembers, name);
 			String updated = HolyEmpirePlayerWarnings.append(menu.getTarget(),
-				privateMatch || publicMatch, enemyMatch);
+				privateMatch || publicMatch, enemyMatch, config.enemyClanColor());
 			if (updated != null && !updated.equals(menu.getTarget()))
 			{
 				menu.setTarget(updated);

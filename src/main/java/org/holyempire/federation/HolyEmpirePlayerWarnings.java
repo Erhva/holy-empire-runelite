@@ -5,12 +5,23 @@
  */
 package org.holyempire.federation;
 
+import java.awt.Color;
+
 /** Idempotent, purely advisory world-player menu annotations. */
 final class HolyEmpirePlayerWarnings
 {
-	private HolyEmpirePlayerWarnings() {}
+	static final Color DEFAULT_ENEMY_COLOR = new Color(0xff9f43);
+
+	private HolyEmpirePlayerWarnings()
+	{
+	}
 
 	static String append(String target, boolean banned, boolean enemy)
+	{
+		return append(target, banned, enemy, DEFAULT_ENEMY_COLOR);
+	}
+
+	static String append(String target, boolean banned, boolean enemy, Color enemyColor)
 	{
 		if (target == null)
 		{
@@ -23,7 +34,9 @@ final class HolyEmpirePlayerWarnings
 		}
 		if (enemy && !result.contains("[ENEMY CLAN]"))
 		{
-			result += " <col=ff9f43>[ENEMY CLAN]</col>";
+			Color color = enemyColor == null ? DEFAULT_ENEMY_COLOR : enemyColor;
+			String hex = String.format("%06x", color.getRGB() & 0xffffff);
+			result += " <col=" + hex + ">[ENEMY CLAN]</col>";
 		}
 		return result;
 	}

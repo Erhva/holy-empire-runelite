@@ -45,4 +45,24 @@ public class HolyEmpirePlayerWarningsTest
         assertTrue(FederationPublicBanWarnings.matches("Rostered", hashes,
             java.util.Collections.emptyMap()));
     }
+
+	@Test public void customEnemyColorIsAppliedAndDefaultsCorrectly() throws Exception
+	{
+		String custom = HolyEmpirePlayerWarnings.append(
+			"Enemy (level-120)", false, true, new java.awt.Color(0x1234ab));
+		assertTrue(custom.contains("<col=1234ab>[ENEMY CLAN]</col>"));
+
+		String fallback = HolyEmpirePlayerWarnings.append("Enemy (level-120)", false, true, null);
+		assertTrue(fallback.contains("<col=ff9f43>[ENEMY CLAN]</col>"));
+
+		FederationConfig defaults = new FederationConfig()
+		{
+		};
+		assertEquals(HolyEmpirePlayerWarnings.DEFAULT_ENEMY_COLOR, defaults.enemyClanColor());
+		net.runelite.client.config.ConfigItem item =
+			FederationConfig.class.getMethod("enemyClanColor")
+				.getAnnotation(net.runelite.client.config.ConfigItem.class);
+		assertNotNull(item);
+		assertEquals("minimapDotSection", item.section());
+	}
 }

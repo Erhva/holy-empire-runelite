@@ -130,6 +130,14 @@ public interface FederationConfig extends Config {
 		return 16;
 	}
 
+	@ConfigItem(keyName = "enemyClanColor", name = "Enemy clan color",
+				description = "Color used for [ENEMY CLAN] right-click menu warnings (suppressed in PvP).",
+				position = 11, section = minimapDotSection)
+	default Color enemyClanColor()
+	{
+		return HolyEmpirePlayerWarnings.DEFAULT_ENEMY_COLOR;
+	}
+
 	@ConfigSection(name = "Event Settings",
 				   description = "Red chat reminders and green event-start messages by default. "
 								 + "Customize to use RuneLite notification options.",
