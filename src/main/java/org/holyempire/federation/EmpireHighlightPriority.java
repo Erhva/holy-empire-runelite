@@ -85,16 +85,39 @@ public enum EmpireHighlightPriority
 	boolean mayHighlight(boolean party, boolean friend, boolean friendsChat, boolean team,
 						 boolean clan, boolean others)
 	{
-		int selected = party		 ? 6
-					   : friend		 ? 5
-					   : friendsChat ? 4
-					   : team		 ? 3
-					   : clan		 ? 2
-					   : others		 ? 1
-									 : 0;
-		// Older saved BELOW_OTHERS preferences must not retain the removed
-		// lowest priority in actual overhead-name highlighting.
-		return selected(this).level > selected;
+		return mayHighlightCategory(highestCategory(party, friend, friendsChat, team, clan, others));
+	}
+
+	/** The same category drives both precedence and native-name placement. */
+	boolean mayHighlightCategory(int category)
+	{
+		return selected(this).level > category;
+	}
+
+	private static int highestCategory(boolean party, boolean friend, boolean friendsChat, boolean team,
+									   boolean clan, boolean others)
+	{
+		if (party)
+		{
+			return 6;
+		}
+		if (friend)
+		{
+			return 5;
+		}
+		if (friendsChat)
+		{
+			return 4;
+		}
+		if (team)
+		{
+			return 3;
+		}
+		if (clan)
+		{
+			return 2;
+		}
+		return others ? 1 : 0;
 	}
 
 	boolean outranksNativeFriendDot()
@@ -159,18 +182,27 @@ public enum EmpireHighlightPriority
 		{
 			return false;
 		}
-		priority = selected(priority);
+		return selected(priority).mayHighlightCategory(
+			activeCategory(target, localTeam, inParty, config, inPvp));
+	}
+
+	static int activeCategory(Player target, int localTeam, boolean inParty,
+							  PlayerIndicatorsConfig config, boolean inPvp)
+	{
+		if (target == null || config == null)
+		{
+			return 0;
+		}
 		boolean friend = target.isFriend();
 		boolean friendsChat = target.isFriendsChatMember();
 		boolean clan = target.isClanMember();
-		boolean team = localTeam != 0 && target.getTeam() == localTeam;
-		return priority.mayHighlight(inParty && enabled(config.highlightPartyMembers(), inPvp),
-									 friend && enabled(config.highlightFriends(), inPvp),
-									 friendsChat && enabled(config.highlightFriendsChat(), inPvp),
-									 team && enabled(config.highlightTeamMembers(), inPvp),
-									 clan && enabled(config.highlightClanMembers(), inPvp),
-									 !friendsChat && !clan &&
-										 enabled(config.highlightOthers(), inPvp));
+		boolean team = localTeam > 0 && target.getTeam() == localTeam;
+		return highestCategory(inParty && enabled(config.highlightPartyMembers(), inPvp),
+			friend && enabled(config.highlightFriends(), inPvp),
+			friendsChat && enabled(config.highlightFriendsChat(), inPvp),
+			team && enabled(config.highlightTeamMembers(), inPvp),
+			clan && enabled(config.highlightClanMembers(), inPvp),
+			!friendsChat && !clan && enabled(config.highlightOthers(), inPvp));
 	}
 
 	static EmpireHighlightPriority selected(EmpireHighlightPriority value)

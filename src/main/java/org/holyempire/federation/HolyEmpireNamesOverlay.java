@@ -16,11 +16,14 @@ import javax.inject.Inject;
 import net.runelite.api.Client;
 import net.runelite.api.Player;
 import net.runelite.api.Point;
+import net.runelite.api.WorldView;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.config.ConfigManager;
+import net.runelite.client.game.ChatIconManager;
 import net.runelite.client.party.PartyService;
 import net.runelite.client.plugins.PluginManager;
 import net.runelite.client.plugins.playerindicators.PlayerIndicatorsConfig;
+import net.runelite.client.plugins.playerindicators.PlayerNameLocation;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayPosition;
 import net.runelite.client.ui.overlay.OverlayUtil;
@@ -33,16 +36,18 @@ public class HolyEmpireNamesOverlay extends Overlay
 	private final PlayerIndicatorsConfig indicators;
 	private final ConfigManager configManager;
 	private final PartyService party;
+	private final ChatIconManager chatIcons;
 	@Inject private PluginManager pluginManager;
 
 	@Inject
 	public HolyEmpireNamesOverlay(Client client, FederationPlugin plugin, FederationConfig config,
-								  ConfigManager manager, PartyService party)
+								  ConfigManager manager, PartyService party, ChatIconManager chatIcons)
 	{
 		this.client = client;
 		this.plugin = plugin;
 		this.config = config;
 		this.party = party;
+		this.chatIcons = chatIcons;
 		this.configManager = manager;
 		this.indicators = manager.getConfig(PlayerIndicatorsConfig.class);
 		setPosition(OverlayPosition.DYNAMIC);
@@ -70,12 +75,20 @@ public class HolyEmpireNamesOverlay extends Overlay
 		boolean inPvp = client.getVarbitValue(VarbitID.INSIDE_WILDERNESS) == 1 ||
 						client.getVarbitValue(VarbitID.PVP_AREA_CLIENT) == 1;
 		int team = local.getTeam();
-		boolean indicatorsRunning = EmpireHighlightPriority.playerIndicatorsRunning(pluginManager);
+		PlayerNameLocation nativePosition = indicators.playerNamePosition();
+		boolean nativeNames = PlayerIndicatorsNameLayout.namesEnabled(
+			EmpireHighlightPriority.playerIndicatorsRunning(pluginManager), nativePosition);
+		EmpireHighlightPriority priority = EmpireHighlightPriority.selected(config.empireHighlightPriority());
+		WorldView worldView = client.getTopLevelWorldView();
+		if (worldView == null)
+		{
+			return null;
+		}
 		GuestIndicatorsCompatibility guest = config.respectGuestIndicators()
 			? GuestIndicatorsCompatibility.read(pluginManager, configManager, indicators) : null;
 		List<String> localChapters = roster.getOrDefault(
 			WomDirectoryClient.normalize(local.getName()), Collections.emptyList());
-		for (Player player : client.getTopLevelWorldView().players())
+		for (Player player : worldView.players())
 		{
 			if (player == null || player == local || player.getName() == null)
 			{
@@ -99,14 +112,20 @@ public class HolyEmpireNamesOverlay extends Overlay
 			{
 				continue;
 			}
-			if (!EmpireHighlightPriority.canHighlight(config.empireHighlightPriority(), player,
-													  team, inParty, indicators, inPvp, indicatorsRunning))
+			int nativeCategory = nativeNames && worldView.contains(player.getLocalLocation())
+				? EmpireHighlightPriority.activeCategory(player, team, inParty, indicators, inPvp) : 0;
+			if (!priority.mayHighlightCategory(nativeCategory))
 			{
 				continue;
 			}
 			String name = net.runelite.client.util.Text.sanitize(player.getName());
-			Point pos =
-				player.getCanvasTextLocation(graphics, name, player.getLogicalHeight() + 40);
+			// When Empire wins over a name that RuneLite already draws, use
+			// precisely the same position and retain the existing rank image.
+			// Otherwise draw our usual overhead name, with no foreign offset.
+			int rankWidth = nativeCategory == 0 ? 0 :
+				PlayerIndicatorsNameLayout.rankWidth(client, chatIcons, player, indicators);
+			Point pos = PlayerIndicatorsNameLayout.textLocation(graphics, player, name,
+				PlayerIndicatorsNameLayout.positionFor(nativeCategory, nativePosition), rankWidth);
 			if (pos != null)
 			{
 				OverlayUtil.renderTextLocation(
