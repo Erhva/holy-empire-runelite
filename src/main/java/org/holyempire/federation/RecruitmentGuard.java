@@ -7,6 +7,7 @@
 
 package org.holyempire.federation;
 
+import static org.holyempire.federation.UiText.uiText;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -92,13 +93,11 @@ final class RecruitmentGuard
 		{
 			return "HOLY EMPIRE BAN-LIST WARNING\n\n" + player + " is banned in:\n" +
 				String.join("\n", chapters) +
-				"\n\nConsult an authorized Owner or Deputy Owner before recruiting.";
+				uiText("consult.authorized.owner");
 		}
 		if (!statusAvailable)
 		{
-			return "HOLY EMPIRE RECRUITMENT WARNING\n\n"
-				+ "The ban-list status of " + player + " could not be verified. "
-				+ "Ask an authorized Owner or Deputy Owner to check before recruiting.";
+			return uiText("recruitment.status.prefix") + player + uiText("could.not.verified");
 		}
 		return null;
 	}

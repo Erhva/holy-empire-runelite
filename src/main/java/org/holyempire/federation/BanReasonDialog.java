@@ -6,6 +6,7 @@
  */
 package org.holyempire.federation;
 
+import static org.holyempire.federation.UiText.uiText;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.util.LinkedHashSet;
@@ -47,7 +48,7 @@ final class BanReasonDialog
 			new String[]{"Begging", "Scamming/Luring", "Botting/RWT", "Harassment", "Other"});
 		final JTextArea reason = new JTextArea(4, 32);
 		final JCheckBox publish = new JCheckBox(
-			"Post this entry via Servo-Skull to #ban-list");
+			uiText("post.entry.via"));
 		final JLabel counter = SwingTextSafety.plainLabel("0 / 400");
 
 		Form(BanRegistry.Snapshot snapshot, BanUploadClient.Receipt receipt)
@@ -69,7 +70,7 @@ final class BanReasonDialog
 			panel.add(SwingTextSafety.plainLabel(receipt.message));
 			panel.add(createVerticalStrut(8));
 			panel.add(SwingTextSafety.plainLabel(
-				"Add a staff-only ban reason for any synced user (new bans first)."));
+				uiText("add.staff.only")));
 			panel.add(createVerticalStrut(7));
 			panel.add(SwingTextSafety.plainLabel("Banned RuneScape username"));
 			panel.add(player);
@@ -94,7 +95,7 @@ final class BanReasonDialog
 			panel.add(createVerticalStrut(9));
 			panel.add(publish);
 			panel.add(SwingTextSafety.plainLabel(
-				"Posting is optional and requires your explicit confirmation."));
+				uiText("posting.optional.requires")));
 		}
 
 		Choice choice(boolean another)
@@ -109,7 +110,7 @@ final class BanReasonDialog
 			if (BanRegistry.validName(rsn) == null ||
 				!BanReasonClient.CATEGORIES.contains(selected) ||
 				entered.length() > 400)
-				throw new IllegalArgumentException("Choose a valid ban and a reason up to 400 characters.");
+				throw new IllegalArgumentException(uiText("choose.valid.ban"));
 			return new Choice(rsn,selected,entered,publish.isSelected(),another);
 		}
 	}
@@ -144,8 +145,7 @@ final class BanReasonDialog
 			if (choice == null) return null; // Blank form: no annotation or post.
 			if (choice.publish)
 			{
-				String details = "Servo-Skull will post this entry to #ban-list.\n" +
-					"Username: " + choice.rsn + "\nCategory: " + choice.category +
+				String details = uiText("servo.skull.post") + choice.rsn + "\nCategory: " + choice.category +
 					"\nReason: " + (choice.reason.isEmpty() ? "Not specified" : choice.reason) +
 					"\n\nPublish this record?";
 				if (EmpireDialogs.showConfirmDialog(parent, details,

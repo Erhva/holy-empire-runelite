@@ -7,6 +7,7 @@
 
 package org.holyempire.federation;
 
+import static org.holyempire.federation.UiText.uiText;
 import com.google.common.io.BaseEncoding;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -66,8 +67,7 @@ final class PublicBanWarnings
 		{
 			return null;
 		}
-		return "HOLY EMPIRE BAN-LIST WARNING\n\n" + player + " appears on a chapter ban-list\n\n"
-			+ "Consult an admin before recruiting";
+		return "HOLY EMPIRE BAN-LIST WARNING\n\n" + player + uiText("appears.on.chapter");
 	}
 
 	static String publicWarningText(String name)
@@ -78,7 +78,6 @@ final class PublicBanWarnings
 			return null;
 		}
 		return "HOLY EMPIRE BAN-LIST WARNING\n\n" + valid +
-			" appears on a synchronized ban list.\n\n"
-			+ "Consult an authorized Owner or Deputy Owner before recruiting.";
+			uiText("appears.on.synchronized");
 	}
 }

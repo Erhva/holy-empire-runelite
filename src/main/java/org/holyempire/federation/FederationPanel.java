@@ -116,6 +116,7 @@ import org.holyempire.federation.LfgClient.Activity;
 import org.holyempire.federation.PointsClient.Overview;
 import org.holyempire.federation.WomDirectoryClient.ChapterMember;
 
+import static org.holyempire.federation.UiText.uiText;
 import static com.google.common.base.Strings.isNullOrEmpty;
 import static com.google.common.base.Strings.nullToEmpty;
 import static java.awt.BorderLayout.CENTER;
@@ -721,11 +722,7 @@ public class FederationPanel extends PluginPanel
 		}
 		int choice = JOptionPane.showConfirmDialog(
 			this,
-			"Listing in LFG or joining/requesting a party shares your RSN, chapter, activity stats, "
-				+ "world, combat level, inventory, equipment, active and unlocked prayers, run energy, "
-				+ "special attack energy, spellbook, and skill levels with Holy Empire services "
-				+ "(live party state is shared with current party members only). "
-				+ "This confirmation is saved once per account. Continue?",
+			uiText("listing.lfg.joining"),
 			"LFG & Party Sharing",
 			YES_NO_OPTION);
 		if (choice != YES_OPTION)
@@ -2598,7 +2595,7 @@ public class FederationPanel extends PluginPanel
 	private boolean provisionalMember;
 	private boolean denied = false;
 	private static final String DENIAL_MESSAGE =
-		"Only verified members of the Holy Empire may access this plugin.";
+		uiText("only.verified.members");
 	private static final String JOIN_URL = "https://discord.gg/w465";
 	private static final String CLANFINDER_URL = "https://osrsclanfinder.com/clans/holy-empire";
 
@@ -2735,7 +2732,7 @@ public class FederationPanel extends PluginPanel
 		adminTab.setName("holyEmpireAdminControlsTab");
 		adminTab.setToolTipText("Verified officer administration and attendance");
 		discordVerifyButton.setName("holyEmpireDiscordVerify");
-		discordVerifyButton.setToolTipText("Verify Discord for WOM-confirmed members; otherwise join the Empire.");
+		discordVerifyButton.setToolTipText(uiText("verify.discord.wom"));
 		fullWidth(discordVerifyButton, 35);
 		discordVerifyButton.setRequestFocusEnabled(false);
 		discordVerifyButton.addActionListener(e -> joinTheEmpire());
@@ -2963,8 +2960,8 @@ public class FederationPanel extends PluginPanel
 							attendance.setEnabled(eligible &&
 								(attendanceReport == null || attendanceSaved));
 							attendance.setToolTipText(!eligible
-								? "Attendance tracking becomes available 1 hour before the event starts."
-								: "Observe Holy Empire members within 15 tiles of the attendance host; all chapters count");
+								? uiText("attendance.tracking.becomes")
+								: uiText("observe.holy.empire"));
 						}
 					}
 				}
@@ -3681,7 +3678,7 @@ public class FederationPanel extends PluginPanel
 			quests.add(questSpacer);
 			addAligned(quests);
 			gap(4);
-			addNotice("Select an activity to find group members. Listing yourself shares your name, chapter, relevant stats and raid completions with other Empire members. You can list up to five activities.");
+			addNotice(uiText("select.activity.find"));
 			addAligned(partyButton("Refresh counts", () -> {
 				requestLfg("summary", "");
 			}));
@@ -3705,7 +3702,7 @@ public class FederationPanel extends PluginPanel
 		bellBtn.setIcon(bellIcon(watching));
 		bellBtn.setPreferredSize(new Dimension(30, 28));
 		bellBtn.setMargin(new Insets(2, 2, 2, 2));
-		bellBtn.setToolTipText(watching ? "Notifications ON: click to stop alerts for this activity" : "Notify me when someone joins this activity");
+		bellBtn.setToolTipText(watching ? uiText("notifications.on.click") : "Notify me when someone joins this activity");
 		bellBtn.addActionListener(e -> {
 			if (lfgWatchAction != null)
 			{
@@ -3777,15 +3774,15 @@ public class FederationPanel extends PluginPanel
 		}
 		else if (!listed && isQuest && !questGangReady)
 		{
-			addNotice("Select Black Arm Gang or Phoenix Gang above to list yourself.");
+			addNotice(uiText("select.black.arm"));
 		}
 		else if (!listed && joinedQueues.size() >= 5)
 		{
-			addNotice("You are listed in five activities. Remove any listing to choose another.");
+			addNotice(uiText("listed.five.activities"));
 		}
 		if (!ready)
 		{
-			addNotice("Log in with an Empire roster member to use LFG; Discord verification is not required.");
+			addNotice(uiText("log.empire.roster"));
 			return;
 		}
 		if (!isNullOrEmpty(lfgStatus))
@@ -3914,7 +3911,7 @@ public class FederationPanel extends PluginPanel
 					String label = "cm".equals(mode) ? "CM" : Character.toUpperCase(mode.charAt(0)) + mode.substring(1);
 					Integer count = member.raidModes.get(mode);
 					JLabel row = styledLabel(new JLabel(label + " - " + (count == null ? "—" : String.format(Locale.US, "%,d", count))), BOLD, 13f, GOLD);
-					row.setToolTipText("Collection Log where available, otherwise ranked Hiscores. Dash means unavailable, not zero.");
+					row.setToolTipText(uiText("collection.log.where"));
 					row.setAlignmentX(LEFT_ALIGNMENT);
 					card.add(row);
 				}
@@ -3932,9 +3929,7 @@ public class FederationPanel extends PluginPanel
 			addAlignedFitted(card);
 			gap(5);
 		}
-		addNotice("Your listing remains active until you remove it or close RuneLite. "
-			+ "Usernames and skill levels are self-reported; all listings are confirmed Holy Empire members. "
-			+ "Report toxic behavior to Admin staff.");
+		addNotice(uiText("listing.remains.active"));
 	}
 
 	private JButton partyButton(String label, Runnable action)
@@ -3970,12 +3965,12 @@ public class FederationPanel extends PluginPanel
 		}
 		if (!guestPartyReady.getAsBoolean())
 		{
-			addNotice("Log in to Old School RuneScape to join a Holy Empire party using a five-digit code.");
+			addNotice(uiText("log.old.school"));
 			return;
 		}
 		if (snap == null || !snap.inParty())
 		{
-			addNotice("Have a party code from a Holy Empire member? Join as a Guest below.");
+			addNotice(uiText("have.party.code"));
 			JButton joinBtn = partyButton("Join Party by Code", this::promptPartyCode);
 			JPanel btnRow = transparentPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
 			btnRow.add(joinBtn);
@@ -4128,7 +4123,7 @@ public class FederationPanel extends PluginPanel
 			JComboBox<String> actBox = new JComboBox<>(labels.toArray(new String[0]));
 			actBox.setSelectedIndex(selIdx);
 			actBox.setEnabled(snap.leader());
-			actBox.setToolTipText(snap.leader() ? "Select LFG activity for this party (or None/Hidden)" : "Only the party leader can change the activity");
+			actBox.setToolTipText(snap.leader() ? uiText("select.lfg.activity") : "Only the party leader can change the activity");
 			if (snap.leader())
 			{
 				actBox.addActionListener(e -> {
@@ -4160,7 +4155,7 @@ public class FederationPanel extends PluginPanel
 		}
 		if (shownOthers == 0)
 		{
-			addNotice("Waiting for other party members to join. Share code " + snap.code + " or invite from LFG.");
+			addNotice(uiText("waiting.other.party") + snap.code + " or invite from LFG.");
 		}
 		heading("Party Chat", 14);
 		JTextArea chat = new JTextArea(String.join("\n", snap.chat), 6, 20);
@@ -4810,10 +4805,7 @@ public class FederationPanel extends PluginPanel
 			title.setFont(
 				title.getFont().deriveFont(BOLD, EmpireTheme.CHAPTER_NAME_FONT_SIZE_PT));
 			title.setAlignmentX(LEFT_ALIGNMENT);
-			JLabel subtitle = named(plainLabel(info.subtitle()), "holyEmpireChapterDescription:" + clan);
-			subtitle.setForeground(MUTED);
-			font(subtitle, 14f);
-			subtitle.setAlignmentX(LEFT_ALIGNMENT);
+			JLabel subtitle = leftLabel(named(plainLabel(info.subtitle()), "holyEmpireChapterDescription:" + clan), 14f, MUTED);
 			lines.add(title);
 			addSpaced(lines, 3, subtitle);
 			chapter.add(lines, CENTER);
@@ -4850,10 +4842,7 @@ public class FederationPanel extends PluginPanel
 
 	private static JLabel altSubtitleLabel(String label, String componentName)
 	{
-		JLabel alt = named(plainLabel(label), componentName);
-		alt.setForeground(MUTED);
-		font(alt, 10f);
-		alt.setAlignmentX(LEFT_ALIGNMENT);
+		JLabel alt = leftLabel(named(plainLabel(label), componentName), 10f, MUTED);
 		return alt;
 	}
 
@@ -4985,7 +4974,7 @@ public class FederationPanel extends PluginPanel
 			{
 				JButton clear = named(button("Clear", false), "holyEmpireClearBanReason:" + entry.chapter + ":" + entry.name);
 				font(clear, 10f);
-				clear.setToolTipText("Clear saved category and reason. Does not unban this player.");
+				clear.setToolTipText(uiText("clear.saved.category"));
 				clear.addActionListener(e -> banReasonClearAction.accept(entry, chapter.revision));
 				row.add(clear, EAST);
 			}
@@ -5258,27 +5247,21 @@ public class FederationPanel extends PluginPanel
 			createLineBorder(chapter ? SILVER_EDGE
 												   : GOLD_EDGE),
 			createEmptyBorder(7, 8, 7, 8)));
-		JLabel scope = named(plainLabel(chapter ? "CHAPTER EVENT" : "EMPIRE EVENT"), "holyEmpireEventScope:" + event.id);
-		scope.setForeground(chapter ? SILVER : GOLD);
-		font(scope, BOLD, 13f);
-		scope.setAlignmentX(LEFT_ALIGNMENT);
+		JLabel scope = leftLabel(named(plainLabel(chapter ? "CHAPTER EVENT" : "EMPIRE EVENT"), "holyEmpireEventScope:" + event.id), BOLD, 13f, chapter ? SILVER : GOLD);
 		JPanel scopeStack = verticalPanel();
 		scopeStack.setOpaque(false);
 		scopeStack.add(scope);
 		int headerTextHeight = scope.getPreferredSize().height;
 		if (chapter)
 		{
-			JLabel chapterHeading = named(plainLabel(event.chapter), "holyEmpireEventChapterHeading:" + event.id);
-			chapterHeading.setForeground(SILVER);
-			font(chapterHeading, BOLD, 12f);
-			chapterHeading.setAlignmentX(LEFT_ALIGNMENT);
+			JLabel chapterHeading = leftLabel(named(plainLabel(event.chapter), "holyEmpireEventChapterHeading:" + event.id), BOLD, 12f, SILVER);
 			scopeStack.add(chapterHeading);
 			headerTextHeight += chapterHeading.getPreferredSize().height;
 		}
 		// Separate the text and right-hand controls to prevent overlap.
 		JPanel headerRow = leftPanel(new BorderLayout(6, 0));
 		JButton collapse = named(button(initiallyCollapsed ? "Expand ▾" : "Collapse ▴", false), "holyEmpireEventCollapse:" + event.id);
-		collapse.setToolTipText("Toggle this event's details. Your choice is remembered between sessions.");
+		collapse.setToolTipText(uiText("toggle.event.s"));
 		collapse.setRequestFocusEnabled(false);
 		font(collapse, 10f);
 		JPanel collapseRow = transparentPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
@@ -5334,8 +5317,8 @@ public class FederationPanel extends PluginPanel
 		if (!historical && !event.imageUrl.isEmpty())
 		{
 			JLabel preview = named(plainLabel("Loading event image..."), "holyEmpireEventImagePreview:" + event.id);
-			preview.setForeground(MUTED);
 			font(preview, preview.getFont().getSize2D() + 2f);
+			preview.setForeground(MUTED);
 			preview.setAlignmentX(LEFT_ALIGNMENT);
 			preview.setHorizontalAlignment(SwingConstants.CENTER);
 			fitWidth(preview);
@@ -5390,7 +5373,7 @@ public class FederationPanel extends PluginPanel
 					{
 						preview.setText("Image unavailable");
 						preview.setToolTipText(SwingTextSafety.boxedTooltip(
-							"Image preview unavailable. Open the Discord post to view it."));
+							uiText("image.preview.unavailable")));
 						fitWidth(preview);
 						preview.revalidate();
 						card.revalidate();
@@ -5405,8 +5388,8 @@ public class FederationPanel extends PluginPanel
 						  : EventTimeDisplay.label(event.start, event.end, Instant.now(),
 												   ZoneId.systemDefault());
 		JLabel time = named(plainLabel(when), "holyEmpireEventTime:" + event.id);
-		time.setForeground(eventTimeColor(when));
 		font(time, time.getFont().getSize2D() + 2f);
+		time.setForeground(eventTimeColor(when));
 		time.setAlignmentX(LEFT_ALIGNMENT);
 		details.add(time);
 		if (!historical)
@@ -5555,8 +5538,8 @@ public class FederationPanel extends PluginPanel
 			attendance.setEnabled((trackingThis || attendanceWindow) &&
 								  (trackingThis || attendanceReport == null || attendanceSaved));
 			attendance.setToolTipText(!trackingThis && !attendanceWindow
-				? "Attendance tracking becomes available 1 hour before the event starts."
-				: "Observe Holy Empire members within 15 tiles of the attendance host; all chapters count");
+				? uiText("attendance.tracking.becomes")
+				: uiText("observe.holy.empire"));
 			attendance.addActionListener(e -> {
 
 				if (trackingThis)
@@ -5753,10 +5736,7 @@ public class FederationPanel extends PluginPanel
 					e -> LinkBrowser.browse(notice.discordUrl));
 				card.add(open);
 			}
-			JLabel author = named(plainLabel("Posted by " + notice.postedBy), "holyEmpireAnnouncementPoster:" + notice.id);
-			font(author, Font.PLAIN, 10f);
-			author.setForeground(MUTED);
-			author.setAlignmentX(LEFT_ALIGNMENT);
+			JLabel author = leftLabel(named(plainLabel("Posted by " + notice.postedBy), "holyEmpireAnnouncementPoster:" + notice.id), Font.PLAIN, 10f, MUTED);
 			author.setBorder(createEmptyBorder(5, 0, 1, 0));
 			card.add(author);
 			if (notice.canManage && discordSessionReady != null &&
@@ -5776,10 +5756,7 @@ public class FederationPanel extends PluginPanel
 		controls.setLayout(new BoxLayout(controls, Y_AXIS));
 		controls.setAlignmentX(LEFT_ALIGNMENT);
 		controls.setBorder(paddedBorder(GOLD_EDGE, 5, 6, 5, 6));
-		JLabel heading = plainLabel("Manage Announcement");
-		heading.setForeground(GOLD);
-		font(heading, BOLD, 12f);
-		heading.setAlignmentX(LEFT_ALIGNMENT);
+		JLabel heading = leftLabel(plainLabel("Manage Announcement"), BOLD, 12f, GOLD);
 		controls.add(heading);
 		JPanel buttons = transparentPanel(new GridLayout(1, 2, 5, 0));
 		JButton edit = named(button("Edit", false), "holyEmpireAnnouncementEdit:" + notice.id);
@@ -5795,9 +5772,7 @@ public class FederationPanel extends PluginPanel
 
 	private void showWomAchievements()
 	{
-		JLabel heading = named(plainLabel("Today\u0027s Achievements"), "holyEmpireAchievementsHeading");
-		heading.setForeground(GOLD);
-		font(heading, BOLD, 14f);
+		JLabel heading = styledLabel(named(plainLabel("Today\u0027s Achievements"), "holyEmpireAchievementsHeading"), BOLD, 14f, GOLD);
 		heading.setBorder(createEmptyBorder(7, 3, 5, 3));
 		heading.setHorizontalAlignment(SwingConstants.CENTER);
 		addAlignedFitted(heading);
@@ -5878,16 +5853,12 @@ public class FederationPanel extends PluginPanel
 		}
 		if ("broadcast".equals(kind))
 		{
-			JLabel recipients = named(plainLabel("Target Recipients:"), "holyEmpireBroadcastAudienceLabel");
-			font(recipients, BOLD, 16f);
-			recipients.setForeground(GOLD);
-			recipients.setAlignmentX(LEFT_ALIGNMENT);
+			JLabel recipients = leftLabel(named(plainLabel("Target Recipients:"), "holyEmpireBroadcastAudienceLabel"), BOLD, 16f, GOLD);
 			recipients.setBorder(createEmptyBorder(8, 2, 6, 2));
 			addAligned(recipients);
 			broadcastAudience.setName("holyEmpireBroadcastAudience");
 			broadcastAudience.setToolTipText(
-				"Chapter Command: all verified Primarchs and Chapter Masters; "
-				+ "All Admins: all chapter administrators; Empire-Wide: all members");
+				uiText("chapter.command.all"));
 			font(broadcastAudience, BOLD, 16f);
 			broadcastAudience.setBackground(EmpireTheme.SELECTED);
 			broadcastAudience.setForeground(TEXT);
@@ -5935,8 +5906,7 @@ public class FederationPanel extends PluginPanel
 			if ("emergency".equals(kind) &&
 				JOptionPane.showConfirmDialog(
 					this,
-					"Send an EMERGENCY warning and chatbox broadcast to all "
-						+ "online Holy Empire plugin users?",
+					uiText("send.emergency.warning"),
 					"Confirm Empire Emergency", YES_NO_OPTION,
 					JOptionPane.WARNING_MESSAGE) != YES_OPTION)
 			{
@@ -5990,7 +5960,7 @@ public class FederationPanel extends PluginPanel
 		if (subject.isEmpty() || message.isEmpty() ||
 			(!link.isEmpty() && !EmpireCommunicationsClient.isDiscordPostUrl(link)))
 		{
-			showPublishStatus("Enter a title and message, plus a valid Discord post link.",
+			showPublishStatus(uiText("enter.title.message"),
 							  () -> true);
 			return;
 		}
@@ -6121,7 +6091,7 @@ public class FederationPanel extends PluginPanel
 		addAligned(title);
 		attendanceMinimumMinutes.setName("holyEmpireAttendanceMinimumMinutes");
 		fullWidth(attendanceMinimumMinutes, 32);
-		attendanceMinimumMinutes.setToolTipText("Enter any whole number from 0 to 120 minutes. Zero disables the requirement; only observed game ticks count.");
+		attendanceMinimumMinutes.setToolTipText(uiText("enter.any.whole"));
 		addAligned(attendanceMinimumMinutes);
 	}
 
@@ -6169,7 +6139,7 @@ public class FederationPanel extends PluginPanel
 			addAligned(copy);
 		}
 		JTextArea note =
-			readableText("Manual proximity tracking · 15 tiles · all verified chapters");
+			readableText(uiText("manual.proximity.tracking"));
 		note.setForeground(MUTED);
 		addAligned(note, 55);
 		content.add(createVerticalStrut(7));
@@ -6276,7 +6246,7 @@ public class FederationPanel extends PluginPanel
 		{
 			JTextArea continuing = named(readableText("Continuing attendance #" +
 				prior.number + " · " + prior.sourceSessions +
-				" archived session(s) + current observations. Final totals merge on Discord."), "holyEmpireAttendanceCumulative");
+				uiText("archived.session.s")), "holyEmpireAttendanceCumulative");
 			continuing.setForeground(SILVER);
 			addAligned(continuing, 85);
 		}
@@ -6794,10 +6764,10 @@ public class FederationPanel extends PluginPanel
 		addAligned(rankBtns);
 
 		addChannelSetting("Recruitment Tracking", "Recruitment Channel",
-			"Discord Channel ID where recruitment posts for your chapter are sent (leave blank to disable).",
+			uiText("recruitment.channel.description"),
 			cfgRecruitmentChannel, () -> chapterRecruitmentSaver);
 		addChannelSetting("Attendance Tracking", "Attendance Channel",
-			"Discord Channel ID for automatic chapter attendance reports on Empire and Chapter events (not manual attendance). Posts only when your chapter has members meeting the minimum time.",
+			uiText("attendance.channel.description"),
 			cfgAttendanceChannel, () -> chapterAttendanceSaver);
 	}
 
@@ -6834,10 +6804,7 @@ public class FederationPanel extends PluginPanel
 			query.setEnabled(false);
 			styleSearch(query);
 			addAligned(query, 34);
-			addNotice("Chapter Admins can search the global ban index. Individual "
-									+ "chapter ban lists, full exports, and ban synchronization "
-									+ "are restricted. A server-authorized search-only connection "
-									+ "is required; individual chapter records are never loaded.");
+			addNotice(uiText("chapter.admins.can"));
 			setStatus("Chapter Admin",
 					  "Global ban search only");
 			return;
@@ -7197,8 +7164,7 @@ public class FederationPanel extends PluginPanel
 		}
 		else if (provisionalMember)
 		{
-			addNotice("Your Discord membership is active. Your chapter roster "
-				+ "will appear after WOM synchronizes. Event access remains available.");
+			addNotice(uiText("discord.membership.active"));
 		}
 		else if (selectedChapter == null)
 		{

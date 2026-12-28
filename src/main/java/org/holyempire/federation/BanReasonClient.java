@@ -6,6 +6,7 @@
  */
 package org.holyempire.federation;
 
+import static org.holyempire.federation.UiText.uiText;
 import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -50,7 +51,7 @@ final class BanReasonClient
 		rejectIf(!BanUploadClient.acceptedEndpoint(endpoint) ||
 			bearer == null || bearer.length() < 24 || bearer.length() > 256 ||
 			BanRegistry.officialChapter(chapter) == null ||
-			BanRegistry.validName(rsn) == null || revision < 1, "Approved officer access is required to clear a ban reason.");
+			BanRegistry.validName(rsn) == null || revision < 1, uiText("ban.reason.clear.authorization"));
 		JsonObject data = new JsonObject();
 		data.addProperty("action", "clear_reason");
 		data.addProperty("chapter", chapter);
@@ -74,8 +75,8 @@ final class BanReasonClient
 						WomDirectoryClient.normalize(doc.get("rsn").getAsString())), "Reason-clear response mismatch.");
 				boolean posted = doc.get("discord_posted").getAsBoolean();
 				return new Result(rsn, posted, "",
-					"Saved ban reason and category cleared. The ban remains active." +
-					(posted ? " Any earlier Servo-Skull post in #ban-list remains unchanged."
+					uiText("saved.ban.reason") +
+					(posted ? uiText("any.earlier.servo")
 						: ""));
 			}
 			catch (RuntimeException bad)
@@ -112,7 +113,7 @@ final class BanReasonClient
 					   OkHttpClient http) throws IOException
 	{
 		rejectIf(!BanUploadClient.acceptedEndpoint(endpoint) ||
-			bearer == null || bearer.length() < 24 || bearer.length() > 256, "Approved officer access is required to save a ban reason.");
+			bearer == null || bearer.length() < 24 || bearer.length() > 256, uiText("ban.reason.save.authorization"));
 		byte[] requestBytes = payload(chapter,rsn,category,reason,revision,publish)
 			.toString().getBytes(StandardCharsets.UTF_8);
 		rejectIf(requestBytes.length > 4096, "Ban reason request exceeds safe limit.");
@@ -139,10 +140,10 @@ final class BanReasonClient
 					CHANNEL_ID + "/[0-9]{15,22}"))
 					throw new IOException("Invalid Servo-Skull message destination.");
 				String message = posted
-					? "Ban reason saved. Servo-Skull posted to #ban-list."
+					? uiText("ban.reason.saved")
 					: publish
-					  ? "Ban reason saved privately. Servo-Skull could not confirm a Discord post."
-					  : "Ban reason saved privately. Nothing was posted to Discord.";
+					  ? uiText("ban.reason.post.unconfirmed")
+					  : uiText("ban.reason.private.only");
 				return new Result(confirmed,posted,url,message);
 			}
 			catch (RuntimeException bad)

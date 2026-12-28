@@ -45,3 +45,5 @@ Licensed under the [BSD 2-Clause License](LICENSE). RuneScape, Discord, and othe
 ## Bundled catalogs
 
 lfg-activities.tsv holds the activity display catalog. chapters.tsv holds the legacy chapter IDs, clan-chat aliases, descriptions and display order. These packaged tables contain data only; network-origin checks, membership gates, permissions, gameplay prerequisites and telemetry consent remain in Java.
+
+Long display and status messages are stored in ui-text.properties. A regression fixture checks that extraction preserves their original wording, Unicode characters, spacing and line breaks. The catalog contains text only and does not define permission checks, actions or protocol validation.

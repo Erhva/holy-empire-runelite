@@ -7,6 +7,7 @@
 
 package org.holyempire.federation;
 
+import static org.holyempire.federation.UiText.uiText;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -213,10 +214,7 @@ final class ApplicantGuard
 
 	static String unverifiedWarning()
 	{
-		return "HOLY EMPIRE RECRUITMENT WARNING\n\n"
-			+ "The selected applicant's ban-list status has not been verified.\n\n"
-			+ "Ask an authorized Owner or Deputy Owner to check the combined private "
-			+ "ban list before accepting this application.";
+		return uiText("recruitment.applicant.unchecked");
 	}
 
 	static String bannedWarning(String applicant, List<String> chapters)

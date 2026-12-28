@@ -6,6 +6,7 @@
  */
 
 package org.holyempire.federation;
+import static org.holyempire.federation.UiText.uiText;
 import com.google.common.io.BaseEncoding;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -1005,8 +1006,7 @@ public class FederationPlugin extends Plugin
 			{
 				attendanceManualReminderSlot = slot;
 				notice = "Holy Empire attendance for " + report.title + " is still running (" +
-						 (slot * 30) + " minutes). "
-						 + "Stop tracking when the event is complete.";
+						 (slot * 30) + uiText("minutes.stop.tracking");
 			}
 		}
 		else if (AttendanceReminderPolicy.eventReminderDue(attendanceEventEndMillis, now,
@@ -1014,8 +1014,7 @@ public class FederationPlugin extends Plugin
 		{
 			attendanceEndReminderSent = true;
 			notice = "The scheduled event " + report.title +
-					 " ended 30 minutes ago. Your Holy Empire attendance tracker "
-					 + "is still running; stop it when finished.";
+					 uiText("ended.minutes.ago");
 		}
 		if (notice == null)
 			return;
@@ -1053,7 +1052,7 @@ public class FederationPlugin extends Plugin
 			{
 				if (accountCurrent.getAsBoolean() && panel != null)
 					panel.setAttendanceHistoryStatus(
-						"Attendance report numbers unavailable. Use Refresh to retry.");
+						uiText("attendance.report.numbers"));
 			}
 		});
 	}
@@ -1342,7 +1341,7 @@ public class FederationPlugin extends Plugin
 		{
 			if (panel != null)
 				panel.showPublishStatus(
-					"Discord verified. Your server-authorized publishing permissions are active.",
+					uiText("discord.verified.server"),
 					this::ownerPageAllowed);
 			return;
 		}
@@ -1686,7 +1685,7 @@ public class FederationPlugin extends Plugin
 		if (scheduler == null || scheduler.isShutdown() || (!session.isEligible() && !provisionalDiscordMember()))
 		{
 			withPanel(currentPanel -> currentPanel.failEvents(
-					"Events unavailable until your Holy Empire roster session is ready.",
+					uiText("events.unavailable.until"),
 					() -> true));
 			return;
 		}
@@ -1954,7 +1953,7 @@ public class FederationPlugin extends Plugin
 				if (current.getAsBoolean())
 				{
 					discordVerificationMessage(
-						"Discord authorization expired. Click Join The Empire to try again.",
+						uiText("discord.authorization.expired"),
 						current, resultSink);
 				}
 				return;
@@ -1989,10 +1988,10 @@ public class FederationPlugin extends Plugin
 					String note = ("onboarding".equals(status.status) ||
 						"screening".equals(status.status) ||
 						"join-instructions".equals(status.status))
-						? "Complete Discord server onboarding and choose your chapter."
+						? uiText("complete.discord.server")
 						: "awaiting-ownership".equals(status.status)
 						? "Discord connected. Character ownership awaits verification."
-						: "Discord connected. Your chapter approval is pending.";
+						: uiText("discord.connected.chapter");
 					discordVerificationMessage(note, current, resultSink);
 					return;
 				}
@@ -2002,7 +2001,7 @@ public class FederationPlugin extends Plugin
 				if ("cancelled".equals(status.status))
 				{
 					discordVerificationMessage(
-						"Discord authorization canceled. Click Join The Empire to try again.",
+						uiText("discord.authorization.canceled"),
 						current,resultSink);
 					return;
 				}
@@ -2019,8 +2018,7 @@ public class FederationPlugin extends Plugin
 						catch (IOException ignored)
 						{
 							discordVerificationMessage(
-								"Discord connected; this device could not save the "
-									+ "remembered login.",
+								uiText("discord.connected.device"),
 								current, resultSink);
 						}
 					}
@@ -2042,14 +2040,11 @@ public class FederationPlugin extends Plugin
 						requireAdminRole
 							? status.member.discordAdmin
 								  ? "Discord role " + role + " verified for " + chapter +
-										". Sensitive officer permissions still require "
-										+ "an approved RuneScape-bound credential."
-								  : "Your Discord account is a chapter member, but it "
-										+ "does not have the administrator role."
+										uiText("sensitive.officer.permissions")
+								  : uiText("discord.account.chapter")
 						: resultSink != null
 							? "Discord verified as " + role +
-								  ". Publishing permissions follow your server-approved "
-								  + "capabilities and are checked independently."
+								  uiText("publishing.permissions.follow")
 							: null;
 					// Membership/RSVP authorization is represented by
 					// the removed Verify button, not a persistent
@@ -2155,8 +2150,8 @@ public class FederationPlugin extends Plugin
 			if (existing != null && !existing.completedStatus.isEmpty())
 			{
 				String note = "awaiting-approval".equals(existing.completedStatus)
-					? "Your chapter selection is awaiting officer approval. No new Discord authorization is needed."
-					: "Discord is connected. Finish server onboarding and select your chapter. No new authorization is needed.";
+					? uiText("chapter.selection.awaiting")
+					: uiText("discord.connected.finish");
 				discordVerificationMessage(note,current,resultSink);
 				return;
 			}
@@ -2190,7 +2185,7 @@ public class FederationPlugin extends Plugin
 						{
 							existing.completedStatus = status.status;
 							discordVerificationMessage(
-								"Discord already connected. Finish Discord chapter selection or await officer approval.",
+								uiText("discord.already.connected"),
 								current,resultSink);
 						}
 						else if ("cancelled".equals(status.status) ||
@@ -2206,7 +2201,7 @@ public class FederationPlugin extends Plugin
 					catch (Exception error)
 					{
 						discordVerificationMessage(
-							"Discord verification status is temporarily unavailable; retry shortly.",
+							uiText("discord.verification.status"),
 							current,resultSink);
 					}
 					finally
@@ -2243,7 +2238,7 @@ public class FederationPlugin extends Plugin
 						{
 							existing.completedStatus = result.status;
 							discordVerificationMessage(
-								"Discord is already connected. Complete server chapter selection or await officer approval.",
+								uiText("discord.onboarding.pending"),
 								current,resultSink);
 							return;
 						}
@@ -2300,7 +2295,7 @@ public class FederationPlugin extends Plugin
 					}
 				});
 				discordVerificationMessage(
-					"Authorize Holy Empire in Discord; RuneLite will connect automatically.",
+					uiText("authorize.holy.empire"),
 					current, resultSink);
 				scheduleDiscordOnboardingPoll(request, chapter, account, current,
 					requireAdminRole, resultSink);
@@ -2310,9 +2305,8 @@ public class FederationPlugin extends Plugin
 				stopDiscordVerification();
 				discordVerificationMessage(
 					error.getMessage() != null && error.getMessage().contains("HTTP 404")
-						? "Discord verification unavailable (HTTP 404): production verification "
-							  + "endpoint is not enabled."
-						: "Discord authorization unavailable. Click Join The Empire to retry.",
+						? uiText("discord.verification.unavailable")
+						: uiText("discord.authorization.unavailable"),
 					current, resultSink);
 			}
 		});
@@ -2350,8 +2344,7 @@ public class FederationPlugin extends Plugin
 	{
 		if (!attendanceMayOperate(scope))
 		{
-			showAttendanceStatus("Discord is verified only for recognized members. "
-								 + "Connect a verified Discord session to take event attendance.");
+			showAttendanceStatus(uiText("discord.verified.only"));
 			return;
 		}
 		Report previous = attendanceTracker.report();
@@ -2426,7 +2419,7 @@ public class FederationPlugin extends Plugin
 			String account = session.account();
 			if (client.getGameState() != GameState.LOGGED_IN || !attendanceMayOperate(scope))
 				throw new IllegalStateException(
-					"A verified, logged-in Holy Empire member is required");
+					uiText("verified.logged.holy"));
 			Report previous = attendanceTracker.report();
 			if (previous != null && previous.running)
 				throw new IllegalStateException("Stop the previous attendance session first");
@@ -2437,8 +2430,7 @@ public class FederationPlugin extends Plugin
 			{
 				if (attendanceRecovery == null)
 					throw new IllegalStateException(
-						"Previous attendance has not been saved locally. "
-						+ "Save it before starting a new session.");
+						uiText("previous.attendance.has"));
 				try
 				{
 					attendanceRecovery.checkpoint(previous, currentTimeMillis());
@@ -2446,8 +2438,7 @@ public class FederationPlugin extends Plugin
 				catch (IOException error)
 				{
 					throw new IllegalStateException(
-						"Previous attendance could not be saved locally. "
-						+ "Retry saving before starting another session.");
+						uiText("previous.attendance.could"));
 				}
 				if (attendanceRecoveryWorker != null && !attendanceRecoveryWorker.isShutdown())
 					attendanceRecoveryWorker.execute(this::retryPendingAttendance);
@@ -2466,8 +2457,7 @@ public class FederationPlugin extends Plugin
 			catch (IOException error)
 			{
 				showAttendanceStatus(
-					"Local attendance recovery unavailable; "
-					+ "tracking is still active, but this report is not crash-protected.");
+					uiText("local.attendance.recovery"));
 			}
 			attendanceUiTicks = 0;
 			attendanceLeaseFailures = 0;
@@ -2568,10 +2558,8 @@ public class FederationPlugin extends Plugin
 							((AttendanceSessionClient.Rejected)error).code == 403);
 			if (lost || ++attendanceLeaseFailures >= 3)
 			{
-				String message = lost ? "Attendance authorization changed. Tracking stopped; "
-											+ "your recorded report is still available."
-									  : "Attendance server unavailable; tracking stopped to "
-											+ "protect the recorded report.";
+				String message = lost ? uiText("attendance.authorization.changed")
+									  : uiText("attendance.server.unavailable");
 				clientThread.invoke(() -> {
 					Report current = attendanceTracker.report();
 					if (current != null && current.running &&
@@ -2600,8 +2588,7 @@ public class FederationPlugin extends Plugin
 			{
 				attendanceTracker.pause();
 				checkpointAttendanceOnWorker(attendanceTracker.report());
-				showAttendanceStatus("Attendance paused. No observation time is "
-									 + "counted until tracking resumes.");
+				showAttendanceStatus(uiText("attendance.paused.no"));
 			}
 		});
 	}
@@ -2621,8 +2608,7 @@ public class FederationPlugin extends Plugin
 			}
 			catch (IOException error)
 			{
-				showAttendanceStatus("Could not persist attendance locally; "
-									 + "keep RuneLite open and retry archiving.");
+				showAttendanceStatus(uiText("could.not.persist"));
 			}
 			showAttendanceStatus("Attendance stopped. Saving to the private Discord archive...");
 			if (!"manual".equals(completed.scope) && scheduler != null && !scheduler.isShutdown())
@@ -2668,9 +2654,7 @@ public class FederationPlugin extends Plugin
 		}
 		catch (IOException error)
 		{
-			showAttendanceStatus("Attendance could not be saved locally. "
-								 +
-								 "Keep RuneLite running and retry; the report is still in memory.");
+			showAttendanceStatus(uiText("attendance.could.not"));
 			return;
 		}
 		showAttendanceStatus("Attendance queued for the private Discord archive.");
@@ -2681,11 +2665,7 @@ public class FederationPlugin extends Plugin
 	{
 		return "Attendance saved as report " + number +
 			"\n\nIn Holy Empire Discord, type /attendance and select report>" + number +
-			"\n\nAdditional commands:" +
-			"\nevent - Searches based on event ID's" +
-			"\nchapter - Select the specific chapter attendance you would like to retrieve for the event" +
-			"\npost - Select whether you would like the report posted for everyone in the channel or a private message" +
-			"\npage - View a single page of the attendance report";
+			uiText("additional.commands.event");
 	}
 
 	private void showFirstAttendanceArchiveHelp(int number)
@@ -2791,8 +2771,7 @@ public class FederationPlugin extends Plugin
 						attendanceSaved = true;
 						if (panel != null)
 							panel.setAttendanceNumber(confirmation.uuid, confirmation.number);
-						showAttendanceStatus("Attendance archived for Discord. "
-											 + "Report #" + confirmation.number);
+						showAttendanceStatus(uiText("attendance.archived.discord") + confirmation.number);
 
 						final String savedId = confirmation.uuid;
 						final boolean eventStarted = !"manual".equals(current.scope);
@@ -2819,8 +2798,7 @@ public class FederationPlugin extends Plugin
 					attendanceUploadRetryAfter = currentTimeMillis() + 60_000L;
 					current = attendanceTracker.report();
 					if (current != null && current.reportId.equals(pending.reportId))
-						showAttendanceStatus("Attendance is saved locally. "
-											 + "Automatic archive retry is scheduled.");
+						showAttendanceStatus(uiText("attendance.saved.locally"));
 					break; // Don't hammer the Discord backend during outages.
 				}
 			}
@@ -2853,8 +2831,7 @@ public class FederationPlugin extends Plugin
 			}
 			attendanceTracker.clear();
 			attendanceSaved = false;
-			showAttendanceStatus("The previous account's attendance was kept "
-								 + "in its private local outbox for later automatic upload.");
+			showAttendanceStatus(uiText("previous.account.s"));
 			return;
 		}
 		if (!attendanceTracker.active() || attendanceTracker.paused() || local == null ||
@@ -2923,7 +2900,7 @@ public class FederationPlugin extends Plugin
 		if ((activity == null && !"summary".equals(action)) || lfgWorker == null || lfgWorker.isShutdown() ||
 			!session.eligibleFor(account, generation))
 		{
-			withPanel(currentPanel -> currentPanel.failLfg("Log in with a roster-synchronized Empire account to use LFG."));
+			withPanel(currentPanel -> currentPanel.failLfg(uiText("log.roster.synchronized")));
 			return;
 		}
 		partyAccount=account;
@@ -2959,7 +2936,7 @@ public class FederationPlugin extends Plugin
 					gangToSend = !detectedGang.isEmpty() ? detectedGang : manualGang;
 					if (isNullOrEmpty(gangToSend))
 					{
-						if (panel != null) panel.failLfg("Select Black Arm Gang or Phoenix Gang before listing.");
+						if (panel != null) panel.failLfg(uiText("lfg.gang.required"));
 						return;
 					}
 				}
@@ -3453,7 +3430,7 @@ public class FederationPlugin extends Plugin
 			catch (Exception ex)
 			{
 				withPanel(currentPanel -> currentPanel.rsvpResult(
-						"RSVP could not be saved. Check your Discord connection and retry.",
+						uiText("rsvp.could.not"),
 						current));
 			}
 		});
@@ -3490,8 +3467,7 @@ public class FederationPlugin extends Plugin
 				if (panel != null)
 				{
 					panel.failChapterEvents(
-						"Chapter verification failed; check the one-time code and "
-							+ "Discord chapter role.",
+						uiText("chapter.verification.failed"),
 						current);
 				}
 			}
@@ -3503,7 +3479,7 @@ public class FederationPlugin extends Plugin
 		if (scheduler == null || scheduler.isShutdown() || (!session.isEligible() && !provisionalDiscordMember()))
 		{
 			withPanel(currentPanel -> currentPanel.failChapterEvents(
-					"Chapter events unavailable until your Holy Empire roster session is ready.",
+					uiText("chapter.events.unavailable"),
 					() -> true));
 			return;
 		}
@@ -3528,7 +3504,7 @@ public class FederationPlugin extends Plugin
 				else
 				{
 					if (panel != null)
-						panel.failChapterEvents("Join The Empire to connect Discord for private chapter events.",
+						panel.failChapterEvents(uiText("join.empire.connect"),
 												current);
 					return;
 				}
@@ -3549,8 +3525,7 @@ public class FederationPlugin extends Plugin
 				{
 					panel.failChapterEvents(error.getMessage() != null &&
 													error.getMessage().contains("HTTP 404")
-												? "Chapter event sync is not yet enabled on the "
-													  + "production API (HTTP 404)."
+												? uiText("chapter.event.sync")
 												: "Synced chapter events unavailable. Try Refresh.",
 											current);
 				}
@@ -4020,7 +3995,7 @@ public class FederationPlugin extends Plugin
 		if (authorized==null || !authorized.valid(chapter))
 		{
 			LOG
-				.warn("Holy Empire recruitment: report not sent; verify Discord for the active chapter");
+				.warn(uiText("recruitment.verification.required"));
 			return;
 		}
 		// Every native invitation may be meaningful (including rapid reinvites).
@@ -4038,8 +4013,8 @@ public class FederationPlugin extends Plugin
 					chapter,signal,authorized,httpClient);
 				LOG
 					.info(accepted
-						? "Holy Empire recruitment: report accepted by server; awaiting WOM validation"
-						: "Holy Empire recruitment: report not accepted (session or backend status)");
+						? uiText("recruitment.report.accepted")
+						: uiText("recruitment.report.rejected"));
 			}
 			catch (IOException error)
 			{
@@ -4083,7 +4058,7 @@ public class FederationPlugin extends Plugin
 			// ClanSettings object is temporarily unavailable.
 			isOwnerOrDeputy(client))
 		{
-			promptBanSync("After changing the clan ban list, re-sync the shared list.");
+			promptBanSync(uiText("after.changing.clan"));
 		}
 		if (ApplicantGuard.isApplicantAcceptance(event.getMenuOption(), event.getParam1(),
 														   event.getWidgetId()))
@@ -4281,9 +4256,7 @@ public class FederationPlugin extends Plugin
 		event.consume(); // first click: cancel native Accept before game action
 		final String message =
 			warningText(confirmed, chapters, true) +
-			"\n\nThe invitation was NOT sent.\n"
-			+ "You may allow this one banned applicant after reviewing the warning.\n"
-			+ "Choose Allow Once, then click Accept again within 15 seconds.";
+			uiText("invitation.was.not");
 		invokeLater(() -> {
 			if (panel == null || !session.eligibleFor(account, generation) || !officerAuthorized ||
 				!chapter.equals(session.nativeChapter()))
@@ -4515,8 +4488,7 @@ public class FederationPlugin extends Plugin
 		final String token = currentBanBearer(account);
 		if (!acceptedEndpoint(endpoint) || token.isEmpty())
 		{
-			withPanel(currentPanel -> currentPanel.failBanDirectory("An active Discord officer session is required "
-										   + "for the private ban list.",
+			withPanel(currentPanel -> currentPanel.failBanDirectory(uiText("active.discord.officer"),
 									   authorized));
 			return;
 		}
@@ -4534,8 +4506,7 @@ public class FederationPlugin extends Plugin
 			catch (Exception error)
 			{
 				// Only report a generic network status; never log officer credentials or ban names.
-				withPanel(currentPanel -> currentPanel.failBanDirectory("Could not retrieve synchronized bans. Check the "
-											   + "private connection and officer access.",
+				withPanel(currentPanel -> currentPanel.failBanDirectory(uiText("could.not.retrieve"),
 										   authorized));
 			}
 		});
@@ -4561,14 +4532,14 @@ public class FederationPlugin extends Plugin
 		if (!session.isEligible() || activeAccount.isEmpty())
 		{
 			banSyncMessage(
-				"Verified Holy Empire membership is required before synchronizing bans.");
+				uiText("verified.holy.empire"));
 			return;
 		}
 		// Both native Owner/Deputy rank and matching verified membership are required.
 		if (!isOwnerOrDeputy(client))
 		{
 			banSyncMessage(
-				"Only verified Deputy Owners and Owners of the active chapter can sync bans.");
+				uiText("only.verified.deputy"));
 			return;
 		}
 		final BanRegistry.Snapshot snapshot;
@@ -4586,7 +4557,7 @@ public class FederationPlugin extends Plugin
 								   officerAuthorized))
 		{
 			banSyncMessage(
-				"Ban capture was canceled because the verified chapter or account changed.");
+				uiText("ban.capture.was"));
 			return;
 		}
 		// The local preview is temporary; the private server independently authorizes uploads.
@@ -4598,15 +4569,12 @@ public class FederationPlugin extends Plugin
 		{
 			banSyncMessage(
 				"Captured " + snapshot.names.size() + " banned account(s) from " +
-				snapshot.chapter + " locally.\n\nCentral ban synchronization is not available yet; "
-				+ "nothing was uploaded. The local capture is temporary and will be lost "
-				+ "when RuneLite restarts.");
+				snapshot.chapter + uiText("locally.central.ban"));
 			return;
 		}
 		if (scheduler == null || scheduler.isShutdown())
 		{
-			banSyncMessage("Ban list captured locally. Upload is temporarily unavailable; "
-						   + "nothing was uploaded.");
+			banSyncMessage(uiText("ban.list.captured"));
 			return;
 		}
 		banUploadInProgress = true;
@@ -4682,15 +4650,13 @@ public class FederationPlugin extends Plugin
 		if (!acceptedEndpoint(endpoint) ||
 			bearer == null || bearer.length() < 24)
 		{
-			banSyncMessage("Approved officer access is needed to clear a saved reason.");
+			banSyncMessage(uiText("approved.officer.access"));
 			return;
 		}
 		String warning = "Clear the saved category and reason for " + entry.name +
-			" in " + entry.chapter + "?\n\n" +
-			"The player remains banned. This will not alter the native CC ban list." +
+			" in " + entry.chapter + uiText("player.remains.banned") +
 			(entry.discordPosted
-				? "\n\nA previously published Servo-Skull notice in #ban-list " +
-				  "will remain unchanged."
+				? uiText("previously.published.servo")
 				: "\n\nNothing will be posted to Discord.");
 		if (EmpireDialogs.showConfirmDialog(panel, warning,
 			"Clear Saved Ban Reason", JOptionPane.YES_NO_OPTION,
