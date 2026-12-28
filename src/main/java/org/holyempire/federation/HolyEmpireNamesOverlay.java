@@ -31,6 +31,7 @@ public class HolyEmpireNamesOverlay extends Overlay
 	private final FederationPlugin plugin;
 	private final FederationConfig config;
 	private final PlayerIndicatorsConfig indicators;
+	private final ConfigManager configManager;
 	private final PartyService party;
 	@Inject private PluginManager pluginManager;
 
@@ -42,6 +43,7 @@ public class HolyEmpireNamesOverlay extends Overlay
 		this.plugin = plugin;
 		this.config = config;
 		this.party = party;
+		this.configManager = manager;
 		this.indicators = manager.getConfig(PlayerIndicatorsConfig.class);
 		setPosition(OverlayPosition.DYNAMIC);
 		// Player Indicators draws at MED. Rendering last allows a selected
@@ -69,6 +71,8 @@ public class HolyEmpireNamesOverlay extends Overlay
 						client.getVarbitValue(VarbitID.PVP_AREA_CLIENT) == 1;
 		int team = local.getTeam();
 		boolean indicatorsRunning = EmpireHighlightPriority.playerIndicatorsRunning(pluginManager);
+		GuestIndicatorsCompatibility guest = config.respectGuestIndicators()
+			? GuestIndicatorsCompatibility.read(pluginManager, configManager, indicators) : null;
 		List<String> localChapters = roster.getOrDefault(
 			WomDirectoryClient.normalize(local.getName()), Collections.emptyList());
 		for (Player player : client.getTopLevelWorldView().players())
@@ -90,6 +94,11 @@ public class HolyEmpireNamesOverlay extends Overlay
 			}
 			boolean inParty =
 				party.isInParty() && party.getMemberByDisplayName(player.getName()) != null;
+			if (guest != null && guest.claimsName(player, client.getClanChannel(),
+					client.getGuestClanChannel(), team, inParty, indicators))
+			{
+				continue;
+			}
 			if (!EmpireHighlightPriority.canHighlight(config.empireHighlightPriority(), player,
 													  team, inParty, indicators, inPvp, indicatorsRunning))
 			{

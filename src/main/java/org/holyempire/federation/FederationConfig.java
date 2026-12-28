@@ -140,6 +140,14 @@ public interface FederationConfig extends Config {
 		return HolyEmpirePlayerWarnings.DEFAULT_ENEMY_COLOR;
 	}
 
+	@ConfigItem(keyName = "respectGuestIndicators", name = "Prefer Guest Indicators names",
+				description = "Avoid duplicate names by letting Guest Indicators draw players it highlights.",
+				position = 12, section = minimapDotSection)
+	default boolean respectGuestIndicators()
+	{
+		return true;
+	}
+
 	@ConfigSection(name = "Event Settings",
 				   description = "Red chat reminders and green event-start messages by default. "
 								 + "Customize to use RuneLite notification options.",

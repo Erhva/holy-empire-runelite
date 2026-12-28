@@ -46,7 +46,8 @@ public class SameChapterVisibilityTest
 	@Test public void sameChapterRankIsIndependentAndDefersToNativeRanks()
 	{
 		// Other chapters retain the existing global option.
-		assertTrue(SameChapterVisibility.showRankIcon(true, false, false, false, true));
+		assertFalse(SameChapterVisibility.showRankIcon(true, false, false, false, true));
+		assertTrue(SameChapterVisibility.showRankIcon(true, false, false, false, false));
 		assertFalse(SameChapterVisibility.showRankIcon(false, false, true, true, false));
 
 		// Own-chapter ranks require both toggles, and defer to native icons.

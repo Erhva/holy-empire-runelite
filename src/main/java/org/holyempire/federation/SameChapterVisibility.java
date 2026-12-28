@@ -42,8 +42,7 @@ final class SameChapterVisibility
 	}
 
 	/**
-	 * Other chapters follow the global rank toggle. Our chapter gets its own,
-	 * but must not supersede an existing Player Indicators icon.
+	 * Each chapter follows its respective toggle; never duplicate an existing native icon.
 	 */
 	static boolean showRankIcon(boolean globalEnabled, boolean sameChapter,
 								boolean sameChapterEnabled,
@@ -51,10 +50,10 @@ final class SameChapterVisibility
 								boolean nativeRankIconPresent)
 	{
 		// Player Indicators' global clan rank setting takes priority for
-		// same-chapter players, as does any native rank icon it rendered.
-		return sameChapter
-			? sameChapterEnabled && playerIndicatorsClanRanksEnabled && !nativeRankIconPresent
-			: globalEnabled;
+		// same-chapter players; an existing icon takes priority in every chapter.
+		return !nativeRankIconPresent && (sameChapter
+			? sameChapterEnabled && playerIndicatorsClanRanksEnabled
+			: globalEnabled);
 	}
 
 	/** Same-chapter CC visibility is independent of the Empire-wide CC setting. */

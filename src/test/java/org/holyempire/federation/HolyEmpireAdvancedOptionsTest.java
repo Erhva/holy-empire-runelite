@@ -175,10 +175,10 @@ public class HolyEmpireAdvancedOptionsTest
 		String nativePlayer = "<img=4><col=ff0000>Player</col> (level-126)";
 		String chapter = " <col=98c8f8>[Holy Chaos]</col>";
 		String with = FederationMenuRankIcons.apply(nativePlayer + chapter, 90, owned, true);
-		assertEquals("<img=90>" + nativePlayer + chapter, with);
+		assertEquals(nativePlayer + chapter, with);
 		assertEquals(with, FederationMenuRankIcons.apply(with, 90, owned, true));
 		assertEquals(nativePlayer + chapter, FederationMenuRankIcons.apply(with, -1, owned, false));
-		assertEquals("<img=90>" + nativePlayer,
+		assertEquals(nativePlayer,
 					 FederationMenuRankIcons.apply(nativePlayer, 90, owned, true));
 		assertEquals(nativePlayer,
 					 FederationMenuRankIcons.apply("<img=90>" + nativePlayer, -1, owned, false));
@@ -188,6 +188,13 @@ public class HolyEmpireAdvancedOptionsTest
 					 FederationMenuRankIcons.apply(priorEmbedded, -1, owned, false));
 		String otherIcon = nativePlayer + " <col=98c8f8>[<img=25> Holy Chaos]</col>";
 		assertEquals(otherIcon, FederationMenuRankIcons.apply(otherIcon, -1, owned, false));
+		String coloredGuestRank = "<col=ff0000><img=4>Player</col>";
+		assertTrue(FederationMenuRankIcons.hasNativeRankIcon(coloredGuestRank, owned));
+		assertEquals(coloredGuestRank,
+			FederationMenuRankIcons.apply("<col=ff0000><img=4><img=90>Player</col>", 90, owned, true));
+		assertEquals(coloredGuestRank,
+			FederationMenuRankIcons.apply("<img=90>" + coloredGuestRank, 90, owned, true));
+		assertEquals("<img=90>Player", FederationMenuRankIcons.apply("Player", 90, owned, true));
 		assertNull(FederationMenuRankIcons.apply(null, 90, owned, true));
 	}
 

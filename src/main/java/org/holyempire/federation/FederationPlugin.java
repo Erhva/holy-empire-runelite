@@ -4988,7 +4988,7 @@ public class FederationPlugin extends Plugin
 			boolean same = SameChapterVisibility.isSameChapter(lookup.get(currentAccount()), chapters);
 			boolean showTag = SameChapterVisibility.showMenuTag(
 				config.showClanMenu(), same, config.showSameChapterMenu());
-			String rankSetting = configManager.getConfiguration("playerindicators", "showClanChatRanks");
+			String rankSetting = configManager.getConfiguration("playerindicators", "clanchatMenuIcons");
 			boolean nativeRank = FederationMenuRankIcons.hasNativeRankIcon(
 				entry.getTarget(), renderedRankIconIndexes);
 			boolean showRank = SameChapterVisibility.showRankIcon(
@@ -5046,7 +5046,7 @@ public class FederationPlugin extends Plugin
 		boolean same = SameChapterVisibility.isSameChapter(lookup.get(currentAccount()), chapters);
 		boolean showTag = SameChapterVisibility.showMenuTag(config.showClanMenu(), same,
 															config.showSameChapterMenu());
-		String rankOption = configManager.getConfiguration("playerindicators", "showClanChatRanks");
+		String rankOption = configManager.getConfiguration("playerindicators", "clanchatMenuIcons");
 		boolean nativeRank =
 			FederationMenuRankIcons.hasNativeRankIcon(old, renderedRankIconIndexes);
 		boolean showRank = SameChapterVisibility.showRankIcon(
@@ -5163,7 +5163,7 @@ public class FederationPlugin extends Plugin
 		// Honor the core Player Indicators option without changing its state.
 		// A missing override means its standard default, enabled.
 		String playerIndicatorsRankSetting =
-			configManager.getConfiguration("playerindicators", "showClanChatRanks");
+			configManager.getConfiguration("playerindicators", "clanchatMenuIcons");
 		boolean playerIndicatorsRanksEnabled =
 			!"false".equalsIgnoreCase(playerIndicatorsRankSetting);
 		for (MenuEntry entry : client.getMenu().getMenuEntries())
