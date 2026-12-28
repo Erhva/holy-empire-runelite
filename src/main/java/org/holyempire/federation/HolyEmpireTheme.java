@@ -48,6 +48,9 @@ final class HolyEmpireTheme
 	static final Color CRIMSON_EDGE = new Color(120, 60, 65);
 	static final Color RSVP_GOING_EDGE = new Color(59, 167, 98);
 	static final Color RSVP_DECLINED_EDGE = new Color(200, 76, 86);
+	static final Color LFG_LISTED = new Color(31, 92, 52);
+	static final Color LFG_LISTED_HOVER = new Color(43, 114, 65);
+	static final Color LFG_WATCH_EDGE = new Color(234, 70, 70);
 
 	private HolyEmpireTheme()
 	{
@@ -125,6 +128,15 @@ final class HolyEmpireTheme
 		return button;
 	}
 
+	/** Listing and activity-notification states are independent. */
+	static JButton lfgActivityButton(String text, boolean listed, boolean watching)
+	{
+		JButton button = button(text, false);
+		button.putClientProperty("holyEmpireLfgListed", listed);
+		accentBorder(button, watching ? LFG_WATCH_EDGE : listed ? RSVP_GOING_EDGE : null);
+		return button;
+	}
+
 	static JToggleButton tab(String text, boolean restricted)
 	{
 		JToggleButton button = new JToggleButton(text) {
@@ -146,13 +158,20 @@ final class HolyEmpireTheme
 			boolean hover = button.getModel().isRollover() ||
 							Boolean.TRUE.equals(button.getClientProperty("holyEmpireHover"));
 			Color fill = button.isSelected() ? SELECTED : hover ? HOVER : PANEL;
+			boolean listed = Boolean.TRUE.equals(button.getClientProperty("holyEmpireLfgListed"));
+			if (listed)
+			{
+				fill = hover ? LFG_LISTED_HOVER : LFG_LISTED;
+			}
 			if (!button.isEnabled())
 			{
 				fill = STEEL;
 			}
 			g.setColor(fill);
 			g.fillRect(0, 0, button.getWidth(), button.getHeight());
-			g.setColor(restricted ? CRIMSON : button.isSelected() ? BLUE : GOLD_EDGE);
+			Color accent = (Color)button.getClientProperty("holyEmpireAccentEdge");
+			g.setColor(LFG_WATCH_EDGE.equals(accent) ? LFG_WATCH_EDGE : listed ? RSVP_GOING_EDGE
+				: restricted ? CRIMSON : button.isSelected() ? BLUE : GOLD_EDGE);
 			g.fillRect(0, 0, 3, button.getHeight());
 			if (button.isSelected())
 			{

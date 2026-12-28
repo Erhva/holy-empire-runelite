@@ -418,7 +418,7 @@ public class FederationPanel extends PluginPanel
 	{
 		SwingUtilities.invokeLater(() -> {
 			partySnapshot=null;partyStatus="";partyTab.setText("Party");partyTab.setIcon(null);lfgTab.setIcon(null);joinedQueues.clear();collapsedPartyMembers.clear();partyMemberTabs.clear();queueCounts=new com.google.gson.JsonObject();partyChatInput.setText("");
-			if(showingParty)refresh();
+			if(showingParty || showingLfg)refresh();
 		});
 	}
 	void displayParty(HolyEmpirePartyClient.Snapshot result,String action,java.util.function.BooleanSupplier current)
@@ -3598,8 +3598,13 @@ public class FederationPanel extends PluginPanel
 
 	private JButton lfgActivityButton(HolyEmpireLfgClient.Activity activity)
 	{
-		JButton button = HolyEmpireTheme.button(Integer.toString(queueCount(activity.id)), false);
-		button.setToolTipText(activity.title + (joinedQueues.contains(activity.id) ? " (Listed)" : ""));
+		boolean listed = joinedQueues.contains(activity.id);
+		boolean watching = watchedLfgActivities.contains(activity.id);
+		JButton button = HolyEmpireTheme.lfgActivityButton(
+			Integer.toString(queueCount(activity.id)), listed, watching);
+		button.setName("holyEmpireLfgActivity:" + activity.id);
+		button.setToolTipText(activity.title + (listed ? "\n(Listed)" : "")
+			+ (watching ? "\n(Notifications on)" : ""));
 		button.setPreferredSize(new Dimension(64, 48));
 		button.setMargin(new java.awt.Insets(2, 2, 2, 2));
 		if (!activity.difficulty().isEmpty())
@@ -3609,10 +3614,6 @@ public class FederationPanel extends PluginPanel
 			button.setFont(button.getFont().deriveFont(10f));
 		}
 		activityIcon(button, activity);
-		if (joinedQueues.contains(activity.id))
-		{
-			button.setBorder(BorderFactory.createLineBorder(HolyEmpireTheme.GOLD));
-		}
 		button.addActionListener(e -> {
 			selectedLfgActivity = activity.id;
 			lfgNavigationResetPending = true;
