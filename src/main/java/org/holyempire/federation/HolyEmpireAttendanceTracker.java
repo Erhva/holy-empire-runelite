@@ -113,16 +113,6 @@ final class HolyEmpireAttendanceTracker
 		{
 			return entries.size();
 		}
-
-		long totalMemberSeconds()
-		{
-			long total = 0;
-			for (Entry e : entries)
-			{
-				total += e.seconds();
-			}
-			return total;
-		}
 	}
 
 	private static final class Row

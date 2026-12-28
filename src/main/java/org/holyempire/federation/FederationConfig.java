@@ -17,7 +17,8 @@ import net.runelite.client.config.Range;
 import net.runelite.client.config.Units;
 
 @ConfigGroup("holyEmpireFederation")
-public interface FederationConfig extends Config {
+public interface FederationConfig extends Config
+{
 	@ConfigSection(name = "Empire Indicators",
 				   description =
 					   "Default for Holy Empire dots, overhead names, and right-click CC tags. "

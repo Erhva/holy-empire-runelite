@@ -215,8 +215,13 @@ public class FederationPlugin extends Plugin
 
 	private void playPartyChatChime(byte[] customWav)
 	{
+		java.util.concurrent.ExecutorService soundWorker = partySoundWorker;
+		if (soundWorker == null || soundWorker.isShutdown())
+		{
+			return;
+		}
 		final byte[] wav = buildPartyChatWav();
-		Thread t = new Thread(() -> {
+		soundWorker.execute(() -> {
 			if (customWav != null && customWav.length > 0)
 			{
 				try
@@ -275,9 +280,7 @@ public class FederationPlugin extends Plugin
 				{
 				}
 			}
-		}, "holy-empire-chat-sound");
-		t.setDaemon(true);
-		t.start();
+		});
 	}
 
 	private void clearPartyChatNotice()
@@ -643,6 +646,7 @@ public class FederationPlugin extends Plugin
 	private volatile String lfgQueuedAccount = "";
 	private volatile String partyAccount = "";
 	private java.util.concurrent.ScheduledExecutorService lfgWorker;
+	private java.util.concurrent.ExecutorService partySoundWorker;
 
 	private static String generateLfgClientKey()
 	{
@@ -838,6 +842,11 @@ public class FederationPlugin extends Plugin
 		scheduler.scheduleWithFixedDelay(this::restoreRememberedDiscord, 1, 1, TimeUnit.MINUTES);
 		lfgWorker = Executors.newSingleThreadScheduledExecutor(task -> {
 			Thread thread = new Thread(task, "holy-empire-lfg");
+			thread.setDaemon(true);
+			return thread;
+		});
+		partySoundWorker = Executors.newSingleThreadExecutor(task -> {
+			Thread thread = new Thread(task, "holy-empire-chat-sound");
 			thread.setDaemon(true);
 			return thread;
 		});
@@ -3739,6 +3748,11 @@ public class FederationPlugin extends Plugin
 	@Override protected void shutDown()
 	{
 		stopLfgWorker();
+		if (partySoundWorker != null)
+		{
+			partySoundWorker.shutdownNow();
+			partySoundWorker = null;
+		}
 		if (attendanceRecovery != null)
 		{
 			try

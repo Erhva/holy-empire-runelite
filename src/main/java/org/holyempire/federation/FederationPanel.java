@@ -831,7 +831,8 @@ public class FederationPanel extends PluginPanel
 	private HolyEmpireAttendanceCumulative.Previous attendancePrior;
 	private DiscordEventsClient.Event trackedAttendanceEvent;
 	@FunctionalInterface
-	interface AttendanceHistoryAction {
+	interface AttendanceHistoryAction
+	{
 		void copy(String eventId);
 	}
 	private AttendanceHistoryAction attendanceHistoryAction;
@@ -844,7 +845,8 @@ public class FederationPanel extends PluginPanel
 	private boolean attendanceMinimumInitialized;
 	private java.util.function.IntConsumer attendanceMinimumChanged;
 	@FunctionalInterface
-	interface AttendanceStartAction {
+	interface AttendanceStartAction
+	{
 		void start(String id, String scope, String chapter, String title);
 	}
 	private AttendanceStartAction attendanceStart;
@@ -1100,23 +1102,27 @@ public class FederationPanel extends PluginPanel
 	private String communicationsError;
 	private String publishStatus;
 	@FunctionalInterface
-	interface PublishAction {
+	interface PublishAction
+	{
 		void send(String kind, String title, String body);
 	}
 	private PublishAction publishAction;
 	@FunctionalInterface
-	interface ScopedBroadcastAction {
+	interface ScopedBroadcastAction
+	{
 		void send(String kind, String title, String body, String audience);
 	}
 	private ScopedBroadcastAction scopedBroadcastAction;
 	private final JComboBox<String> broadcastAudience =
 		new JComboBox<>(new String[] {"Chapter Command", "All Admins", "Empire-Wide"});
 	@FunctionalInterface
-	interface PublishWithLinkAction {
+	interface PublishWithLinkAction
+	{
 		void send(String kind, String title, String body, String url);
 	}
 	@FunctionalInterface
-	interface ManageAnnouncementAction {
+	interface ManageAnnouncementAction
+	{
 		void send(String action, long id, String title, String body, String url);
 	}
 	private PublishWithLinkAction publishWithLinkAction;
@@ -1792,12 +1798,6 @@ public class FederationPanel extends PluginPanel
 			if (changed && !verified)
 				refresh();
 		});
-	}
-
-	/** Legacy panel-only tests; actual client supplies native clan detection. */
-	void setDiscordOnboardingCandidate(boolean eligible)
-	{
-		setJoinEmpireContext(eligible, false);
 	}
 
 	static boolean shouldAttemptDiscordVerification(boolean loggedIn, boolean clanDetected)
