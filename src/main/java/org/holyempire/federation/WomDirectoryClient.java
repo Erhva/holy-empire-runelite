@@ -62,16 +62,6 @@ final class WomDirectoryClient
 		final boolean alt;
 		final String altOf;
 
-		ChapterMember(String name, String rank)
-		{
-			this(name, rank, false, "");
-		}
-
-		ChapterMember(String name, String rank, boolean alt)
-		{
-			this(name, rank, alt, "");
-		}
-
 		ChapterMember(String name, String rank, boolean alt, String altOf)
 		{
 			this.name = name;
@@ -129,30 +119,6 @@ final class WomDirectoryClient
 		final Set<String> publicBanHashes;
 		final boolean publicBanStatusAvailable;
 		final ChapterDirectory directory;
-
-		Snapshot(Map<String, List<String>> members)
-		{
-			this(members, Collections.emptyMap(), 0);
-		}
-
-		Snapshot(Map<String, List<String>> members, Map<String, List<ChapterMember>> chapters)
-		{
-			this(members, chapters, 0);
-		}
-
-		Snapshot(Map<String, List<String>> members, Map<String, List<ChapterMember>> chapters,
-				 long sourceTimestampMs)
-		{
-			this(members, chapters, sourceTimestampMs, Collections.emptySet(), false);
-		}
-
-		Snapshot(Map<String, List<String>> members, Map<String, List<ChapterMember>> chapters,
-				 long sourceTimestampMs, Set<String> publicBanHashes,
-				 boolean publicBanStatusAvailable)
-		{
-			this(members, chapters, sourceTimestampMs, publicBanHashes, publicBanStatusAvailable,
-				 ChapterDirectory.legacy());
-		}
 
 		Snapshot(Map<String, List<String>> members, Map<String, List<ChapterMember>> chapters,
 				 long sourceTimestampMs, Set<String> publicBanHashes,
@@ -224,18 +190,6 @@ final class WomDirectoryClient
 		combined.forEach((name, clans) -> members.put(name,
 			Collections.unmodifiableList(new ArrayList<>(clans))));
 		return new RosterGroups(members, chapters);
-	}
-
-	static void mergeGroup(JsonObject body, int index, Map<String, Set<String>> combined)
-		throws IOException
-	{
-		mergeGroup(body, index, combined, new HashMap<>());
-	}
-
-	static void mergeGroup(JsonObject body, int index, Map<String, Set<String>> combined,
-						   Map<String, List<ChapterMember>> chapters) throws IOException
-	{
-		mergeGroup(body, GROUPS[index], CLANS[index], combined, chapters);
 	}
 
 	static void mergeGroup(JsonObject body, int groupId, String chapterName,

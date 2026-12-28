@@ -89,6 +89,15 @@ import org.holyempire.federation.HolyEmpireLfgClient.Activity;
 import org.holyempire.federation.HolyEmpirePartyClient.Person;
 import org.holyempire.federation.HolyEmpirePointsClient.Overview;
 import org.holyempire.federation.WomDirectoryClient.ChapterMember;
+import static javax.swing.JOptionPane.PLAIN_MESSAGE;
+import static javax.swing.JOptionPane.YES_OPTION;
+import static javax.swing.JOptionPane.YES_NO_OPTION;
+import static javax.swing.BoxLayout.Y_AXIS;
+import static java.awt.BorderLayout.SOUTH;
+import static java.awt.BorderLayout.WEST;
+import static java.awt.BorderLayout.EAST;
+import static java.awt.BorderLayout.CENTER;
+import static java.awt.Font.BOLD;
 import static org.holyempire.federation.HolyEmpireTheme.CRIMSON;
 import static org.holyempire.federation.HolyEmpireTheme.GOLD;
 import static org.holyempire.federation.HolyEmpireTheme.GOLD_EDGE;
@@ -125,6 +134,16 @@ import static com.google.common.base.Strings.nullToEmpty;
 /** Holy Empire home screen and one-level-deep chapter rosters. No nested scroll panes. */
 public class FederationPanel extends PluginPanel
 {
+	private static void invokeWhen(BooleanSupplier current, Runnable action)
+	{
+		invokeLater(() -> {
+			if (current.getAsBoolean())
+			{
+				action.run();
+			}
+		});
+	}
+
 	private static JPanel transparentPanel(LayoutManager layout)
 	{
 		JPanel panel = new JPanel(layout);
@@ -142,7 +161,14 @@ public class FederationPanel extends PluginPanel
 	private static JPanel verticalPanel()
 	{
 		JPanel panel = new JPanel();
-		panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
+		panel.setLayout(new BoxLayout(panel, Y_AXIS));
+		return panel;
+	}
+
+	private static JPanel transparentVerticalPanel()
+	{
+		JPanel panel = verticalPanel();
+		panel.setOpaque(false);
 		return panel;
 	}
 
@@ -468,7 +494,7 @@ public class FederationPanel extends PluginPanel
 	{
 		BufferedImage img=new BufferedImage(16,16,BufferedImage.TYPE_INT_ARGB);
 		Graphics2D g=img.createGraphics();g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
-		g.setColor(new Color(205,35,45));g.fillOval(0,0,16,16);g.setColor(Color.WHITE);g.setFont(new Font("SansSerif",Font.BOLD,10));
+		g.setColor(new Color(205,35,45));g.fillOval(0,0,16,16);g.setColor(Color.WHITE);g.setFont(new Font("SansSerif",BOLD,10));
 		String n=Integer.toString(count);g.drawString(n,(16-g.getFontMetrics().stringWidth(n))/2,12);g.dispose();return new ImageIcon(img);
 	}
 	private void activityIcon(JButton button,Activity activity)
@@ -660,8 +686,8 @@ public class FederationPanel extends PluginPanel
 				+ "(live party state is shared with current party members only). "
 				+ "This confirmation is saved once per account. Continue?",
 			"LFG & Party Sharing",
-			JOptionPane.YES_NO_OPTION);
-		if (choice != JOptionPane.YES_OPTION)
+			YES_NO_OPTION);
+		if (choice != YES_OPTION)
 		{
 			return false;
 		}
@@ -1125,10 +1151,6 @@ public class FederationPanel extends PluginPanel
 		});
 	}
 
-	void setAttendanceActions(AttendanceStartAction start, Runnable stop, Runnable save)
-	{
-		setAttendanceActions(start, stop, save, null);
-	}
 
 	void setAttendanceActions(AttendanceStartAction start, Runnable stop, Runnable save,
 							  Runnable pause)
@@ -1148,10 +1170,6 @@ public class FederationPanel extends PluginPanel
 			attendanceArchiveScrollPosition = new Point(currentViewport.getViewPosition());
 	}
 
-	void attendanceArchivedAndReset(boolean returnToEvents)
-	{
-		attendanceArchivedAndReset(returnToEvents, 0);
-	}
 
 	void attendanceArchivedAndReset(boolean returnToEvents, int confirmedNumber)
 	{
@@ -1343,7 +1361,7 @@ public class FederationPanel extends PluginPanel
 						state.scope, state.chapter, item.getKey(), state.title, "",
 						state.trackerActive() ? "active" : "completed", state.location, started,
 						Instant.ofEpochSecond(max(effective, state.startsAt + 1)),
-						state.url));
+						state.url, "", 0, 0, 0, ""));
 				}
 			}
 			if (!discovered.isEmpty())
@@ -1785,11 +1803,7 @@ public class FederationPanel extends PluginPanel
 	void showAdminVerificationStatus(String message,
 									 BooleanSupplier stillAuthorized)
 	{
-		invokeLater(() -> {
-			if (!stillAuthorized.getAsBoolean() || !officerSettingsEligible || !verified)
-			{
-				return;
-			}
+		invokeWhen(() -> stillAuthorized.getAsBoolean() && officerSettingsEligible && verified, () -> {
 			adminVerificationStatus = message;
 			refresh();
 		});
@@ -1800,11 +1814,6 @@ public class FederationPanel extends PluginPanel
 		officerSettingsOpener = opener;
 	}
 
-	void setAdminPublishing(PublishAction action, BooleanSupplier authorized,
-							Runnable connect)
-	{
-		setAdminPublishing(action, authorized, authorized, connect);
-	}
 
 	void setAdminPublishing(PublishAction action,
 							BooleanSupplier announcementsAuthorized,
@@ -1928,7 +1937,7 @@ public class FederationPanel extends PluginPanel
 					publicNotes.add(notice);
 			communications = new EmpireCommunicationsClient.Snapshot(
 				communications.generatedAt, communications.sequence, communications.announcements,
-				publicNotes, communications.emergency);
+				publicNotes, communications.emergency, emptySet());
 			refreshIf(showingAnnouncements);
 		});
 	}
@@ -1998,9 +2007,7 @@ public class FederationPanel extends PluginPanel
 	void displayCommunications(EmpireCommunicationsClient.Snapshot news,
 							   BooleanSupplier stillCurrent)
 	{
-		invokeLater(() -> {
-			if (!stillCurrent.getAsBoolean())
-				return;
+		invokeWhen(stillCurrent, () -> {
 			long previous = communications == null ? -1 : communications.sequence;
 			boolean recovered = communicationsError != null;
 			communications = news;
@@ -2015,9 +2022,7 @@ public class FederationPanel extends PluginPanel
 	void displayWomAchievements(WomAchievementsClient.Snapshot feed,
 								BooleanSupplier stillCurrent)
 	{
-		invokeLater(() -> {
-			if (!stillCurrent.getAsBoolean())
-				return;
+		invokeWhen(stillCurrent, () -> {
 			womAchievements = feed;
 			womAchievementsError = null;
 			// Animate only the single persistent achievement card. Polling never
@@ -2028,9 +2033,7 @@ public class FederationPanel extends PluginPanel
 
 	void failWomAchievements(BooleanSupplier stillCurrent)
 	{
-		invokeLater(() -> {
-			if (!stillCurrent.getAsBoolean())
-				return;
+		invokeWhen(stillCurrent, () -> {
 			womAchievementsError = "Achievement updates temporarily unavailable";
 			womRotator.showUnavailable();
 		});
@@ -2038,9 +2041,7 @@ public class FederationPanel extends PluginPanel
 
 	void failCommunications(String error, BooleanSupplier stillCurrent)
 	{
-		invokeLater(() -> {
-			if (!stillCurrent.getAsBoolean())
-				return;
+		invokeWhen(stillCurrent, () -> {
 			communicationsError = error;
 			refreshIf(showingAnnouncements);
 		});
@@ -2048,9 +2049,7 @@ public class FederationPanel extends PluginPanel
 
 	void showPublishStatus(String message, BooleanSupplier stillCurrent)
 	{
-		invokeLater(() -> {
-			if (!stillCurrent.getAsBoolean() || !verified)
-				return;
+		invokeWhen(() -> stillCurrent.getAsBoolean() && verified, () -> {
 			publishStatus = message;
 			refreshIf(showingAdmin || showingAnnouncements);
 		});
@@ -2182,11 +2181,7 @@ public class FederationPanel extends PluginPanel
 
 	void rsvpResult(String message, BooleanSupplier stillAuthorized)
 	{
-		invokeLater(() -> {
-			if (!stillAuthorized.getAsBoolean() || !verified)
-			{
-				return;
-			}
+		invokeWhen(() -> stillAuthorized.getAsBoolean() && verified, () -> {
 			// A successful one-time Discord verification is reflected by
 			// permissions and the hidden Verify button; it is not an RSVP
 			// status, and a verbose confirmation crowds the Events page.
@@ -2244,11 +2239,7 @@ public class FederationPanel extends PluginPanel
 
 	void chapterEventsExpired(BooleanSupplier stillAuthorized)
 	{
-		invokeLater(() -> {
-			if (!stillAuthorized.getAsBoolean())
-			{
-				return;
-			}
+		invokeWhen(stillAuthorized, () -> {
 			clearChapterEventAccess();
 			chapterEventsError = "Discord verification is required again.";
 			// Role loss must reveal the single global verification entry point.
@@ -2314,11 +2305,7 @@ public class FederationPanel extends PluginPanel
 							  String authorizedChapter,
 							  BooleanSupplier stillAuthorized)
 	{
-		invokeLater(() -> {
-			if (!verified || !stillAuthorized.getAsBoolean())
-			{
-				return;
-			}
+		invokeWhen(() -> verified && stillAuthorized.getAsBoolean(), () -> {
 			boolean loadingFinished = chapterEventsLoading;
 			chapterEventsLoading = false;
 			chapterEventsError = null;
@@ -2340,11 +2327,7 @@ public class FederationPanel extends PluginPanel
 
 	void failChapterEvents(String reason, BooleanSupplier stillAuthorized)
 	{
-		invokeLater(() -> {
-			if (!verified || !stillAuthorized.getAsBoolean())
-			{
-				return;
-			}
+		invokeWhen(() -> verified && stillAuthorized.getAsBoolean(), () -> {
 			chapterEventsLoading = false;
 			chapterEventsError = reason;
 			refreshIf(showingEvents);
@@ -2388,22 +2371,13 @@ public class FederationPanel extends PluginPanel
 		eventsLoader.run();
 	}
 
-	void displayEvents(DiscordEventsClient.Snapshot snapshot,
-					   BooleanSupplier stillAuthorized)
-	{
-		displayEvents(snapshot, stillAuthorized, false);
-	}
 
 	/** Keep last-confirmed positive interest if the fresh private lookup failed. */
 	void displayEvents(DiscordEventsClient.Snapshot snapshot,
 					   BooleanSupplier stillAuthorized,
 					   boolean lookupTemporarilyUnavailable)
 	{
-		invokeLater(() -> {
-			if (!verified || !stillAuthorized.getAsBoolean())
-			{
-				return;
-			}
+		invokeWhen(() -> verified && stillAuthorized.getAsBoolean(), () -> {
 			boolean loadingFinished = eventsLoading;
 			DiscordEventsClient.Snapshot next = lookupTemporarilyUnavailable
 				? DiscordEventsClient.retainConfirmedEmpireInterest(snapshot, eventFeed)
@@ -2424,11 +2398,7 @@ public class FederationPanel extends PluginPanel
 
 	void failEvents(String error, BooleanSupplier stillAuthorized)
 	{
-		invokeLater(() -> {
-			if (!verified || !stillAuthorized.getAsBoolean())
-			{
-				return;
-			}
+		invokeWhen(() -> verified && stillAuthorized.getAsBoolean(), () -> {
 			eventsLoading = false;
 			eventsError = error;
 			refreshIf(showingEvents);
@@ -2466,14 +2436,19 @@ public class FederationPanel extends PluginPanel
 		{
 			return;
 		}
-		banDirectory = null;
-		banDirectoryCachedAt = 0;
-		cachedBanCounts = emptyMap();
-		sortedBanEntries = emptyList();
+		invalidateBanData();
 		banDirectoryError = null;
 		banDirectoryLoading = true;
 		refresh();
 		banDirectoryLoader.accept(force);
+	}
+
+	private void invalidateBanData()
+	{
+		banDirectory = null;
+		banDirectoryCachedAt = 0;
+		cachedBanCounts = emptyMap();
+		sortedBanEntries = emptyList();
 	}
 
 	/** Always clear private names before a new account may use this panel. */
@@ -2481,12 +2456,9 @@ public class FederationPanel extends PluginPanel
 	{
 		showingBans = false;
 		selectedBanChapter = null;
-		banDirectory = null;
-		banDirectoryCachedAt = 0;
+		invalidateBanData();
 		banDirectoryLoading = false;
 		banDirectoryError = null;
-		cachedBanCounts = emptyMap();
-		sortedBanEntries = emptyList();
 		banSearch.setText("");
 		banChapterSearch.setText("");
 	}
@@ -2494,11 +2466,7 @@ public class FederationPanel extends PluginPanel
 	void displayBanDirectory(FederationBanDirectoryClient.Snapshot snapshot,
 							 BooleanSupplier stillAuthorized)
 	{
-		invokeLater(() -> {
-			if (!verified || !officerSettingsEligible || !stillAuthorized.getAsBoolean())
-			{
-				return;
-			}
+		invokeWhen(() -> verified && officerSettingsEligible && stillAuthorized.getAsBoolean(), () -> {
 			banDirectory = snapshot;
 			Map<String, Integer> counts = new HashMap<>();
 			List<FederationBanDirectoryClient.Entry> sorted = new ArrayList<>(snapshot.entries);
@@ -2521,16 +2489,9 @@ public class FederationPanel extends PluginPanel
 
 	void failBanDirectory(String message, BooleanSupplier stillAuthorized)
 	{
-		invokeLater(() -> {
-			if (!verified || !officerSettingsEligible || !stillAuthorized.getAsBoolean())
-			{
-				return;
-			}
-			banDirectory = null;
-			banDirectoryCachedAt = 0;
+		invokeWhen(() -> verified && officerSettingsEligible && stillAuthorized.getAsBoolean(), () -> {
+			invalidateBanData();
 			banDirectoryLoading = false;
-			cachedBanCounts = emptyMap();
-			sortedBanEntries = emptyList();
 			banDirectoryError = message;
 			refresh();
 		});
@@ -2678,15 +2639,15 @@ public class FederationPanel extends PluginPanel
 		searchDebounceTimer.setRepeats(false);
 		setLayout(new BorderLayout(0, 7));
 		setBackground(STEEL);
-		content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
+		content.setLayout(new BoxLayout(content, Y_AXIS));
 		content.setBackground(STEEL);
-		add(content, BorderLayout.CENTER);
+		add(content, CENTER);
 		status.setForeground(MUTED);
 		status.setBackground(STEEL);
 		status.setBorder(createCompoundBorder(
 			createMatteBorder(1, 0, 0, 0, GOLD_EDGE),
 			createEmptyBorder(4, 6, 3, 4)));
-		add(status, BorderLayout.SOUTH);
+		add(status, SOUTH);
 		DocumentListener refreshOnSearch = documentChanges(this::queueSearchRefresh);
 		globalSearch.setName("holyEmpireGlobalSearch");
 		globalSearch.putClientProperty("JTextField.placeholderText", "Search player names");
@@ -2711,9 +2672,9 @@ public class FederationPanel extends PluginPanel
 		styleSearch(pointsSearchField);
 		pointsSearchTimer.setRepeats(false);
 		pointsSearchField.getDocument().addDocumentListener(documentChanges(pointsSearchTimer::restart));
-		pointsMembersBox.setLayout(new BoxLayout(pointsMembersBox, BoxLayout.Y_AXIS));
+		pointsMembersBox.setLayout(new BoxLayout(pointsMembersBox, Y_AXIS));
 		pointsMembersBox.setOpaque(false);
-		pointsMembersBox.setAlignmentX(Component.LEFT_ALIGNMENT);
+		pointsMembersBox.setAlignmentX(LEFT_ALIGNMENT);
 		styleSearch(broadcastTitle);
 		styleSearch(announcementTitle);
 		styleSearch(announcementLink);
@@ -2747,7 +2708,7 @@ public class FederationPanel extends PluginPanel
 		JPanel empireBanner = HolyEmpireTheme.banner(empireName, "For the Emperor!", false);
 		// Increase only the permanent Empire brand, not shared banner styles
 		// used for the Ban List or restricted-member screens.
-		font(empireName, Font.BOLD, 20f);
+		font(empireName, BOLD, 20f);
 		fitWidth(empireName);
 		empireBanner.setName("holyEmpireBrandHeader");
 		top.add(empireBanner);
@@ -2771,7 +2732,7 @@ public class FederationPanel extends PluginPanel
 			group.add(tab);
 		}
 		adminSections.setOpaque(false);
-		adminSections.setLayout(new BoxLayout(adminSections, BoxLayout.Y_AXIS));
+		adminSections.setLayout(new BoxLayout(adminSections, Y_AXIS));
 		adminSections.setName("holyEmpireAdminSubtabs");
 		adminBroadcastsTab.setName("holyEmpireAdminBroadcastsSubtab");
 		adminAnnouncementsTab.setName("holyEmpireAdminAnnouncementsSubtab");
@@ -2971,10 +2932,7 @@ public class FederationPanel extends PluginPanel
 			}
 			if (banDirectory != null && !banCacheFresh())
 			{
-				banDirectory = null;
-				banDirectoryCachedAt = 0;
-				cachedBanCounts = emptyMap();
-				sortedBanEntries = emptyList();
+				invalidateBanData();
 				if (verified && officerSettingsEligible )
 				{
 					requestBanDirectory(false);
@@ -3165,7 +3123,7 @@ public class FederationPanel extends PluginPanel
 		});
 		chapter.add(back);
 		chapterTitle.setAlignmentX(LEFT_ALIGNMENT);
-		font(chapterTitle, Font.BOLD, 15f);
+		font(chapterTitle, BOLD, 15f);
 		chapterTitle.setForeground(GOLD);
 		chapterTitle.setBorder(createCompoundBorder(
 			createMatteBorder(0, 0, 1, 0, GOLD_EDGE),
@@ -3192,7 +3150,7 @@ public class FederationPanel extends PluginPanel
 		});
 		chapterBans.add(backBans);
 		banChapterTitle.setAlignmentX(LEFT_ALIGNMENT);
-		font(banChapterTitle, Font.BOLD, 17f);
+		font(banChapterTitle, BOLD, 17f);
 		banChapterTitle.setForeground(GOLD);
 		banChapterTitle.setBorder(createCompoundBorder(
 			createMatteBorder(0, 0, 1, 0, HolyEmpireTheme.CRIMSON_EDGE),
@@ -3229,11 +3187,7 @@ public class FederationPanel extends PluginPanel
 
 	private void showUnavailableState(String message, boolean deniedState, BooleanSupplier stillCurrent)
 	{
-		invokeLater(() -> {
-			if (!stillCurrent.getAsBoolean())
-			{
-				return;
-			}
+		invokeWhen(stillCurrent, () -> {
 			verified = false;
 			provisionalMember = false;
 			denied = deniedState;
@@ -3287,11 +3241,7 @@ public class FederationPanel extends PluginPanel
 				BooleanSupplier stillAuthorized, Set<String> publicWarningHashes)
 	{
 		Set<String> safeHashes = Collections.unmodifiableSet(new HashSet<>(publicWarningHashes));
-		invokeLater(() -> {
-			if (!stillAuthorized.getAsBoolean())
-			{
-				return;
-			}
+		invokeWhen(stillAuthorized, () -> {
 			verified = true;
 			provisionalMember = false;
 			denied = false;
@@ -3316,9 +3266,7 @@ public class FederationPanel extends PluginPanel
 	 */
 	void showProvisionalMember(BooleanSupplier stillCurrent)
 	{
-		invokeLater(() -> {
-			if (!stillCurrent.getAsBoolean())
-				return;
+		invokeWhen(stillCurrent, () -> {
 			verified = true;
 			provisionalMember = true;
 			denied = false;
@@ -3426,9 +3374,9 @@ public class FederationPanel extends PluginPanel
 	private JTextArea wrappedCardHeader(String text)
 	{
 		JTextArea area = wrappedTextArea(text);
-		font(area, Font.BOLD, 12f);
+		font(area, BOLD, 12f);
 		area.setForeground(TEXT);
-		area.setAlignmentX(Component.LEFT_ALIGNMENT);
+		area.setAlignmentX(LEFT_ALIGNMENT);
 		area.setBorder(createEmptyBorder(0, 0, 2, 0));
 		fullWidth(area, 60);
 		return area;
@@ -3452,7 +3400,7 @@ public class FederationPanel extends PluginPanel
 	private void heading(String text, int size)
 	{
 		JLabel label = plainLabel(text);
-		font(label, Font.BOLD, (float)size);
+		font(label, BOLD, (float)size);
 		HolyEmpireTheme.styleSection(label);
 		label.setBorder(createEmptyBorder(8, 3, 5, 3));
 		addAligned(label);
@@ -3462,7 +3410,7 @@ public class FederationPanel extends PluginPanel
 	private void centeredHeading(String text, int size, String name)
 	{
 		JLabel label = named(plainLabel(text), name);
-		font(label, Font.BOLD, (float)size);
+		font(label, BOLD, (float)size);
 		HolyEmpireTheme.styleSection(label);
 		label.setBorder(createEmptyBorder(8, 3, 5, 3));
 		label.setHorizontalAlignment(SwingConstants.CENTER);
@@ -3498,7 +3446,7 @@ public class FederationPanel extends PluginPanel
 			}
 		}
 		JLabel rsn = plainLabel(name);
-		font(rsn, Font.BOLD);
+		font(rsn, BOLD);
 		rsn.setForeground(HolyEmpireRankDisplay.isEmperor(name) ? HolyEmpireRankDisplay.GOLD
 																: TEXT);
 		rsn.setAlignmentX(LEFT_ALIGNMENT);
@@ -3561,7 +3509,7 @@ public class FederationPanel extends PluginPanel
 		if (denied)
 		{
 			JTextArea notice = named(readOnlyWrappedArea(DENIAL_MESSAGE), "holyEmpireAccessDenied");
-			font(notice, Font.BOLD, 14f);
+			font(notice, BOLD, 14f);
 			notice.setBorder(createEmptyBorder(18, 7, 16, 7));
 			addAligned(notice, 120);
 			// One Join button, shared behavior with the member navigation.
@@ -3654,14 +3602,14 @@ public class FederationPanel extends PluginPanel
 	private void showLfg()
 	{
 		visibleQueue = selectedLfgActivity;
-		JLabel lfgHeader = styledLabel(new JLabel("Looking for Group", SwingConstants.CENTER), Font.BOLD, 20f, GOLD);
+		JLabel lfgHeader = styledLabel(new JLabel("Looking for Group", SwingConstants.CENTER), BOLD, 20f, GOLD);
 		addAligned(lfgHeader, 30);
 		if (partySnapshot != null && partySnapshot.totalPendingCount() > 0)
 		{
 			JButton pendingBtn = button("Pending Invitations", false);
 			pendingBtn.setIcon(inviteBadge(partySnapshot.totalPendingCount()));
 			pendingBtn.setIconTextGap(6);
-			pendingBtn.setAlignmentX(Component.LEFT_ALIGNMENT);
+			pendingBtn.setAlignmentX(LEFT_ALIGNMENT);
 			fullWidth(pendingBtn, 34);
 			pendingBtn.addActionListener(e -> partyTab.doClick());
 			addAligned(pendingBtn);
@@ -3751,8 +3699,8 @@ public class FederationPanel extends PluginPanel
 		Activity curActivity = HolyEmpireLfgClient.activity(activityId);
 		JPanel actHeaderRow = transparentPanel(new BorderLayout(4, 0));
 		actHeaderRow.setBorder(createEmptyBorder(4, 0, 4, 0));
-		JLabel actTitle = styledLabel(plainLabel(curActivity != null ? curActivity.title : activityId), Font.BOLD, 15f, GOLD);
-		actHeaderRow.add(actTitle, BorderLayout.CENTER);
+		JLabel actTitle = styledLabel(plainLabel(curActivity != null ? curActivity.title : activityId), BOLD, 15f, GOLD);
+		actHeaderRow.add(actTitle, CENTER);
 		boolean watching = watchedLfgActivities.contains(activityId);
 		JButton bellBtn = button("", watching);
 		bellBtn.setIcon(bellIcon(watching));
@@ -3765,7 +3713,7 @@ public class FederationPanel extends PluginPanel
 				lfgWatchAction.accept(activityId);
 			}
 		});
-		actHeaderRow.add(bellBtn, BorderLayout.EAST);
+		actHeaderRow.add(bellBtn, EAST);
 		addAligned(actHeaderRow, 34);
 
 		boolean ready = lfgSessionReady.getAsBoolean();
@@ -3774,12 +3722,12 @@ public class FederationPanel extends PluginPanel
 		if (isQuest)
 		{
 			JPanel gangRow = transparentPanel(new BorderLayout(4, 0));
-			JLabel gangLbl = styledLabel(plainLabel("Gang:"), Font.BOLD, 12f, SILVER);
-			gangRow.add(gangLbl, BorderLayout.WEST);
+			JLabel gangLbl = styledLabel(plainLabel("Gang:"), BOLD, 12f, SILVER);
+			gangRow.add(gangLbl, WEST);
 			if (!detectedQuestGang.isEmpty())
 			{
-				JLabel detectedLbl = styledLabel(plainLabel(detectedQuestGang + " (Detected)"), Font.BOLD, 12f, GOLD);
-				gangRow.add(detectedLbl, BorderLayout.CENTER);
+				JLabel detectedLbl = styledLabel(plainLabel(detectedQuestGang + " (Detected)"), BOLD, 12f, GOLD);
+				gangRow.add(detectedLbl, CENTER);
 			}
 			else
 			{
@@ -3792,7 +3740,7 @@ public class FederationPanel extends PluginPanel
 					manualQuestGang = idx == 1 ? "Black Arm Gang" : idx == 2 ? "Phoenix Gang" : "";
 					refresh();
 				});
-				gangRow.add(gangBox, BorderLayout.CENTER);
+				gangRow.add(gangBox, CENTER);
 			}
 			addAligned(gangRow, 28);
 			gap(4);
@@ -3834,8 +3782,8 @@ public class FederationPanel extends PluginPanel
 			reqBox.setBorder(paddedBorder(new Color(215, 68, 68), 1, 5, 7, 5, 7));
 			JTextArea reqText = readableText(reqBlock);
 			reqText.setForeground(new Color(255, 110, 110));
-			font(reqText, Font.BOLD, 14f);
-			reqBox.add(reqText, BorderLayout.CENTER);
+			font(reqText, BOLD, 14f);
+			reqBox.add(reqText, CENTER);
 			fullWidth(reqBox, 320);
 			gap(4);
 			addAligned(reqBox);
@@ -3862,8 +3810,8 @@ public class FederationPanel extends PluginPanel
 				errBox.setBorder(paddedBorder(new Color(215, 68, 68), 1, 6, 7, 6, 7));
 				JTextArea errText = readableText(lfgStatus);
 				errText.setForeground(new Color(255, 110, 110));
-				font(errText, Font.BOLD, 12f);
-				errBox.add(errText, BorderLayout.CENTER);
+				font(errText, BOLD, 12f);
+				errBox.add(errText, CENTER);
 				fullWidth(errBox, 120);
 				gap(4);
 				addAligned(errBox);
@@ -3892,25 +3840,25 @@ public class FederationPanel extends PluginPanel
 			for (HolyEmpireLfgClient.ActiveParty ap : lfgSnapshot.parties)
 			{
 				JPanel pCard = verticalCard(paddedBorder(GOLD_EDGE, 1, 6, 7, 6, 7));
-				JLabel pTitle = leftLabel(plainLabel(ap.leader + "'s Party (" + ap.members.size() + ")"), Font.BOLD, 13f, GOLD);
+				JLabel pTitle = leftLabel(plainLabel(ap.leader + "'s Party (" + ap.members.size() + ")"), BOLD, 13f, GOLD);
 				pCard.add(pTitle);
 				pCard.add(createVerticalStrut(3));
 				for (HolyEmpireLfgClient.PartyMemberSummary pm : ap.members)
 				{
 					JPanel mRow = leftPanel(new BorderLayout(4, 0));
 					JLabel mName = styledLabel(plainLabel(pm.name + (pm.leader ? " ★" : "")), 12f, TEXT);
-					mRow.add(mName, BorderLayout.CENTER);
+					mRow.add(mName, CENTER);
 					if (lfgSnapshot.activity.combat)
 					{
-						JLabel stat = styledLabel(new JLabel(pm.combat != null ? "CB " + pm.combat : "CB —"), Font.BOLD, 12f, GOLD);
-						mRow.add(stat, BorderLayout.EAST);
+						JLabel stat = styledLabel(new JLabel(pm.combat != null ? "CB " + pm.combat : "CB —"), BOLD, 12f, GOLD);
+						mRow.add(stat, EAST);
 					}
 					else if (primarySkillEnum != null)
 					{
 						JLabel stat = styledLabel(new JLabel(pm.primarySkill != null ? Integer.toString(pm.primarySkill) : "—",
-							new ImageIcon(lfgIcons.getSkillImage(primarySkillEnum, true)), SwingConstants.RIGHT), Font.BOLD, 12f, GOLD);
+							new ImageIcon(lfgIcons.getSkillImage(primarySkillEnum, true)), SwingConstants.RIGHT), BOLD, 12f, GOLD);
 						stat.setToolTipText(primarySkillName);
-						mRow.add(stat, BorderLayout.EAST);
+						mRow.add(stat, EAST);
 					}
 					pCard.add(mRow);
 				}
@@ -3919,7 +3867,7 @@ public class FederationPanel extends PluginPanel
 					pCard.add(createVerticalStrut(5));
 					JButton reqBtn = button(ap.requested ? "Request Sent" : "Request to Join", false);
 					reqBtn.setEnabled(!ap.requested);
-					reqBtn.setAlignmentX(Component.LEFT_ALIGNMENT);
+					reqBtn.setAlignmentX(LEFT_ALIGNMENT);
 					fullWidth(reqBtn, 28);
 					reqBtn.addActionListener(e -> {
 						reqBtn.setEnabled(false);
@@ -3940,15 +3888,15 @@ public class FederationPanel extends PluginPanel
 		{
 			JPanel card = verticalCard(paddedBorder(SILVER, 1, 7, 7, 7, 7));
 			JPanel top = transparentPanel(new BorderLayout(4, 0));
-			JLabel name = styledLabel(plainLabel(member.rsn + (member.mine ? " (You)" : "")), Font.BOLD, 15f, TEXT);
-			top.add(name, BorderLayout.CENTER);
+			JLabel name = styledLabel(plainLabel(member.rsn + (member.mine ? " (You)" : "")), BOLD, 15f, TEXT);
+			top.add(name, CENTER);
 			if (lfgSnapshot.activity.combat && member.combatLevel != null)
 			{
-				JLabel cb = styledLabel(new JLabel("CB " + member.combatLevel), Font.BOLD, 14f, GOLD);
+				JLabel cb = styledLabel(new JLabel("CB " + member.combatLevel), BOLD, 14f, GOLD);
 				cb.setToolTipText("Combat level");
-				top.add(cb, BorderLayout.EAST);
+				top.add(cb, EAST);
 			}
-			top.setAlignmentX(Component.LEFT_ALIGNMENT);
+			top.setAlignmentX(LEFT_ALIGNMENT);
 			card.add(top);
 			JLabel chapter = leftLabel(plainLabel(member.chapter), 13f, SILVER);
 			card.add(chapter);
@@ -3957,7 +3905,7 @@ public class FederationPanel extends PluginPanel
 				if (!member.gang.isEmpty())
 				{
 					card.add(createVerticalStrut(4));
-					JLabel gangBadge = leftLabel(plainLabel("Gang: " + member.gang), Font.BOLD, 13f, "Phoenix Gang".equals(member.gang) ? new Color(255, 165, 70) : new Color(170, 195, 255));
+					JLabel gangBadge = leftLabel(plainLabel("Gang: " + member.gang), BOLD, 13f, "Phoenix Gang".equals(member.gang) ? new Color(255, 165, 70) : new Color(170, 195, 255));
 					card.add(gangBadge);
 				}
 			}
@@ -3971,25 +3919,25 @@ public class FederationPanel extends PluginPanel
 					if (level == null) continue;
 					Skill gameSkill = Skill.valueOf(skill.toUpperCase(Locale.ROOT));
 					JLabel stat = styledLabel(new JLabel(Integer.toString(level),
-						new ImageIcon(lfgIcons.getSkillImage(gameSkill, true)), SwingConstants.LEFT), Font.BOLD, 14f, TEXT);
+						new ImageIcon(lfgIcons.getSkillImage(gameSkill, true)), SwingConstants.LEFT), BOLD, 14f, TEXT);
 					stat.setToolTipText(skill + " " + level);
 					skills.add(stat);
 				}
-				skills.setAlignmentX(Component.LEFT_ALIGNMENT);
+				skills.setAlignmentX(LEFT_ALIGNMENT);
 				card.add(skills);
 			}
 			if (lfgSnapshot.activity.raid)
 			{
 				card.add(createVerticalStrut(5));
-				JLabel kcHeader = leftLabel(new JLabel("# of Completions:"), Font.BOLD, 12f, SILVER);
+				JLabel kcHeader = leftLabel(new JLabel("# of Completions:"), BOLD, 12f, SILVER);
 				card.add(kcHeader);
 				for (String mode : lfgSnapshot.activity.modes())
 				{
 					String label = "cm".equals(mode) ? "CM" : Character.toUpperCase(mode.charAt(0)) + mode.substring(1);
 					Integer count = member.raidModes.get(mode);
-					JLabel row = styledLabel(new JLabel(label + " - " + (count == null ? "—" : String.format(Locale.US, "%,d", count))), Font.BOLD, 13f, GOLD);
+					JLabel row = styledLabel(new JLabel(label + " - " + (count == null ? "—" : String.format(Locale.US, "%,d", count))), BOLD, 13f, GOLD);
 					row.setToolTipText("Collection Log where available, otherwise ranked Hiscores. Dash means unavailable, not zero.");
-					row.setAlignmentX(Component.LEFT_ALIGNMENT);
+					row.setAlignmentX(LEFT_ALIGNMENT);
 					card.add(row);
 				}
 			}
@@ -4014,7 +3962,7 @@ public class FederationPanel extends PluginPanel
 	private JButton partyButton(String label, Runnable action)
 	{
 		JButton button = button(label, false);
-		button.setAlignmentX(Component.LEFT_ALIGNMENT);
+		button.setAlignmentX(LEFT_ALIGNMENT);
 		button.addActionListener(e -> action.run());
 		return button;
 	}
@@ -4023,6 +3971,15 @@ public class FederationPanel extends PluginPanel
 	{
 		JPanel row = leftPanel(new GridLayout(1, 0, 3, 0));
 		return row;
+	}
+
+	private void promptPartyCode()
+	{
+		String code = JOptionPane.showInputDialog(this, "Enter five-digit party code", "Join Party", PLAIN_MESSAGE);
+		if (code != null && !code.trim().isEmpty())
+		{
+			partyCommand("join", code.trim(), "");
+		}
 	}
 
 	private void showGuestPartySection()
@@ -4041,13 +3998,7 @@ public class FederationPanel extends PluginPanel
 		if (snap == null || !snap.inParty())
 		{
 			addAligned(readableText("Have a party code from a Holy Empire member? Join as a Guest below."));
-			JButton joinBtn = partyButton("Join Party by Code", () -> {
-				String code = JOptionPane.showInputDialog(this, "Enter five-digit party code", "Join Party", JOptionPane.PLAIN_MESSAGE);
-				if (code != null && !code.trim().isEmpty())
-				{
-					partyCommand("join", code.trim(), "");
-				}
-			});
+			JButton joinBtn = partyButton("Join Party by Code", this::promptPartyCode);
 			JPanel btnRow = transparentPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
 			btnRow.add(joinBtn);
 			addAligned(btnRow, joinBtn.getPreferredSize().height + 6);
@@ -4068,7 +4019,7 @@ public class FederationPanel extends PluginPanel
 				{
 					Skill gameSkill = Skill.valueOf(entry.getKey().toUpperCase(Locale.ROOT));
 					JLabel stat = styledLabel(new JLabel(Integer.toString(entry.getValue()),
-						new ImageIcon(lfgIcons.getSkillImage(gameSkill, true)), SwingConstants.LEFT), Font.BOLD, 12f, TEXT);
+						new ImageIcon(lfgIcons.getSkillImage(gameSkill, true)), SwingConstants.LEFT), BOLD, 12f, TEXT);
 					stat.setToolTipText(entry.getKey());
 					skGrid.add(stat);
 				}
@@ -4089,7 +4040,7 @@ public class FederationPanel extends PluginPanel
 		setStatus("Current party members", (snap == null ? 0 : snap.members.size()) + " party members");
 		if (snap != null && snap.totalPendingCount() > 0)
 		{
-			JLabel invHeader = styledLabel(new JLabel("Pending Invitations", inviteBadge(snap.totalPendingCount()), SwingConstants.LEFT), Font.BOLD, 14f, GOLD);
+			JLabel invHeader = styledLabel(new JLabel("Pending Invitations", inviteBadge(snap.totalPendingCount()), SwingConstants.LEFT), BOLD, 14f, GOLD);
 			invHeader.setIconTextGap(6);
 			addAligned(invHeader);
 			for (Person invite : snap.invites)
@@ -4116,7 +4067,7 @@ public class FederationPanel extends PluginPanel
 				reqCard.add(wrappedCardHeader(req.name + " requested to join" + forAct));
 				if (req.combat > 0)
 				{
-					JLabel cb = leftLabel(plainLabel("Combat Level: " + req.combat), Font.BOLD, 11f, GOLD);
+					JLabel cb = leftLabel(plainLabel("Combat Level: " + req.combat), BOLD, 11f, GOLD);
 					reqCard.add(cb);
 				}
 				addPartySkillGrid(reqCard, req.skills);
@@ -4131,8 +4082,8 @@ public class FederationPanel extends PluginPanel
 					JTextArea warnNote = readableText(
 						"Warning: Does not meet requirements (" + req.requirementWarning + ")");
 					warnNote.setForeground(new Color(255, 110, 110));
-					font(warnNote, Font.BOLD, 11f);
-					warnNote.setAlignmentX(Component.LEFT_ALIGNMENT);
+					font(warnNote, BOLD, 11f);
+					warnNote.setAlignmentX(LEFT_ALIGNMENT);
 					reqCard.add(warnNote);
 				}
 				addAlignedFitted(reqCard);
@@ -4152,13 +4103,7 @@ public class FederationPanel extends PluginPanel
 		{
 			JPanel controls = partyRow();
 			controls.add(partyButton("Create Party", () -> partyCommand("create", "", "")));
-			controls.add(partyButton("Join by Code", () -> {
-				String code = JOptionPane.showInputDialog(this, "Enter five-digit party code", "Join Party", JOptionPane.PLAIN_MESSAGE);
-				if (code != null && !code.trim().isEmpty())
-				{
-					partyCommand("join", code.trim(), "");
-				}
-			}));
+			controls.add(partyButton("Join by Code", this::promptPartyCode));
 			addAligned(controls);
 		}
 		else
@@ -4173,7 +4118,7 @@ public class FederationPanel extends PluginPanel
 		{
 			partyChatViewedAction.run();
 		}
-		JLabel code = styledLabel(plainLabel("Code: " + snap.code), Font.BOLD, 14f, GOLD);
+		JLabel code = styledLabel(plainLabel("Code: " + snap.code), BOLD, 14f, GOLD);
 		addAligned(code);
 		JPanel controls = partyRow();
 		controls.add(partyButton("Copy Code", () -> {
@@ -4195,8 +4140,8 @@ public class FederationPanel extends PluginPanel
 		{
 			gap(4);
 			JPanel actRow = transparentPanel(new BorderLayout(4, 0));
-			JLabel actLbl = styledLabel(plainLabel("Activity:"), Font.BOLD, 11f, SILVER);
-			actRow.add(actLbl, BorderLayout.WEST);
+			JLabel actLbl = styledLabel(plainLabel("Activity:"), BOLD, 11f, SILVER);
+			actRow.add(actLbl, WEST);
 			List<String> ids = new ArrayList<>();
 			List<String> labels = new ArrayList<>();
 			ids.add("");
@@ -4225,7 +4170,7 @@ public class FederationPanel extends PluginPanel
 					}
 				});
 			}
-			actRow.add(actBox, BorderLayout.CENTER);
+			actRow.add(actBox, CENTER);
 			addAligned(actRow, 28);
 		}
 		gap(4);
@@ -4263,7 +4208,7 @@ public class FederationPanel extends PluginPanel
 			if (bar != null) bar.setValue(bar.getMaximum());
 		});
 		JPanel send = transparentPanel(new BorderLayout(3, 0));
-		send.add(partyChatInput, BorderLayout.CENTER);
+		send.add(partyChatInput, CENTER);
 		Runnable sendMessage = () -> {
 			String msg = partyChatInput.getText().trim();
 			if (!msg.isEmpty() && msg.length() <= 300)
@@ -4276,7 +4221,7 @@ public class FederationPanel extends PluginPanel
 			partyChatInput.removeActionListener(listener);
 		}
 		partyChatInput.addActionListener(e -> sendMessage.run());
-		send.add(partyButton("Send", sendMessage), BorderLayout.EAST);
+		send.add(partyButton("Send", sendMessage), EAST);
 		addAligned(send);
 	}
 
@@ -4310,7 +4255,7 @@ public class FederationPanel extends PluginPanel
 		JPanel banner = verticalPanel();
 		banner.setBackground(STEEL);
 		banner.setBorder(createEmptyBorder(6, 6, 6, 6));
-		banner.setAlignmentX(Component.LEFT_ALIGNMENT);
+		banner.setAlignmentX(LEFT_ALIGNMENT);
 		banner.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 		banner.addMouseListener(new java.awt.event.MouseAdapter()
 		{
@@ -4337,22 +4282,22 @@ public class FederationPanel extends PluginPanel
 		iconBox.setOpaque(false);
 		iconBox.setBorder(null);
 		iconBox.setToolTipText(person.chapter);
-		headerRow.add(iconBox, BorderLayout.WEST);
+		headerRow.add(iconBox, WEST);
 
 		JPanel identity = verticalPanel();
 		identity.setOpaque(false);
 		int combat = person.state.has("combat") ? person.state.get("combat").getAsInt() : 0;
 		String nameText = person.name + (combat > 0 ? " (level-" + combat + ")" : "") + (person.leader ? " ★" : "");
-		JLabel nameLabel = leftLabel(plainLabel(nameText), Font.BOLD, 12f, TEXT);
+		JLabel nameLabel = leftLabel(plainLabel(nameText), BOLD, 12f, TEXT);
 		identity.add(nameLabel);
 		String worldText = person.state.has("world") ? "World " + person.state.get("world").getAsInt() : "World —";
 		JLabel subLabel = leftLabel(plainLabel(worldText + " · " + person.chapter), 11f, "Guest".equals(person.chapter) ? new Color(180, 195, 220) : SILVER);
 		identity.add(subLabel);
-		headerRow.add(identity, BorderLayout.CENTER);
+		headerRow.add(identity, CENTER);
 
 		JPanel rightCol = verticalPanel();
 		rightCol.setOpaque(false);
-		JLabel chevron = styledLabel(new JLabel(collapsed ? "▾" : "▴", SwingConstants.RIGHT), Font.BOLD, 13f, SILVER);
+		JLabel chevron = styledLabel(new JLabel(collapsed ? "▾" : "▴", SwingConstants.RIGHT), BOLD, 13f, SILVER);
 		chevron.setAlignmentX(Component.RIGHT_ALIGNMENT);
 		rightCol.add(chevron);
 		if (person.state.size() > 0)
@@ -4366,7 +4311,7 @@ public class FederationPanel extends PluginPanel
 			applyCachedSprite(sbIcon, sbSprite, 18);
 			rightCol.add(sbIcon);
 		}
-		headerRow.add(rightCol, BorderLayout.EAST);
+		headerRow.add(rightCol, EAST);
 		banner.add(headerRow);
 
 		// Single horizontal 4-stat bar: Hitpoints | Prayer | Special Attack | Run Energy
@@ -4391,7 +4336,7 @@ public class FederationPanel extends PluginPanel
 			JPanel tabBar = new JPanel(new GridLayout(1, 4, 4, 0));
 			tabBar.setBackground(PANEL);
 			tabBar.setBorder(createEmptyBorder(4, 6, 4, 6));
-			tabBar.setAlignmentX(Component.LEFT_ALIGNMENT);
+			tabBar.setAlignmentX(LEFT_ALIGNMENT);
 			String[] tabNames = {"Inventory", "Equipment", "Prayers", "Skills"};
 			int[] tabSprites = {
 				SpriteID.TAB_INVENTORY,
@@ -4422,20 +4367,20 @@ public class FederationPanel extends PluginPanel
 			card.add(tabBar);
 
 			JPanel body = buildPartyTabContent(person, activeTab);
-			body.setAlignmentX(Component.LEFT_ALIGNMENT);
+			body.setAlignmentX(LEFT_ALIGNMENT);
 			card.add(body);
 
 			if (!person.mine && viewerIsLeader)
 			{
 				JPanel footer = transparentPanel(new BorderLayout());
 				footer.setBorder(createEmptyBorder(2, 6, 6, 6));
-				footer.setAlignmentX(Component.LEFT_ALIGNMENT);
+				footer.setAlignmentX(LEFT_ALIGNMENT);
 				footer.add(partyButton("Remove", () -> {
-					if (JOptionPane.showConfirmDialog(this, "Remove " + person.name + " from the party?", "Remove member", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION)
+					if (JOptionPane.showConfirmDialog(this, "Remove " + person.name + " from the party?", "Remove member", YES_NO_OPTION) == YES_OPTION)
 					{
 						partyCommand("kick", person.id, "");
 					}
-				}), BorderLayout.CENTER);
+				}), CENTER);
 				card.add(footer);
 			}
 		}
@@ -4634,13 +4579,20 @@ public class FederationPanel extends PluginPanel
 		return tile;
 	}
 
+	private static void stylePartyEquipmentPanel(JPanel panel, int top, int left, int bottom, int right)
+	{
+		panel.setOpaque(true);
+		panel.setBackground(OSRS_BAG_BG);
+		panel.setBorder(paddedBorder(SILVER_EDGE, 1, top, left, bottom, right));
+	}
+
 	private JPanel buildPartyTabContent(Person person, int tabIndex)
 	{
 		JPanel wrapper = transparentPanel(new BorderLayout());
 		wrapper.setBorder(createEmptyBorder(2, 6, 6, 6));
 		if (person.state.size() == 0)
 		{
-			wrapper.add(readableText("Waiting for player status..."), BorderLayout.CENTER);
+			wrapper.add(readableText("Waiting for player status..."), CENTER);
 			return wrapper;
 		}
 
@@ -4648,15 +4600,13 @@ public class FederationPanel extends PluginPanel
 		{
 			// Combined Inventory panel matching Hub Party Panel
 			JPanel grid = new JPanel(new GridLayout(7, 4, 0, 0));
-			grid.setOpaque(true);
-			grid.setBackground(OSRS_BAG_BG);
-			grid.setBorder(paddedBorder(SILVER_EDGE, 1, 4, 4, 4, 4));
+			stylePartyEquipmentPanel(grid, 4, 4, 4, 4);
 			JsonArray slots = person.state.has("inventory") ? person.state.getAsJsonArray("inventory") : new JsonArray();
 			for (int i = 0; i < 28; i++)
 			{
 				grid.add(partyInventorySlot(slots, i));
 			}
-			wrapper.add(grid, BorderLayout.CENTER);
+			wrapper.add(grid, CENTER);
 		}
 		else if (tabIndex == 1)
 		{
@@ -4697,9 +4647,7 @@ public class FederationPanel extends PluginPanel
 					g2.dispose();
 				}
 			};
-			grid.setOpaque(true);
-			grid.setBackground(OSRS_BAG_BG);
-			grid.setBorder(paddedBorder(SILVER_EDGE, 1, 10, 18, 10, 18));
+			stylePartyEquipmentPanel(grid, 10, 18, 10, 18);
 			JsonArray slots = person.state.has("equipment") ? person.state.getAsJsonArray("equipment") : new JsonArray();
 			String[] layout = {"", "HEAD", "", "CAPE", "AMULET", "AMMO", "WEAPON", "BODY", "SHIELD", "", "LEGS", "", "GLOVES", "BOOTS", "RING"};
 			for (String slot : layout)
@@ -4713,15 +4661,13 @@ public class FederationPanel extends PluginPanel
 				String niceName = slot.substring(0, 1) + slot.substring(1).toLowerCase(Locale.ROOT);
 				grid.add(partyEquipmentSlot(slots, e.getSlotIdx(), niceName, equipmentPlaceholderSprite(slot)));
 			}
-			wrapper.add(grid, BorderLayout.CENTER);
+			wrapper.add(grid, CENTER);
 		}
 		else if (tabIndex == 2)
 		{
 			// Prayers: OSRS_BAG_BG 5-column prayer book + bottom Prayer orb current/base footer
 			JPanel box = new JPanel(new BorderLayout(0, 4));
-			box.setOpaque(true);
-			box.setBackground(OSRS_BAG_BG);
-			box.setBorder(paddedBorder(SILVER_EDGE, 1, 6, 4, 6, 4));
+			stylePartyEquipmentPanel(box, 6, 4, 6, 4);
 			JPanel grid = transparentPanel(new GridLayout(0, 5, 2, 2));
 			Set<String> active = new HashSet<>();
 			if (person.state.has("prayers"))
@@ -4771,22 +4717,20 @@ public class FederationPanel extends PluginPanel
 				}
 				grid.add(cell);
 			}
-			box.add(grid, BorderLayout.CENTER);
+			box.add(grid, CENTER);
 			JLabel prayFooter = new JLabel(prayerBoost + "/" + prayerReal, SwingConstants.CENTER);
 			prayFooter.setFont(FontManager.getRunescapeSmallFont());
 			prayFooter.setForeground(OSRS_YELLOW);
 			prayFooter.setToolTipText("Prayer");
 			applyCachedSprite(prayFooter, SpriteID.MINIMAP_ORB_PRAYER_ICON, 16);
-			box.add(prayFooter, BorderLayout.SOUTH);
-			wrapper.add(box, BorderLayout.CENTER);
+			box.add(prayFooter, SOUTH);
+			wrapper.add(box, CENTER);
 		}
 		else
 		{
 			// Skills: Hub Party Panel OSRS 3-column split-tile grid + full-width black Total level bar
 			JPanel box = new JPanel(new BorderLayout(0, 4));
-			box.setOpaque(true);
-			box.setBackground(OSRS_BAG_BG);
-			box.setBorder(paddedBorder(SILVER_EDGE, 1, 4, 4, 4, 4));
+			stylePartyEquipmentPanel(box, 4, 4, 4, 4);
 			JPanel grid = transparentPanel(new GridLayout(0, 3, 2, 2));
 			JsonObject sk = person.state.has("skills") ? person.state.getAsJsonObject("skills") : new JsonObject();
 			Skill[] order = {
@@ -4813,15 +4757,15 @@ public class FederationPanel extends PluginPanel
 				}
 				catch (RuntimeException ignored) {}
 			}
-			box.add(grid, BorderLayout.CENTER);
+			box.add(grid, CENTER);
 			JLabel totalBar = new JLabel("Total level: " + total, SwingConstants.CENTER);
 			totalBar.setFont(FontManager.getRunescapeSmallFont());
 			totalBar.setForeground(OSRS_YELLOW);
 			totalBar.setOpaque(true);
 			totalBar.setBackground(Color.BLACK);
 			totalBar.setBorder(paddedBorder(new Color(85, 80, 72), 1, 4, 4, 4, 4));
-			box.add(totalBar, BorderLayout.SOUTH);
-			wrapper.add(box, BorderLayout.CENTER);
+			box.add(totalBar, SOUTH);
+			wrapper.add(box, CENTER);
 		}
 		return wrapper;
 	}
@@ -4886,13 +4830,12 @@ public class FederationPanel extends PluginPanel
 			JLabel chapterIcon =
 				new JLabel(HolyEmpireAssets.chapterIcon(info.iconKey, info.iconSha256));
 			chapterIcon.setName("holyEmpireChapterIcon:" + clan);
-			chapter.add(chapterIcon, BorderLayout.WEST);
+			chapter.add(chapterIcon, WEST);
 
-			JPanel lines = transparentPanel();
-			lines.setLayout(new BoxLayout(lines, BoxLayout.Y_AXIS));
+			JPanel lines = transparentVerticalPanel();
 			JLabel title = named(plainLabel(clan), "holyEmpireChapterTitle:" + clan);
 			title.setFont(
-				title.getFont().deriveFont(Font.BOLD, HolyEmpireTheme.CHAPTER_NAME_FONT_SIZE_PT));
+				title.getFont().deriveFont(BOLD, HolyEmpireTheme.CHAPTER_NAME_FONT_SIZE_PT));
 			title.setAlignmentX(LEFT_ALIGNMENT);
 			JLabel subtitle = named(plainLabel(info.subtitle()), "holyEmpireChapterDescription:" + clan);
 			subtitle.setForeground(MUTED);
@@ -4900,12 +4843,12 @@ public class FederationPanel extends PluginPanel
 			subtitle.setAlignmentX(LEFT_ALIGNMENT);
 			lines.add(title);
 			addSpaced(lines, 3, subtitle);
-			chapter.add(lines, BorderLayout.CENTER);
+			chapter.add(lines, CENTER);
 
 			JLabel count = new JLabel(info.hasWomRoster() ? Integer.toString(roster.size()) : "—");
 			count.setForeground(GOLD);
 			count.setName("holyEmpireChapterCount:" + clan);
-			chapter.add(count, BorderLayout.EAST);
+			chapter.add(count, EAST);
 			if (!info.hasWomRoster())
 			{
 				chapter.setToolTipText("No Wise Old Man group configured for " + clan);
@@ -4946,7 +4889,7 @@ public class FederationPanel extends PluginPanel
 		JPanel row = named(new JPanel(new BorderLayout(5, 1)), "holyEmpireRosterRow:" + member.name);
 		HolyEmpireTheme.styleRow(row, HolyEmpireRankDisplay.isEmperor(member.name), false);
 		JLabel name = plainLabel(member.name);
-		font(name, Font.BOLD);
+		font(name, BOLD);
 		name.setForeground(HolyEmpireRankDisplay.isEmperor(member.name) ? HolyEmpireRankDisplay.GOLD
 																		: TEXT);
 		JLabel rank = named(plainLabel(HolyEmpireRankDisplay.title(member)), "holyEmpireRank:" + member.name);
@@ -4955,14 +4898,14 @@ public class FederationPanel extends PluginPanel
 		rank.setForeground(HolyEmpireRankDisplay.titleColor(member));
 		// Keep the existing name and rank components directly on the row:
 		// accessibility and plugin UI consumers depend on that structure.
-		row.add(name, BorderLayout.WEST);
-		row.add(rank, BorderLayout.EAST);
+		row.add(name, WEST);
+		row.add(rank, EAST);
 		if (member.alt)
 		{
 			JLabel alt = altSubtitleLabel(member.altSubtitle(),
 				"holyEmpireRosterAltOf:" + member.name);
 			alt.setBorder(createEmptyBorder(0, 2, 1, 0));
-			row.add(alt, BorderLayout.SOUTH);
+			row.add(alt, SOUTH);
 		}
 		addAligned(row, member.alt ? 48 : 31);
 	}
@@ -5033,13 +4976,12 @@ public class FederationPanel extends PluginPanel
 	{
 		JPanel row = named(new JPanel(new BorderLayout(4, 1)), "holyEmpireBanEntry");
 		HolyEmpireTheme.styleRow(row, false, true);
-		JLabel name = styledLabel(plainLabel(entry.name), Font.BOLD, TEXT);
-		row.add(name, BorderLayout.WEST);
+		JLabel name = styledLabel(plainLabel(entry.name), BOLD, TEXT);
+		row.add(name, WEST);
 		JLabel details = styledLabel(plainLabel(
 			(showChapter ? entry.chapter + " · " : "") +
 			(entry.identityStatus.equals("tracked") ? "WOM tracked" : "Name not yet tracked")), 10f, MUTED);
-		JPanel metadata = transparentPanel();
-		metadata.setLayout(new BoxLayout(metadata, BoxLayout.Y_AXIS));
+		JPanel metadata = transparentVerticalPanel();
 		metadata.add(details);
 		if (!entry.category.isEmpty())
 		{
@@ -5057,7 +4999,7 @@ public class FederationPanel extends PluginPanel
 				 "\nPrivate staff record"));
 			metadata.add(explanation);
 		}
-		row.add(metadata, BorderLayout.SOUTH);
+		row.add(metadata, SOUTH);
 		// Only the matching chapter's currently authorized officer may clear.
 		// The entry stays banned; this only removes private annotation fields.
 		if (verified && officerSettingsEligible &&
@@ -5072,7 +5014,7 @@ public class FederationPanel extends PluginPanel
 				font(clear, 10f);
 				clear.setToolTipText("Clear saved category and reason. Does not unban this player.");
 				clear.addActionListener(e -> banReasonClearAction.accept(entry, chapter.revision));
-				row.add(clear, BorderLayout.EAST);
+				row.add(clear, EAST);
 			}
 		}
 		addAligned(row, entry.category.isEmpty() ? 46 : 70);
@@ -5335,8 +5277,7 @@ public class FederationPanel extends PluginPanel
 			content.add(createVerticalStrut(8));
 			return;
 		}
-		JPanel card = named(new JPanel(), (historical ? "holyEmpireHistoryEvent:" : "holyEmpireEvent:") + event.id);
-		card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
+		JPanel card = named(verticalPanel(), (historical ? "holyEmpireHistoryEvent:" : "holyEmpireEvent:") + event.id);
 		card.setOpaque(true);
 		card.setBackground(PANEL);
 		boolean chapter = "chapter".equals(event.scope);
@@ -5346,7 +5287,7 @@ public class FederationPanel extends PluginPanel
 			createEmptyBorder(7, 8, 7, 8)));
 		JLabel scope = named(plainLabel(chapter ? "CHAPTER EVENT" : "EMPIRE EVENT"), "holyEmpireEventScope:" + event.id);
 		scope.setForeground(chapter ? SILVER : GOLD);
-		font(scope, Font.BOLD, 13f);
+		font(scope, BOLD, 13f);
 		scope.setAlignmentX(LEFT_ALIGNMENT);
 		JPanel scopeStack = verticalPanel();
 		scopeStack.setOpaque(false);
@@ -5356,7 +5297,7 @@ public class FederationPanel extends PluginPanel
 		{
 			JLabel chapterHeading = named(plainLabel(event.chapter), "holyEmpireEventChapterHeading:" + event.id);
 			chapterHeading.setForeground(SILVER);
-			font(chapterHeading, Font.BOLD, 12f);
+			font(chapterHeading, BOLD, 12f);
 			chapterHeading.setAlignmentX(LEFT_ALIGNMENT);
 			scopeStack.add(chapterHeading);
 			headerTextHeight += chapterHeading.getPreferredSize().height;
@@ -5369,8 +5310,8 @@ public class FederationPanel extends PluginPanel
 		font(collapse, 10f);
 		JPanel collapseRow = transparentPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
 		collapseRow.add(collapse);
-		headerRow.add(scopeStack, BorderLayout.CENTER);
-		headerRow.add(collapseRow, BorderLayout.EAST);
+		headerRow.add(scopeStack, CENTER);
+		headerRow.add(collapseRow, EAST);
 		fullWidth(headerRow, max(headerTextHeight, collapse.getPreferredSize().height) + 3);
 		JLabel interested = named(plainLabel(
 			"Interested: " +
@@ -5384,7 +5325,7 @@ public class FederationPanel extends PluginPanel
 		JTextArea name = named(readableText(event.name), "holyEmpireEventName:" + event.id);
 		name.setForeground(chapter ? SILVER : GOLD);
 		name.setToolTipText(null);
-		font(name, Font.BOLD, 18f);
+		font(name, BOLD, 18f);
 		int titleWidth = max(140, content.getWidth() > 0 ? content.getWidth() - 35 : 210);
 		fitEventText(name, titleWidth);
 		name.setAlignmentX(LEFT_ALIGNMENT);
@@ -5396,7 +5337,7 @@ public class FederationPanel extends PluginPanel
 		compactDate.setAlignmentX(LEFT_ALIGNMENT);
 		compactDate.setVisible(initiallyCollapsed);
 		JLabel rsvpMark = named(plainLabel(""), "holyEmpireEventPersonalRsvp:" + event.id);
-		font(rsvpMark, Font.BOLD, 18f);
+		font(rsvpMark, BOLD, 18f);
 		stylePersonalEventRsvp(rsvpMark,
 			"empire".equals(event.scope) && historical ? "" :
 			"empire".equals(event.scope) && !"going".equals(event.myRsvp)
@@ -5407,12 +5348,11 @@ public class FederationPanel extends PluginPanel
 		JPanel compactFooter = named(new JPanel(new BorderLayout(8, 0)), "holyEmpireEventCompactFooter:" + event.id);
 		leftWidth(compactFooter, 28);
 		compactFooter.setOpaque(false);
-		compactFooter.add(compactDate, BorderLayout.CENTER);
-		compactFooter.add(rsvpMark, BorderLayout.EAST);
+		compactFooter.add(compactDate, CENTER);
+		compactFooter.add(rsvpMark, EAST);
 		compactFooter.setVisible(initiallyCollapsed);
 		card.add(compactFooter);
-		JPanel details = named(new JPanel(), "holyEmpireEventExpanded:" + event.id);
-		details.setLayout(new BoxLayout(details, BoxLayout.Y_AXIS));
+		JPanel details = named(verticalPanel(), "holyEmpireEventExpanded:" + event.id);
 		details.setBackground(PANEL);
 		details.setOpaque(false);
 		details.setAlignmentX(LEFT_ALIGNMENT);
@@ -5531,7 +5471,7 @@ public class FederationPanel extends PluginPanel
 		{
 			JPanel countRow = leftPanel(new BorderLayout());
 			fullWidth(countRow, 26);
-			countRow.add(interested, BorderLayout.EAST);
+			countRow.add(interested, EAST);
 			addSpaced(details, 5, countRow);
 		}
 		// Past Empire events are informational only: no RSVP link or bell.
@@ -5671,7 +5611,7 @@ public class FederationPanel extends PluginPanel
 					JPanel prompt = new JPanel(new BorderLayout(0, 6));
 					prompt.add(plainLabel(
 						"Minimum observed attendance (0-120 minutes):"), BorderLayout.NORTH);
-					prompt.add(minimumInput, BorderLayout.CENTER);
+					prompt.add(minimumInput, CENTER);
 					if (JOptionPane.showConfirmDialog(this, prompt,
 						"Start Event Attendance", JOptionPane.OK_CANCEL_OPTION,
 						JOptionPane.QUESTION_MESSAGE) != JOptionPane.OK_OPTION)
@@ -5794,15 +5734,14 @@ public class FederationPanel extends PluginPanel
 		}
 		for (Notice notice : communications.announcements)
 		{
-			JPanel card = named(new JPanel(), "holyEmpireAnnouncement:" + notice.id);
-			card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
+			JPanel card = named(verticalPanel(), "holyEmpireAnnouncement:" + notice.id);
 			card.setOpaque(true);
 			card.setBackground(PANEL);
 			card.setBorder(paddedBorder(GOLD_EDGE, 7, 8, 7, 8));
 			JTextArea title = named(readOnlyWrappedArea(notice.title), "holyEmpireAnnouncementTitle:" + notice.id);
 			title.setMargin(new Insets(0, 0, 0, 0));
 			title.setBorder(createEmptyBorder());
-			font(title, Font.BOLD, 16f);
+			font(title, BOLD, 16f);
 			title.setForeground(GOLD);
 			title.setToolTipText(SwingTextSafety.boxedPlainTooltip(notice.title));
 			int titleWidth = max(150, content.getWidth() > 0 ? content.getWidth() - 38 : 185);
@@ -5863,12 +5802,12 @@ public class FederationPanel extends PluginPanel
 	{
 		JPanel controls = named(new JPanel(), "holyEmpireAnnouncementControls:" + notice.id);
 		controls.setBackground(STEEL);
-		controls.setLayout(new BoxLayout(controls, BoxLayout.Y_AXIS));
+		controls.setLayout(new BoxLayout(controls, Y_AXIS));
 		controls.setAlignmentX(LEFT_ALIGNMENT);
 		controls.setBorder(paddedBorder(GOLD_EDGE, 5, 6, 5, 6));
 		JLabel heading = plainLabel("Manage Announcement");
 		heading.setForeground(GOLD);
-		font(heading, Font.BOLD, 12f);
+		font(heading, BOLD, 12f);
 		heading.setAlignmentX(LEFT_ALIGNMENT);
 		controls.add(heading);
 		JPanel buttons = transparentPanel(new java.awt.GridLayout(1, 2, 5, 0));
@@ -5887,7 +5826,7 @@ public class FederationPanel extends PluginPanel
 	{
 		JLabel heading = named(plainLabel("Today\u0027s Achievements"), "holyEmpireAchievementsHeading");
 		heading.setForeground(GOLD);
-		font(heading, Font.BOLD, 14f);
+		font(heading, BOLD, 14f);
 		heading.setBorder(createEmptyBorder(7, 3, 5, 3));
 		heading.setHorizontalAlignment(SwingConstants.CENTER);
 		addAlignedFitted(heading);
@@ -5945,7 +5884,7 @@ public class FederationPanel extends PluginPanel
 		JLabel label = plainLabel(heading);
 		label.setForeground("emergency".equals(kind) ? CRIMSON
 													   : GOLD);
-		font(label, Font.BOLD, 16f);
+		font(label, BOLD, 16f);
 		addAligned(label);
 		title.setName("holyEmpireAdminTitle:" + kind);
 		addAligned(title, 32);
@@ -5961,15 +5900,15 @@ public class FederationPanel extends PluginPanel
 			int editorHeight = "announcement".equals(kind) ? 130 : 96;
 			bounded.setPreferredSize(new Dimension(230, editorHeight));
 			fullWidth(bounded, editorHeight);
-			editor.add(bounded, BorderLayout.CENTER);
+			editor.add(bounded, CENTER);
 			editor.add("announcement".equals(kind) ? announcementCounter :
-				"broadcast".equals(kind) ? broadcastCounter : emergencyCounter, BorderLayout.SOUTH);
+				"broadcast".equals(kind) ? broadcastCounter : emergencyCounter, SOUTH);
 			addAligned(editor);
 		}
 		if ("broadcast".equals(kind))
 		{
 			JLabel recipients = named(plainLabel("Target Recipients:"), "holyEmpireBroadcastAudienceLabel");
-			font(recipients, Font.BOLD, 16f);
+			font(recipients, BOLD, 16f);
 			recipients.setForeground(GOLD);
 			recipients.setAlignmentX(LEFT_ALIGNMENT);
 			recipients.setBorder(createEmptyBorder(8, 2, 6, 2));
@@ -5978,7 +5917,7 @@ public class FederationPanel extends PluginPanel
 			broadcastAudience.setToolTipText(
 				"Chapter Command: all verified Primarchs and Chapter Masters; "
 				+ "All Admins: all chapter administrators; Empire-Wide: all members");
-			font(broadcastAudience, Font.BOLD, 16f);
+			font(broadcastAudience, BOLD, 16f);
 			broadcastAudience.setBackground(HolyEmpireTheme.SELECTED);
 			broadcastAudience.setForeground(TEXT);
 			broadcastAudience.setBorder(paddedBorder(GOLD_EDGE, 2, 5, 5, 5, 5));
@@ -6027,8 +5966,8 @@ public class FederationPanel extends PluginPanel
 					this,
 					"Send an EMERGENCY warning and chatbox broadcast to all "
 						+ "online Holy Empire plugin users?",
-					"Confirm Empire Emergency", JOptionPane.YES_NO_OPTION,
-					JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION)
+					"Confirm Empire Emergency", YES_NO_OPTION,
+					JOptionPane.WARNING_MESSAGE) != YES_OPTION)
 			{
 				return;
 			}
@@ -6071,7 +6010,7 @@ public class FederationPanel extends PluginPanel
 		fields.add(url);
 		int result =
 			JOptionPane.showConfirmDialog(this, fields, "Edit Empire Announcement",
-										  JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+										  JOptionPane.OK_CANCEL_OPTION, PLAIN_MESSAGE);
 		if (result != JOptionPane.OK_OPTION)
 			return;
 		String subject = title.getText().trim();
@@ -6096,8 +6035,8 @@ public class FederationPanel extends PluginPanel
 			return;
 		if (JOptionPane.showConfirmDialog(
 				this, "Remove announcement: " + notice.title + " for every plugin user?",
-				"Confirm Announcement Removal", JOptionPane.YES_NO_OPTION,
-				JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION)
+				"Confirm Announcement Removal", YES_NO_OPTION,
+				JOptionPane.WARNING_MESSAGE) != YES_OPTION)
 			return;
 		publishStatus = "Removing announcement...";
 		refresh();
@@ -6126,7 +6065,7 @@ public class FederationPanel extends PluginPanel
 		end.addActionListener(e -> {
 			if (JOptionPane.showConfirmDialog(
 					this, "End this emergency and broadcast that it is over?", "End Emergency",
-					JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION)
+					YES_NO_OPTION) != YES_OPTION)
 				return;
 			publishStatus = "Ending emergency and notifying members...";
 			refresh();
@@ -6137,7 +6076,7 @@ public class FederationPanel extends PluginPanel
 		cancel.addActionListener(e -> {
 			if (JOptionPane.showConfirmDialog(
 					this, "Cancel this emergency without notifying members?", "Cancel Emergency",
-					JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION)
+					YES_NO_OPTION) != YES_OPTION)
 				return;
 			publishStatus = "Quietly cancelling emergency...";
 			refresh();
@@ -6610,8 +6549,8 @@ public class FederationPanel extends PluginPanel
 			JPanel promoBanner = new JPanel(new BorderLayout());
 			promoBanner.setBackground(new Color(66, 52, 20));
 			promoBanner.setBorder(paddedBorder(GOLD, 1, 5, 7, 5, 7));
-			JLabel promoLbl = styledLabel(plainLabel("★ " + ov.pendingCount + " member(s) pending promotion"), Font.BOLD, 12f, GOLD);
-			promoBanner.add(promoLbl, BorderLayout.CENTER);
+			JLabel promoLbl = styledLabel(plainLabel("★ " + ov.pendingCount + " member(s) pending promotion"), BOLD, 12f, GOLD);
+			promoBanner.add(promoLbl, CENTER);
 			addAligned(promoBanner, 30);
 		}
 
@@ -6636,9 +6575,9 @@ public class FederationPanel extends PluginPanel
 			JPanel awardRow = transparentPanel(new BorderLayout(4, 0));
 			JLabel ptsLbl = plainLabel("Pts:");
 			ptsLbl.setForeground(SILVER);
-			awardRow.add(ptsLbl, BorderLayout.WEST);
+			awardRow.add(ptsLbl, WEST);
 			pointsAwardAmountField.setPreferredSize(new Dimension(48, 26));
-			awardRow.add(pointsAwardAmountField, BorderLayout.CENTER);
+			awardRow.add(pointsAwardAmountField, CENTER);
 			awardRow.add(partyButton("Award", () -> {
 				int idx = reportBox.getSelectedIndex();
 				if (idx < 0 || idx >= ov.reports.size() || pointsAttendanceAwarder == null) return;
@@ -6651,13 +6590,13 @@ public class FederationPanel extends PluginPanel
 				pointsStatus = "Awarding " + amt + " pts for Report #" + chosen.number + "...";
 				refresh();
 				pointsAttendanceAwarder.award(chosen.number, amt, "");
-			}), BorderLayout.EAST);
+			}), EAST);
 			addAligned(awardRow, 28);
 		}
 
 		// Member Search & Ledger (dynamic client-side filter like clan roster)
 		gap(8);
-		font(pointsCountHeading, Font.BOLD, 14f);
+		font(pointsCountHeading, BOLD, 14f);
 		pointsCountHeading.setForeground(GOLD);
 		addAligned(pointsCountHeading);
 		gap(4);
@@ -6726,20 +6665,20 @@ public class FederationPanel extends PluginPanel
 			JPanel card = verticalPanel();
 			card.setBackground(m.promote ? new Color(62, 50, 22) : PANEL);
 			card.setBorder(paddedBorder(m.promote ? GOLD : SILVER_EDGE, 1, 5, 6, 5, 6));
-			card.setAlignmentX(Component.LEFT_ALIGNMENT);
+			card.setAlignmentX(LEFT_ALIGNMENT);
 			JPanel topRow = leftPanel(new BorderLayout(4, 0));
 			Icon rankIc = HolyEmpireRankDisplay.isEmperor(m.rsn)
 				? HolyEmpireAssets.emperorIcon()
 				: HolyEmpireAssets.rankIcon(m.rawRank);
-			JLabel nameLbl = styledLabel(plainLabel(m.rsn), Font.BOLD, 12f, m.promote ? GOLD : TEXT);
+			JLabel nameLbl = styledLabel(plainLabel(m.rsn), BOLD, 12f, m.promote ? GOLD : TEXT);
 			if (rankIc != null)
 			{
 				nameLbl.setIcon(rankIc);
 				nameLbl.setIconTextGap(5);
 			}
-			topRow.add(nameLbl, BorderLayout.CENTER);
-			JLabel ptsBadge = styledLabel(plainLabel(m.points + " pts"), Font.BOLD, 12f, GOLD);
-			topRow.add(ptsBadge, BorderLayout.EAST);
+			topRow.add(nameLbl, CENTER);
+			JLabel ptsBadge = styledLabel(plainLabel(m.points + " pts"), BOLD, 12f, GOLD);
+			topRow.add(ptsBadge, EAST);
 			card.add(topRow);
 			if (cm != null && cm.alt)
 			{
@@ -6751,9 +6690,9 @@ public class FederationPanel extends PluginPanel
 				? "PROMOTION READY: " + m.currentRank + " → " + m.eligibleRank
 				: "Rank: " + m.currentRank;
 			JLabel rkLbl = plainLabel(rankLine);
-			rkLbl.setFont(rkLbl.getFont().deriveFont(m.promote ? Font.BOLD : Font.PLAIN, 11f));
+			rkLbl.setFont(rkLbl.getFont().deriveFont(m.promote ? BOLD : Font.PLAIN, 11f));
 			rkLbl.setForeground(m.promote ? new Color(255, 220, 100) : SILVER);
-			rkLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
+			rkLbl.setAlignmentX(LEFT_ALIGNMENT);
 			card.add(rkLbl);
 			card.add(createVerticalStrut(4));
 			JPanel btnRow = leftPanel(new GridLayout(1, 2, 4, 0));
@@ -6779,7 +6718,7 @@ public class FederationPanel extends PluginPanel
 	{
 		if (pointsAdjuster == null) return;
 		String verb = "add".equals(action) ? "Add points to " : "Subtract points from ";
-		String raw = JOptionPane.showInputDialog(this, verb + rsn + " (1-10000):", "Chapter Points", JOptionPane.PLAIN_MESSAGE);
+		String raw = JOptionPane.showInputDialog(this, verb + rsn + " (1-10000):", "Chapter Points", PLAIN_MESSAGE);
 		if (raw == null || raw.trim().isEmpty()) return;
 		int amt;
 		try { amt = Integer.parseInt(raw.trim()); }
@@ -6847,7 +6786,7 @@ public class FederationPanel extends PluginPanel
 			JPanel fields = transparentPanel(new GridLayout(1, 2, 3, 0));
 			fields.add(pair[0]);
 			fields.add(pair[1]);
-			rowPanel.add(fields, BorderLayout.CENTER);
+			rowPanel.add(fields, CENTER);
 			JButton del = button("×", false);
 			del.setPreferredSize(new Dimension(26, 26));
 			del.setMargin(new Insets(0, 0, 0, 0));
@@ -6855,7 +6794,7 @@ public class FederationPanel extends PluginPanel
 				cfgRankRows.remove(rowIdx);
 				refresh();
 			});
-			rowPanel.add(del, BorderLayout.EAST);
+			rowPanel.add(del, EAST);
 			addAligned(rowPanel);
 			gap(2);
 		}
@@ -6994,11 +6933,10 @@ public class FederationPanel extends PluginPanel
 				chapterButton.setBorder(paddedBorder(GOLD_EDGE, 6, 7, 6, 7));
 				chapterButton.add(
 					new JLabel(HolyEmpireAssets.chapterIcon(info.iconKey, info.iconSha256)),
-					BorderLayout.WEST);
-				JPanel desc = transparentPanel();
-				desc.setLayout(new BoxLayout(desc, BoxLayout.Y_AXIS));
+					WEST);
+				JPanel desc = transparentVerticalPanel();
 				JLabel name = plainLabel(chapter);
-				font(name, Font.BOLD, 12f);
+				font(name, BOLD, 12f);
 				JLabel secondary = named(new JLabel(snapshot == null ? "Not synchronized yet"
 											  : count == 0	   ? "Synchronized - No Bans"
 															   : (count + " synchronized bans")), "holyEmpireBanChapterStatus:" + chapter);
@@ -7007,10 +6945,10 @@ public class FederationPanel extends PluginPanel
 				name.setForeground(TEXT);
 				desc.add(name);
 				desc.add(secondary);
-				chapterButton.add(desc, BorderLayout.CENTER);
+				chapterButton.add(desc, CENTER);
 				JLabel total = named(new JLabel(snapshot == null ? "—" : Integer.toString(count)), "holyEmpireBanChapterCount:" + chapter);
 				total.setForeground(GOLD);
-				chapterButton.add(total, BorderLayout.EAST);
+				chapterButton.add(total, EAST);
 				chapterButton.addActionListener(e -> {
 					selectedBanChapter = chapter;
 					banChapterSearch.setText("");

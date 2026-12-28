@@ -53,24 +53,6 @@ final class EmpireCommunicationsClient
 		final String postedBy;
 		final boolean canManage;
 
-		Notice(long id, String kind, String title, String body, long createdAt, long expiresAt)
-		{
-			this(id, kind, title, body, createdAt, expiresAt, "", createdAt);
-		}
-
-		Notice(long id, String kind, String title, String body, long createdAt, long expiresAt,
-			   String discordUrl, long updatedAt)
-		{
-			this(id, kind, title, body, createdAt, expiresAt, discordUrl, updatedAt, "empire", "");
-		}
-
-		Notice(long id, String kind, String title, String body, long createdAt, long expiresAt,
-			   String discordUrl, long updatedAt, String scope, String targetChapter)
-		{
-			this(id, kind, title, body, createdAt, expiresAt, discordUrl, updatedAt, scope,
-				 targetChapter, "Discord Member", false);
-		}
-
 		Notice(long id, String kind, String title, String body, long createdAt, long expiresAt,
 			   String discordUrl, long updatedAt, String scope, String targetChapter,
 			   String postedBy, boolean canManage)
@@ -108,12 +90,6 @@ final class EmpireCommunicationsClient
 		final Set<String> capabilities;
 		final String etag;
 
-		Snapshot(long generatedAt, long sequence, List<Notice> announcements,
-				 List<Notice> broadcasts, Notice emergency)
-		{
-			this(generatedAt, sequence, announcements, broadcasts, emergency,
-				 Collections.emptySet());
-		}
 
 		Snapshot(long generatedAt, long sequence, List<Notice> announcements,
 				 List<Notice> broadcasts, Notice emergency, Set<String> capabilities)
@@ -160,17 +136,6 @@ final class EmpireCommunicationsClient
 		return BoundedHttp.client(http, 5, 8);
 	}
 
-	static Snapshot fetch(OkHttpClient http) throws IOException
-	{
-		return fetch(http, null, null);
-	}
-
-	static Snapshot fetch(OkHttpClient http, MemberSession member,
-						  String chapter) throws IOException
-	{
-		return fetch(http, member, chapter, null);
-	}
-
 	static Snapshot fetch(OkHttpClient http, MemberSession member,
 						  String chapter, Snapshot prior) throws IOException
 	{
@@ -199,20 +164,6 @@ final class EmpireCommunicationsClient
 			}
 			return parse(read(response), Instant.now()).withEtag(tag);
 		}
-	}
-
-	static Notice publish(OkHttpClient http, MemberSession owner,
-						  String chapter, String kind, String title, String message)
-		throws IOException
-	{
-		return publish(http, owner, chapter, kind, title, message, "", "empire");
-	}
-
-	static Notice publish(OkHttpClient http, MemberSession owner,
-						  String chapter, String kind, String title, String message,
-						  String discordUrl) throws IOException
-	{
-		return publish(http, owner, chapter, kind, title, message, discordUrl, "empire");
 	}
 
 	static Notice publish(OkHttpClient http, MemberSession owner,

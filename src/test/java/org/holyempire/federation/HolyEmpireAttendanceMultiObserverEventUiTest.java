@@ -77,7 +77,7 @@ public class HolyEmpireAttendanceMultiObserverEventUiTest
 		Instant end = Instant.now().minusSeconds(600);
 		DiscordEventsClient.Event event = new DiscordEventsClient.Event(
 			"empire", "", id, "Past Scheduled Event", "", "scheduled", "", end.minusSeconds(3600),
-			end, "https://discord.com/events/293070715706671104/" + id);
+			end, "https://discord.com/events/293070715706671104/" + id, "", 0, 0, 0, "");
 		SwingUtilities.invokeAndWait(() -> {
 			panel[0] = new FederationPanel();
 			panel[0].setDiscordAuthorization(() -> true);
@@ -90,10 +90,10 @@ public class HolyEmpireAttendanceMultiObserverEventUiTest
 			panel[0].displayEvents(
 				new DiscordEventsClient.Snapshot(System.currentTimeMillis(),
 												 Collections.singletonList(event)),
-				() -> true);
+				() -> true, false);
 			Map<String, HolyEmpireAttendanceEventStatusClient.State> active = new HashMap<>();
 			active.put(id, new HolyEmpireAttendanceEventStatusClient.State(
-							   "ongoing", 2, end.getEpochSecond(), 0));
+							   "ongoing", 2, end.getEpochSecond(), 0, "", "", "", "", "", 0L));
 			panel[0].displayAttendanceServerStates(active);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() -> {
@@ -106,13 +106,13 @@ public class HolyEmpireAttendanceMultiObserverEventUiTest
 			// Discord may remove past events from its scheduled feed.
 			panel[0].displayEvents(new DiscordEventsClient.Snapshot(System.currentTimeMillis(),
 																	Collections.emptyList()),
-								   () -> true);
+								   () -> true, false);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(
 				() -> Assert.assertNotNull(find(panel[0], "holyEmpireEvent:" + id)));
 			Map<String, HolyEmpireAttendanceEventStatusClient.State> finished = new HashMap<>();
 			finished.put(id, new HolyEmpireAttendanceEventStatusClient.State(
-								 "ended", 0, end.getEpochSecond(), end.getEpochSecond() + 1200));
+								 "ended", 0, end.getEpochSecond(), end.getEpochSecond() + 1200, "", "", "", "", "", 0L));
 			panel[0].displayAttendanceServerStates(finished);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() -> {

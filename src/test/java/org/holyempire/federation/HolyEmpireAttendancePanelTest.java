@@ -104,7 +104,7 @@ public class HolyEmpireAttendancePanelTest
 			panel[0].setAttendanceActions(
 				(id, scope, chapter, title)
 					-> starts.add(id + "|" + scope + "|" + chapter + "|" + title),
-				stops::incrementAndGet, saves::incrementAndGet);
+				stops::incrementAndGet, saves::incrementAndGet, null);
 			panel[0].setEventsLoader(() -> {});
 		});
 		try
@@ -140,11 +140,11 @@ public class HolyEmpireAttendancePanelTest
 			DiscordEventsClient.Event event = new DiscordEventsClient.Event(
 				"empire", "", eventId, "Clan Recruitment", "Welcome", "scheduled", "World 465",
 				start, start.plusSeconds(3600),
-				"https://discord.com/events/293070715706671104/" + eventId);
+				"https://discord.com/events/293070715706671104/" + eventId, "", 0, 0, 0, "");
 			panel[0].displayEvents(
 				new DiscordEventsClient.Snapshot(System.currentTimeMillis(),
 												 Collections.singletonList(event)),
-				() -> true);
+				() -> true, false);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() -> {
 				JButton track = (JButton)find(panel[0], "holyEmpireEventAttendance:" + eventId);

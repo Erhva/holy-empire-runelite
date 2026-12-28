@@ -47,7 +47,7 @@ public class EmpireDeletedEventRefreshTest
 		return new DiscordEventsClient.Event("empire", "", id, "Deleted Empire Event",
 			"Previously scheduled", "scheduled", "World 465", start,
 			start.plusSeconds(1800),
-			"https://discord.com/events/736564064834289774/" + id);
+			"https://discord.com/events/736564064834289774/" + id, "", 0, 0, 0, "");
 	}
 
 	@Test public void successfulEmptyEmpireRefreshEvictsDeletedEventAndAttendanceCache()
@@ -64,7 +64,7 @@ public class EmpireDeletedEventRefreshTest
 				((JToggleButton)find(panel[0], "holyEmpireEventsTab")).doClick();
 			});
 			panel[0].displayEvents(new DiscordEventsClient.Snapshot(
-				Instant.now().getEpochSecond(), List.of(futureEvent(id))), () -> true);
+				Instant.now().getEpochSecond(), List.of(futureEvent(id))), () -> true, false);
 			SwingUtilities.invokeAndWait(() -> {});
 			assertNotNull(find(panel[0], "holyEmpireEvent:" + id));
 			assertTrue(remembered(panel[0]).containsKey(id));
@@ -72,7 +72,7 @@ public class EmpireDeletedEventRefreshTest
 			// The scheduled event is deleted in Discord and absent in the next
 			// successful public feed. It must not reappear from attendance cache.
 			panel[0].displayEvents(new DiscordEventsClient.Snapshot(
-				Instant.now().getEpochSecond(), Collections.emptyList()), () -> true);
+				Instant.now().getEpochSecond(), Collections.emptyList()), () -> true, false);
 			SwingUtilities.invokeAndWait(() -> {});
 			assertNull("Deleted event must disappear from Events",
 				find(panel[0], "holyEmpireEvent:" + id));
@@ -101,7 +101,7 @@ public class EmpireDeletedEventRefreshTest
 			SwingUtilities.invokeAndWait(() ->
 				((JToggleButton)find(panel[0], "holyEmpireEventsTab")).doClick());
 			panel[0].displayEvents(new DiscordEventsClient.Snapshot(
-				Instant.now().getEpochSecond(), List.of(futureEvent(id))), () -> true);
+				Instant.now().getEpochSecond(), List.of(futureEvent(id))), () -> true, false);
 			SwingUtilities.invokeAndWait(() -> {});
 			panel[0].failEvents("Temporary HTTP failure", () -> true);
 			SwingUtilities.invokeAndWait(() -> {});

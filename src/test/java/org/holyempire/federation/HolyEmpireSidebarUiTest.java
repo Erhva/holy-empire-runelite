@@ -50,9 +50,9 @@ public class HolyEmpireSidebarUiTest
 			Collections.singletonMap("captainplayer", Collections.singletonList("Holy Chaos"));
 		Map<String, java.util.List<WomDirectoryClient.ChapterMember>> rosters = new HashMap<>();
 		rosters.put("Holy Chaos",
-					Arrays.asList(new WomDirectoryClient.ChapterMember("OwnerPlayer", "owner"),
-								  new WomDirectoryClient.ChapterMember("CaptainPlayer", "captain"),
-								  new WomDirectoryClient.ChapterMember("GuestPlayer", "unranked")));
+					Arrays.asList(new WomDirectoryClient.ChapterMember("OwnerPlayer", "owner", false, ""),
+								  new WomDirectoryClient.ChapterMember("CaptainPlayer", "captain", false, ""),
+								  new WomDirectoryClient.ChapterMember("GuestPlayer", "unranked", false, "")));
 		p[0].update(combined, rosters);
 		SwingUtilities.invokeAndWait(() -> {});
 		SwingUtilities.invokeAndWait(() -> {

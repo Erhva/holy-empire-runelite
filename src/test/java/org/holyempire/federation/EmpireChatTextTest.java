@@ -50,7 +50,7 @@ public class EmpireChatTextTest
 			"empire", "", "1562506241689788436",
 			"🗡️🗡️W330 Invasion: Sacred Blade 🗡️🗡️", "", "scheduled", "World 330",
 			java.time.Instant.parse("2026-12-03T00:00:00Z"), null,
-			"https://discord.com/events/736564064834289774/1562506241689788436");
+			"https://discord.com/events/736564064834289774/1562506241689788436", "", 0, 0, 0, "");
 		String original = EmpireEventReminders.message(event, 15);
 		assertTrue("Do not change original feed title", event.name.startsWith("🗡️🗡️"));
 		assertTrue("Native desktop notification can keep emojis", original.contains("🗡️"));

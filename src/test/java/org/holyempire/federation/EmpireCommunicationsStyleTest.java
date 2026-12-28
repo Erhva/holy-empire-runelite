@@ -19,7 +19,7 @@ public class EmpireCommunicationsStyleTest
 	{
 		long now = Instant.now().getEpochSecond();
 		return new EmpireCommunicationsClient.Notice(41, kind, "Test", "Example message", now,
-													 now + 7200);
+													 now + 7200, "", now, "empire", "", "Discord Member", false);
 	}
 
 	@Test public void defaultsUseBlueAndDarkerRed()
@@ -48,7 +48,7 @@ public class EmpireCommunicationsStyleTest
 		long now = Instant.now().getEpochSecond();
 		String text = "Tempoross Event in 10 Minutes on World 465! Join \"Conrad 2in\" FC.";
 		EmpireCommunicationsClient.Notice notice = new EmpireCommunicationsClient.Notice(
-			55, "broadcast", "Holy Empire", text, now, now + 600);
+			55, "broadcast", "Holy Empire", text, now, now + 600, "", now, "empire", "", "Discord Member", false);
 		net.runelite.client.chat.QueuedMessage rendered =
 			EmpireCommunicationsChatMessages.build(notice, null, null);
 
@@ -65,7 +65,7 @@ public class EmpireCommunicationsStyleTest
 		for (String kind : new String[] {"broadcast", "emergency"})
 		{
 			EmpireCommunicationsClient.Notice notice = new EmpireCommunicationsClient.Notice(
-				57, kind, "Holy Empire", text, now, now + 600);
+				57, kind, "Holy Empire", text, now, now + 600, "", now, "empire", "", "Discord Member", false);
 			net.runelite.client.chat.QueuedMessage rendered =
 				EmpireCommunicationsChatMessages.build(notice, null, null);
 			String formatted = rendered.getRuneLiteFormattedMessage();
@@ -91,7 +91,7 @@ public class EmpireCommunicationsStyleTest
 		String title = "Alert \"Conrad 2in\"";
 		String body = "Don't go <col=red>into</col> danger &amp; stay safe";
 		EmpireCommunicationsClient.Notice emergency =
-			new EmpireCommunicationsClient.Notice(59, "emergency", title, body, now, now + 1200);
+			new EmpireCommunicationsClient.Notice(59, "emergency", title, body, now, now + 1200, "", now, "empire", "", "Discord Member", false);
 		EmpireEmergencyTicker ticker = new EmpireEmergencyTicker();
 		ticker.setWarning(emergency);
 		assertTrue(ticker.currentWarning().contains(title));

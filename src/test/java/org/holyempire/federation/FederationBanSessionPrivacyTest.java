@@ -25,7 +25,7 @@ public class FederationBanSessionPrivacyTest
 		Map<String, List<String>> names = new HashMap<>();
 		names.put("alpha", Collections.singletonList("Holy Chaos"));
 		names.put("beta", Collections.singletonList("Holy Empire"));
-		return new WomDirectoryClient.Snapshot(names);
+		return new WomDirectoryClient.Snapshot(names, java.util.Collections.emptyMap(), 0, java.util.Collections.emptySet(), false, ChapterDirectory.legacy());
 	}
 
 	private static FederationBanRegistry.Snapshot capture(String chapter)

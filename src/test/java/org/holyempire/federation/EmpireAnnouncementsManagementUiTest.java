@@ -42,7 +42,7 @@ public class EmpireAnnouncementsManagementUiTest
 		AtomicBoolean owner = new AtomicBoolean(true);
 		SwingUtilities.invokeAndWait(() -> {
 			view[0] = new FederationPanel();
-			view[0].setAdminPublishing((kind, title, body) -> {}, owner::get, () -> {});
+			view[0].setAdminPublishing((kind, title, body) -> {}, owner::get, owner::get, () -> {});
 			view[0].setDiscordAuthorization(owner::get);
 			view[0].setAnnouncementActions(
 				(kind, title, body, url) -> {}, (action, id, title, body, url) -> {});
@@ -59,7 +59,7 @@ public class EmpireAnnouncementsManagementUiTest
 				81, "announcement", "Important", "Details", now, 0, url, now, "empire", "",
 				"Discord Test Admin", true);
 			view[0].displayCommunications(
-				new EmpireCommunicationsClient.Snapshot(now, 81, List.of(notice), List.of(), null),
+				new EmpireCommunicationsClient.Snapshot(now, 81, List.of(notice), List.of(), null, java.util.Collections.emptySet()),
 				() -> true);
 			view[0].setAdminEligible(true);
 			SwingUtilities.invokeAndWait(() -> {});

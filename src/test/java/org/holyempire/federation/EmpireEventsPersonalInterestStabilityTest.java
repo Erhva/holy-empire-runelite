@@ -93,7 +93,7 @@ public class EmpireEventsPersonalInterestStabilityTest
 			flush();
 			SwingUtilities.invokeAndWait(() ->
 				((JToggleButton)named(panel, "holyEmpireEventsTab")).doClick());
-			panel.displayEvents(marked(), () -> true);
+			panel.displayEvents(marked(), () -> true, false);
 			assertInterested(panel, true);
 
 			// OAuth bearer rotated but member/chapter/roles are unchanged.
@@ -121,7 +121,7 @@ public class EmpireEventsPersonalInterestStabilityTest
 			flush();
 			SwingUtilities.invokeAndWait(() ->
 				((JToggleButton)named(panel, "holyEmpireEventsTab")).doClick());
-			panel.displayEvents(marked(), () -> true);
+			panel.displayEvents(marked(), () -> true, false);
 			assertInterested(panel, true);
 			panel.chapterEventsConnected(() -> true);
 			assertInterested(panel, false);

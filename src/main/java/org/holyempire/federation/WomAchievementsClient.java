@@ -74,10 +74,6 @@ final class WomAchievementsClient
 		}
 	}
 
-	static Snapshot fetch(OkHttpClient http) throws IOException
-	{
-		return fetch(http, null);
-	}
 
 	static Snapshot fetch(OkHttpClient http, Filepath cache) throws IOException
 	{

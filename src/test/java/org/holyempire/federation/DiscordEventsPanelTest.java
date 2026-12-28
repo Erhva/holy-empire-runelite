@@ -77,7 +77,7 @@ public class DiscordEventsPanelTest
 					"https://discord.com/events/736564064834289774/" + id,
 					"", 0, 0, 0, rsvp, 42);
 				panel.displayEvents(new DiscordEventsClient.Snapshot(
-					start.getEpochSecond(), List.of(event)), () -> true);
+					start.getEpochSecond(), List.of(event)), () -> true, false);
 				SwingUtilities.invokeAndWait(() -> {});
 				SwingUtilities.invokeAndWait(() -> {
 					JButton link = (JButton)named(panel, "holyEmpireEventRSVP:" + id);
@@ -206,12 +206,12 @@ public class DiscordEventsPanelTest
 				DiscordEventsClient.Event event = new DiscordEventsClient.Event(
 					scope, "chapter".equals(scope) ? "Holy Chaos" : "", id,
 					"Current Event", "Test live status", "scheduled", "World 465",
-					started, ends, "https://discord.com/channels/1/2/3");
+					started, ends, "https://discord.com/channels/1/2/3", "", 0, 0, 0, "");
 				if ("chapter".equals(scope))
 					panel.displayChapterEvents(List.of(event), () -> true);
 				else
 					panel.displayEvents(new DiscordEventsClient.Snapshot(
-						now.getEpochSecond(), List.of(event)), () -> true);
+						now.getEpochSecond(), List.of(event)), () -> true, false);
 				SwingUtilities.invokeAndWait(() -> {});
 				SwingUtilities.invokeAndWait(() -> {
 					JLabel expanded = (JLabel)named(panel, "holyEmpireEventTime:" + id);
@@ -254,10 +254,10 @@ public class DiscordEventsPanelTest
 		final java.util.List<String> persisted = new java.util.ArrayList<>();
 		String id = "555555555555555555";
 		Instant now = Instant.now();
-		DiscordEventsClient.Event event = new DiscordEventsClient.Event(
+		DiscordEventsClient.Event event = new DiscordEventsClient.Event("empire", "",
 			id, "Long Title for a Sacred Blade Empire Event", "Some very long details",
 			"scheduled", "W465", now.plusSeconds(7200), now.plusSeconds(10800),
-			"https://discord.com/events/123456789012345678/" + id);
+			"https://discord.com/events/123456789012345678/" + id, "", 0, 0, 0, "");
 		FederationPanel panel = verified(new int[1]);
 		try
 		{
@@ -266,7 +266,7 @@ public class DiscordEventsPanelTest
 				((JToggleButton)named(panel, "holyEmpireEventsTab")).doClick();
 			});
 			panel.displayEvents(new DiscordEventsClient.Snapshot(now.getEpochSecond(),
-				List.of(event)), () -> true);
+				List.of(event)), () -> true, false);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() -> {
 				javax.swing.JPanel expanded = (javax.swing.JPanel)named(panel,
@@ -293,7 +293,7 @@ public class DiscordEventsPanelTest
 				((JToggleButton)named(restored, "holyEmpireEventsTab")).doClick();
 			});
 			restored.displayEvents(new DiscordEventsClient.Snapshot(now.getEpochSecond(),
-				List.of(event)), () -> true);
+				List.of(event)), () -> true, false);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() -> assertFalse(
 				((javax.swing.JPanel)named(restored, "holyEmpireEventExpanded:" + id)).isVisible()));
@@ -338,7 +338,7 @@ public class DiscordEventsPanelTest
 			SwingUtilities.invokeAndWait(() ->
 				((JToggleButton)named(panel, "holyEmpireEventsTab")).doClick());
 			panel.displayEvents(new DiscordEventsClient.Snapshot(
-				start.getEpochSecond(), List.of(event)), () -> true);
+				start.getEpochSecond(), List.of(event)), () -> true, false);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() -> {
 				javax.swing.JPanel card = (javax.swing.JPanel)named(panel, "holyEmpireEvent:" + id);
@@ -428,7 +428,7 @@ public class DiscordEventsPanelTest
 				assertNotNull(named(panel, "holyEmpireEventsLoading"));
 				assertNotNull(named(panel, "holyEmpireChapterEventsLoading"));
 			});
-			panel.displayEvents(example(), () -> true);
+			panel.displayEvents(example(), () -> true, false);
 			panel.displayChapterEvents(Collections.emptyList(), () -> true);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() -> {
@@ -445,7 +445,7 @@ public class DiscordEventsPanelTest
 				assertNotNull(named(panel, "holyEmpireEventsLoading"));
 				assertNotNull(named(panel, "holyEmpireChapterEventsLoading"));
 			});
-			panel.displayEvents(example(), () -> true);
+			panel.displayEvents(example(), () -> true, false);
 			panel.displayChapterEvents(Collections.emptyList(), () -> true);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() -> {
@@ -480,7 +480,7 @@ public class DiscordEventsPanelTest
 				host[0] = scroller;
 				((JToggleButton)named(panel, "holyEmpireEventsTab")).doClick();
 			});
-			panel.displayEvents(example(), () -> true);
+			panel.displayEvents(example(), () -> true, false);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() -> {
 				host[0].doLayout();
@@ -496,7 +496,7 @@ public class DiscordEventsPanelTest
 				()
 					-> assertEquals("Clicking Refresh must not scroll the Events page", 275,
 									host[0].getViewport().getViewPosition().y));
-			panel.displayEvents(example(), () -> true);
+			panel.displayEvents(example(), () -> true, false);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(
 				()
@@ -524,7 +524,7 @@ public class DiscordEventsPanelTest
 				assertTrue(events.isSelected());
 				assertEquals(1, calls[0]);
 			});
-			panel.displayEvents(example(), () -> true);
+			panel.displayEvents(example(), () -> true, false);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() -> {
 				assertNotNull(named(panel, "holyEmpireEvent:234567890123456789"));
@@ -571,7 +571,7 @@ public class DiscordEventsPanelTest
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(
 				() -> ((JToggleButton)named(panel, "holyEmpireEventsTab")).doClick());
-			panel.displayEvents(example(), () -> true);
+			panel.displayEvents(example(), () -> true, false);
 			panel.displayChapterEvents(List.of(chapter), () -> true);
 			SwingUtilities.invokeAndWait(() -> {
 				JLabel total = (JLabel)named(panel, "holyEmpireEventInterested:" + chapterId);
@@ -641,7 +641,7 @@ public class DiscordEventsPanelTest
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(
 				() -> ((JToggleButton)named(panel, "holyEmpireEventsTab")).doClick());
-			panel.displayEvents(example(), () -> true);
+			panel.displayEvents(example(), () -> true, false);
 			panel.displayChapterEvents(List.of(going, declined), () -> true);
 			SwingUtilities.invokeAndWait(() -> {
 				for (String id : new String[] {goingId, declinedId})
@@ -699,10 +699,10 @@ public class DiscordEventsPanelTest
 		DiscordEventsClient.Event old = new DiscordEventsClient.Event(
 			"chapter", "Holy Chaos", oldId, "Past Castle Wars", "Completed event", "scheduled",
 			"World 465", now.minusSeconds(40L * 86400), now.minusSeconds(40L * 86400 - 3600), "",
-			"https://cdn.discordapp.com/attachments/1/2/image.png");
-		DiscordEventsClient.Event future = new DiscordEventsClient.Event(
+			"https://cdn.discordapp.com/attachments/1/2/image.png", 0, 0, 0, "");
+		DiscordEventsClient.Event future = new DiscordEventsClient.Event("empire", "",
 			futureId, "Future Clan Mass", "", "scheduled", "", now.plusSeconds(3600),
-			now.plusSeconds(7200), "https://discord.com/events/123456789012345678/" + futureId);
+			now.plusSeconds(7200), "https://discord.com/events/123456789012345678/" + futureId, "", 0, 0, 0, "");
 		try
 		{
 			panel.setChapterEventsScope("Holy Chaos");
@@ -711,7 +711,7 @@ public class DiscordEventsPanelTest
 				() -> ((JToggleButton)named(panel, "holyEmpireEventsTab")).doClick());
 			panel.displayEvents(
 				new DiscordEventsClient.Snapshot(now.getEpochSecond(), List.of(future)),
-				() -> true);
+				() -> true, false);
 			panel.displayChapterEvents(List.of(old), () -> true);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() -> {
@@ -765,7 +765,7 @@ public class DiscordEventsPanelTest
 		{
 			SwingUtilities.invokeAndWait(
 				() -> ((JToggleButton)named(panel, "holyEmpireEventsTab")).doClick());
-			panel.displayEvents(example(), () -> true);
+			panel.displayEvents(example(), () -> true, false);
 			SwingUtilities.invokeAndWait(() -> {});
 			panel.showNotVerified();
 			SwingUtilities.invokeAndWait(() -> {});
@@ -793,7 +793,7 @@ public class DiscordEventsPanelTest
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(
 				() -> ((JToggleButton)named(panel, "holyEmpireEventsTab")).doClick());
-			panel.displayEvents(example(), () -> true);
+			panel.displayEvents(example(), () -> true, false);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() -> {
 				assertNull("Synced-roster members need no Discord verification",
@@ -812,7 +812,7 @@ public class DiscordEventsPanelTest
 			DiscordEventsClient.Event chapter = new DiscordEventsClient.Event(
 				"chapter", "Holy Chaos", "abcdef0123456789abcdef0123456789", "Private Castle Wars",
 				"Only our chapter", "scheduled", "World 465", Instant.now().plusSeconds(3600),
-				Instant.now().plusSeconds(7200), "");
+				Instant.now().plusSeconds(7200), "", "", 0, 0, 0, "");
 			panel.displayChapterEvents(List.of(chapter), () -> true);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() -> {
@@ -831,7 +831,7 @@ public class DiscordEventsPanelTest
 			DiscordEventsClient.Event foreign = new DiscordEventsClient.Event(
 				"chapter", "Holy Kingdom", "0123456789abcdef0123456789abcdef", "Foreign event", "",
 				"scheduled", "", Instant.now().plusSeconds(3600),
-				Instant.now().plusSeconds(7200), "");
+				Instant.now().plusSeconds(7200), "", "", 0, 0, 0, "");
 			panel.displayChapterEvents(List.of(foreign), () -> true);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(
@@ -852,7 +852,7 @@ public class DiscordEventsPanelTest
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(
 				() -> ((JToggleButton)named(panel, "holyEmpireEventsTab")).doClick());
-			panel.displayEvents(example(), () -> true);
+			panel.displayEvents(example(), () -> true, false);
 			String id = "abcdef0123456789abcdef0123456789";
 			String post = "https://discord.com/channels/293070715706671104/"
 						  + "1573933979667538010/167890123456789011";
@@ -860,7 +860,7 @@ public class DiscordEventsPanelTest
 			DiscordEventsClient.Event event = new DiscordEventsClient.Event(
 				"chapter", "Holy Chaos", id, "Chapter Mass", "Bring supplies", "scheduled",
 				"World 465", Instant.now().plusSeconds(3600),
-				Instant.now().plusSeconds(7200), post, image);
+				Instant.now().plusSeconds(7200), post, image, 0, 0, 0, "");
 			panel.displayChapterEvents(List.of(event), () -> true);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() -> {
@@ -919,10 +919,10 @@ public class DiscordEventsPanelTest
 			DiscordEventsClient.Event event = new DiscordEventsClient.Event(
 				"empire", "", id, "Pest Control Event", "Bring supplies", "scheduled",
 				"World 344 Pest Control (Not Needed) FC", when, when.plusSeconds(3600),
-				"https://discord.com/events/123456789012345678/" + id, url);
+				"https://discord.com/events/123456789012345678/" + id, url, 0, 0, 0, "");
 			panel.displayEvents(
 				new DiscordEventsClient.Snapshot(when.getEpochSecond(), List.of(event)),
-				() -> true);
+				() -> true, false);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() -> {
 				JLabel image = (JLabel)named(panel, "holyEmpireEventImagePreview:" + id);
@@ -988,11 +988,11 @@ public class DiscordEventsPanelTest
 			DiscordEventsClient.Event chaos = new DiscordEventsClient.Event(
 				"chapter", "Holy Chaos", "1234567890abcdef1234567890abcdef", "Chaos Practice",
 				"Practice run", "scheduled", "World 465", Instant.now().plusSeconds(3600),
-				Instant.now().plusSeconds(7200), "");
+				Instant.now().plusSeconds(7200), "", "", 0, 0, 0, "");
 			DiscordEventsClient.Event kingdom = new DiscordEventsClient.Event(
 				"chapter", "Holy Kingdom", "fedcba0987654321fedcba0987654321", "Kingdom Practice",
 				"Practice run", "scheduled", "World 465", Instant.now().plusSeconds(90000),
-				Instant.now().plusSeconds(93600), "");
+				Instant.now().plusSeconds(93600), "", "", 0, 0, 0, "");
 			panel.displayChapterEvents(List.of(chaos, kingdom), () -> true);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() -> {
@@ -1068,7 +1068,7 @@ public class DiscordEventsPanelTest
 		Instant future = Instant.now().plusSeconds(3600);
 		DiscordEventsClient.Event deleted = new DiscordEventsClient.Event(
 			"chapter", "Holy Chaos", id, "Deleted Event", "",
-			"scheduled", "", future, future.plusSeconds(3600), "");
+			"scheduled", "", future, future.plusSeconds(3600), "", "", 0, 0, 0, "");
 		try
 		{
 			panel.setChapterEventsScope("Holy Chaos");
@@ -1128,13 +1128,13 @@ public class DiscordEventsPanelTest
 		Instant future = Instant.now().plusSeconds(3600);
 		DiscordEventsClient.Event obsolete = new DiscordEventsClient.Event(
 			"chapter", "Holy Chaos", "cafe0000000000000000000000000002",
-			"Canceled Chaos", "", "scheduled", "", future, future.plusSeconds(3600), "");
+			"Canceled Chaos", "", "scheduled", "", future, future.plusSeconds(3600), "", "", 0, 0, 0, "");
 		DiscordEventsClient.Event surviving = new DiscordEventsClient.Event(
 			"chapter", "Holy Chaos", "cafe0000000000000000000000000003",
-			"Remaining Chaos", "", "scheduled", "", future, future.plusSeconds(3600), "");
+			"Remaining Chaos", "", "scheduled", "", future, future.plusSeconds(3600), "", "", 0, 0, 0, "");
 		DiscordEventsClient.Event other = new DiscordEventsClient.Event(
 			"chapter", "Holy Kingdom", "cafe0000000000000000000000000004",
-			"Other Chapter", "", "scheduled", "", future, future.plusSeconds(3600), "");
+			"Other Chapter", "", "scheduled", "", future, future.plusSeconds(3600), "", "", 0, 0, 0, "");
 		try
 		{
 			panel.setChapterEventsScope("*");
@@ -1167,7 +1167,7 @@ public class DiscordEventsPanelTest
 		String id = "cafe0000000000000000000000000005";
 		DiscordEventsClient.Event deleted = new DiscordEventsClient.Event(
 			"chapter", "Holy Chaos", id, "Past Event Now Deleted", "", "scheduled", "",
-			yesterday.minusSeconds(3600), yesterday, "");
+			yesterday.minusSeconds(3600), yesterday, "", "", 0, 0, 0, "");
 		try
 		{
 			panel.setChapterEventsScope("Holy Chaos");

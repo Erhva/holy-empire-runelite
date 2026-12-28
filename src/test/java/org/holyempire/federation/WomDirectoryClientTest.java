@@ -26,8 +26,8 @@ public class WomDirectoryClientTest
 		String body = "{\"id\":" + group + ",\"memberships\":[{\"player\":{\"displayName\":\"" +
 					  name + "\"},\"role\":" + role + "}]}";
 		int index = group == 4586 ? 0 : 1;
-		WomDirectoryClient.mergeGroup(new JsonParser().parse(body).getAsJsonObject(), index,
-									  roster);
+		WomDirectoryClient.mergeGroup(new JsonParser().parse(body).getAsJsonObject(), WomDirectoryClient.GROUPS[index], WomDirectoryClient.CLANS[index],
+									  roster, new java.util.HashMap<>());
 	}
 
 	@Test public void bronzeRosterMemberQualifies() throws Exception
@@ -58,8 +58,8 @@ public class WomDirectoryClientTest
 	@Test(expected = IOException.class) public void mismatchedGroupRejected() throws Exception
 	{
 		WomDirectoryClient.mergeGroup(
-			new JsonParser().parse("{\"id\":26050,\"memberships\":[]}").getAsJsonObject(), 0,
-			new HashMap<>());
+			new JsonParser().parse("{\"id\":26050,\"memberships\":[]}").getAsJsonObject(), WomDirectoryClient.GROUPS[0], WomDirectoryClient.CLANS[0],
+			new HashMap<>(), new java.util.HashMap<>());
 	}
 
 	@Test public void normalizesRuneScapeNonbreakingSpaces()
@@ -90,7 +90,7 @@ public class WomDirectoryClientTest
 		String json = "{\"id\":4586,\"memberships\":["
 			+ "{\"player\":{\"displayName\":\"My-Sp00n\"}},"
 			+ "{\"player\":{\"displayName\":\"My_Sp00n\"}}]}";
-		WomDirectoryClient.mergeGroup(new JsonParser().parse(json).getAsJsonObject(), 0,
-			new HashMap<>());
+		WomDirectoryClient.mergeGroup(new JsonParser().parse(json).getAsJsonObject(), WomDirectoryClient.GROUPS[0], WomDirectoryClient.CLANS[0],
+			new HashMap<>(), new java.util.HashMap<>());
 	}
 }

@@ -7,6 +7,7 @@
 
 package org.holyempire.federation;
 
+import com.google.common.io.BaseEncoding;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -21,7 +22,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Collections;
 import java.util.HashSet;
-import java.util.Locale;
 import java.util.Set;
 import java.util.zip.GZIPInputStream;
 import okhttp3.OkHttpClient;
@@ -84,12 +84,7 @@ final class CentralRosterClient
 
 	private static String hex(byte[] bytes)
 	{
-		StringBuilder result = new StringBuilder();
-		for (byte b : bytes)
-		{
-			result.append(String.format(Locale.ROOT, "%02x", b & 255));
-		}
-		return result.toString();
+		return BaseEncoding.base16().lowerCase().encode(bytes);
 	}
 
 	/**

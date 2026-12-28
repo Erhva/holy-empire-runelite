@@ -64,7 +64,7 @@ public class FederationPublicBanWarningsTest
 					new FederationBanDirectoryClient.Chapter("Holy Chaos", 1795000000, 1));
 		FederationBanDirectoryClient.Snapshot bans = new FederationBanDirectoryClient.Snapshot(
 			Collections.singletonList(new FederationBanDirectoryClient.Entry(
-				"Holy Chaos", "Rostered", "tracked", 1795000000)),
+				"Holy Chaos", "Rostered", "tracked", 1795000000, "", "", "", false)),
 			chapter);
 		List<String> matches = FederationRecruitmentGuard.matchingChapters(bans, "rostered");
 		assertEquals(Collections.singletonList("Holy Chaos"), matches);
@@ -81,7 +81,7 @@ public class FederationPublicBanWarningsTest
 		session.observe("rostered", "");
 		long generation = session.generation();
 		WomDirectoryClient.Snapshot data = new WomDirectoryClient.Snapshot(
-			roster, Collections.emptyMap(), System.currentTimeMillis(), hashes, true);
+			roster, Collections.emptyMap(), System.currentTimeMillis(), hashes, true, ChapterDirectory.legacy());
 		assertTrue(session.publish("rostered", generation, data));
 		assertTrue("WOM roster must grant public warning access", session.isEligible());
 		assertEquals("", session.nativeChapter());
@@ -104,7 +104,7 @@ public class FederationPublicBanWarningsTest
 		session.observe("Rostered", "Holy Empire");
 		long generation = session.generation();
 		WomDirectoryClient.Snapshot data = new WomDirectoryClient.Snapshot(
-			roster, Collections.emptyMap(), System.currentTimeMillis(), hashes, true);
+			roster, Collections.emptyMap(), System.currentTimeMillis(), hashes, true, ChapterDirectory.legacy());
 		assertTrue(session.publish("rostered", generation, data));
 		assertTrue(session.publicBanWarningMatch("Rostered", "Unrostered"));
 		assertFalse(session.publicBanWarningMatch("Rostered", "Rostered"));

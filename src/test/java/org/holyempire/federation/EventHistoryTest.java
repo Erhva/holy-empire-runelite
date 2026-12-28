@@ -19,7 +19,7 @@ public class EventHistoryTest
 		Instant start = NOW.minusSeconds(daysAgo * 86400L);
 		Instant end = durationHours == null ? null : start.plusSeconds(durationHours * 3600L);
 		return new DiscordEventsClient.Event("chapter", "Holy Chaos", id, "Test", "", "scheduled",
-											 "", start, end, "");
+											 "", start, end, "", "", 0, 0, 0, "");
 	}
 
 	@Test public void lastThirtyDaysIsTheDefaultAndIsConfigurable()

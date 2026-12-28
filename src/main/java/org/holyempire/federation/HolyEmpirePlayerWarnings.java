@@ -16,10 +16,6 @@ final class HolyEmpirePlayerWarnings
 	{
 	}
 
-	static String append(String target, boolean banned, boolean enemy)
-	{
-		return append(target, banned, enemy, DEFAULT_ENEMY_COLOR);
-	}
 
 	static String append(String target, boolean banned, boolean enemy, Color enemyColor)
 	{

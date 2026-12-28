@@ -237,12 +237,12 @@ public class HolyEmpireAdvancedOptionsTest
 		combined.put("not needed", Collections.singletonList("Holy Empire"));
 		Map<String, List<WomDirectoryClient.ChapterMember>> groups = new HashMap<>();
 		groups.put("Holy Chaos", Collections.singletonList(
-									 new WomDirectoryClient.ChapterMember("Captain", "general")));
+									 new WomDirectoryClient.ChapterMember("Captain", "general", false, "")));
 		groups.put("Holy Empire",
-				   Arrays.asList(new WomDirectoryClient.ChapterMember("Captain", "deputy_owner"),
-								 new WomDirectoryClient.ChapterMember("Not Needed", "owner")));
+				   Arrays.asList(new WomDirectoryClient.ChapterMember("Captain", "deputy_owner", false, ""),
+								 new WomDirectoryClient.ChapterMember("Not Needed", "owner", false, "")));
 		assertTrue(session.publish("captain", session.generation(),
-								   new WomDirectoryClient.Snapshot(combined, groups)));
+								   new WomDirectoryClient.Snapshot(combined, groups, 0, java.util.Collections.emptySet(), false, ChapterDirectory.legacy())));
 		assertEquals("deputy_owner", session.rankFor("Captain").rank);
 		assertEquals("Emperor", HolyEmpireRankDisplay.title(session.rankFor("NOT NEEDED")));
 		session.observe("outsider", "Holy Empire");

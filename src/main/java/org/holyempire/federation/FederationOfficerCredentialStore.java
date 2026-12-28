@@ -7,6 +7,7 @@
 
 package org.holyempire.federation;
 
+import com.google.common.io.BaseEncoding;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -40,12 +41,7 @@ final class FederationOfficerCredentialStore
 		{
 			byte[] digest = MessageDigest.getInstance("SHA-256").digest(
 				normalized.getBytes(StandardCharsets.UTF_8));
-			StringBuilder hex = new StringBuilder(64);
-			for (byte b : digest)
-			{
-				hex.append(String.format(java.util.Locale.ROOT, "%02x", b & 255));
-			}
-			return hex + ".key";
+			return BaseEncoding.base16().lowerCase().encode(digest) + ".key";
 		}
 		catch (java.security.NoSuchAlgorithmException ex)
 		{

@@ -48,10 +48,6 @@ final class FederationBanDirectoryClient
 		final String reasonOperator;
 		final boolean discordPosted;
 
-		Entry(String chapter, String name, String identityStatus, long capturedAt)
-		{
-			this(chapter, name, identityStatus, capturedAt, "", "", "", false);
-		}
 
 		Entry(String chapter, String name, String identityStatus, long capturedAt,
 			  String category, String reason, String reasonOperator, boolean discordPosted)

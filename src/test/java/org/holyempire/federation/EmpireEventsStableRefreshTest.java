@@ -42,7 +42,7 @@ public class EmpireEventsStableRefreshTest
 											 "scheduled", "World 465", start,
 											 start.plusSeconds(3600),
 											 "https://discord.com/events/293070715706671104/"
-												 + "1573933979667538011");
+												 + "1573933979667538011", "", 0, 0, 0, "");
 	}
 
 	@Test public void identicalFeedKeepsCardInstanceAndChangedFeedReplacesIt() throws Exception
@@ -57,7 +57,7 @@ public class EmpireEventsStableRefreshTest
 			SwingUtilities.invokeAndWait(
 				() -> { ((JToggleButton)find(view[0], "holyEmpireEventsTab")).doClick(); });
 			DiscordEventsClient.Event one = event("First");
-			view[0].displayEvents(new DiscordEventsClient.Snapshot(200, List.of(one)), () -> true);
+			view[0].displayEvents(new DiscordEventsClient.Snapshot(200, List.of(one)), () -> true, false);
 			SwingUtilities.invokeAndWait(() -> {});
 			Component[] before = new Component[1];
 			SwingUtilities.invokeAndWait(() -> {
@@ -65,14 +65,14 @@ public class EmpireEventsStableRefreshTest
 				assertNotNull(before[0]);
 			});
 			view[0].displayEvents(new DiscordEventsClient.Snapshot(201, List.of(event("First"))),
-								  () -> true);
+								  () -> true, false);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(
 				()
 					-> assertSame("No recreating or flickering cards on unchanged feed", before[0],
 								  find(view[0], "holyEmpireEvent:" + one.id)));
 			view[0].displayEvents(new DiscordEventsClient.Snapshot(202, List.of(event("Renamed"))),
-								  () -> true);
+								  () -> true, false);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(
 				()

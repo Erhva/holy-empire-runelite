@@ -23,14 +23,14 @@ public class EmpireEventRemindersTest
 	{
 		return new DiscordEventsClient.Event("empire", "", id, "<b>Boss Mass</b>", "", "scheduled",
 											 "", start, null,
-											 "https://discord.com/events/293070715706671104/" + id);
+											 "https://discord.com/events/293070715706671104/" + id, "", 0, 0, 0, "");
 	}
 
 	private static DiscordEventsClient.Event chapter(String id, Instant start)
 	{
 		return new DiscordEventsClient.Event("chapter", "Holy Chaos", id, "Chaos Bingo", "",
 											 "scheduled", "", start, start.plusSeconds(3600),
-											 "https://discord.com/channels/293070715706671104/1/2");
+											 "https://discord.com/channels/293070715706671104/1/2", "", 0, 0, 0, "");
 	}
 
 	private static EmpireEventReminders.Slot[] defaults()
@@ -120,7 +120,7 @@ public class EmpireEventRemindersTest
 		reminders.publish(ACCOUNT, true,
 						  Collections.singletonList(new DiscordEventsClient.Event(
 							  "empire", "", "e4", "Live event", "", "live", "",
-							  NOW.plusSeconds(15 * 60), null, "")));
+							  NOW.plusSeconds(15 * 60), null, "", "", 0, 0, 0, "")));
 		assertTrue(reminders.due(ACCOUNT, NOW, defaults()).isEmpty());
 	}
 
@@ -181,7 +181,7 @@ public class EmpireEventRemindersTest
 		reminders.publish(ACCOUNT, false,
 						  Collections.singletonList(new DiscordEventsClient.Event(
 							  "chapter", "Holy Chaos", "chap", "Chaos Bingo", "", "live", "",
-							  NOW.plusSeconds(3600), NOW.plusSeconds(7200), "")));
+							  NOW.plusSeconds(3600), NOW.plusSeconds(7200), "", "", 0, 0, 0, "")));
 		List<EmpireEventReminders.Alert> starting =
 			reminders.due(ACCOUNT, NOW.plusSeconds(3600 + 90), Notification.ON, defaults());
 		assertEquals(1, starting.size());
@@ -211,7 +211,7 @@ public class EmpireEventRemindersTest
 		reminders.publish(
 			ACCOUNT, true,
 			Collections.singletonList(new DiscordEventsClient.Event(
-				"empire", "", "done", "Old", "", "completed", "", NOW.minusSeconds(60), null, "")));
+				"empire", "", "done", "Old", "", "completed", "", NOW.minusSeconds(60), null, "", "", 0, 0, 0, "")));
 		assertTrue(reminders.due(ACCOUNT, NOW, Notification.ON, defaults()).isEmpty());
 	}
 

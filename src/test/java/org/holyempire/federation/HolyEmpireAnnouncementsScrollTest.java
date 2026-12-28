@@ -71,7 +71,7 @@ public class HolyEmpireAnnouncementsScrollTest
             view[0].displayCommunications(
                 new EmpireCommunicationsClient.Snapshot(
                     Instant.now().getEpochSecond(), 1,
-                    Collections.emptyList(), Collections.emptyList(), null),
+                    Collections.emptyList(), Collections.emptyList(), null, java.util.Collections.emptySet()),
                 () -> true);
             SwingUtilities.invokeAndWait(() -> {});
             SwingUtilities.invokeAndWait(() -> {});

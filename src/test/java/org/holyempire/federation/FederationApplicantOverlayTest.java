@@ -54,7 +54,7 @@ public class FederationApplicantOverlayTest
 					 new FederationBanDirectoryClient.Chapter("Holy Chaos", 1795000000L, 8));
 		return new FederationBanDirectoryClient.Snapshot(
 			Arrays.asList(new FederationBanDirectoryClient.Entry("Holy Chaos", "Harohad", "tracked",
-																 1795000000L)),
+																 1795000000L, "", "", "", false)),
 			chapters);
 	}
 

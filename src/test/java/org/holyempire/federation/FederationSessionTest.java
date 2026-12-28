@@ -21,7 +21,7 @@ public class FederationSessionTest
 		Map<String, List<String>> map = new HashMap<>();
 		map.put("alpha", Collections.singletonList("Holy Empire"));
 		map.put("beta", Collections.singletonList("Holy Chaos"));
-		return new WomDirectoryClient.Snapshot(Collections.unmodifiableMap(map));
+		return new WomDirectoryClient.Snapshot(Collections.unmodifiableMap(map), java.util.Collections.emptyMap(), 0, java.util.Collections.emptySet(), false, ChapterDirectory.legacy());
 	}
 
 	@Test public void chapterRankDataFollowsSessionEligibility()
@@ -30,11 +30,11 @@ public class FederationSessionTest
 		roster.put("alpha", Collections.singletonList("Holy Empire"));
 		Map<String, List<WomDirectoryClient.ChapterMember>> chapters = new HashMap<>();
 		chapters.put("Holy Empire", Collections.singletonList(
-										new WomDirectoryClient.ChapterMember("Alpha", "owner")));
+										new WomDirectoryClient.ChapterMember("Alpha", "owner", false, "")));
 		FederationSession state = new FederationSession();
 		state.observe("alpha", "Holy Empire");
 		assertTrue(state.publish("alpha", state.generation(),
-								 new WomDirectoryClient.Snapshot(roster, chapters)));
+								 new WomDirectoryClient.Snapshot(roster, chapters, 0, java.util.Collections.emptySet(), false, ChapterDirectory.legacy())));
 		assertEquals("owner", state.chaptersFor("alpha").get("Holy Empire").get(0).rank);
 		state.observe("outsider", "Holy Empire");
 		assertTrue(state.chaptersFor("alpha").isEmpty());
@@ -148,11 +148,11 @@ public class FederationSessionTest
 		roster.put("my sp00n", Collections.singletonList("Sacred Order"));
 		Map<String, List<WomDirectoryClient.ChapterMember>> chapters = new HashMap<>();
 		chapters.put("Sacred Order", Collections.singletonList(
-			new WomDirectoryClient.ChapterMember("my sp00n", "sheriff")));
+			new WomDirectoryClient.ChapterMember("my sp00n", "sheriff", false, "")));
 		FederationSession state = new FederationSession();
 		state.observe("MY_SP00N", "");
 		assertTrue(state.publish("my sp00n", state.generation(),
-			new WomDirectoryClient.Snapshot(roster, chapters)));
+			new WomDirectoryClient.Snapshot(roster, chapters, 0, java.util.Collections.emptySet(), false, ChapterDirectory.legacy())));
 		assertTrue(state.isEligible());
 		assertEquals(Collections.singletonList("Sacred Order"),
 			state.rosterFor("MY_SP00N").get(WomDirectoryClient.normalize("MY_SP00N")));

@@ -40,10 +40,10 @@ public class HolyEmpireRosterIndexTest
 	{
 		Map<String, List<WomDirectoryClient.ChapterMember>> groups = new HashMap<>();
 		groups.put("Holy Empire", List.of(
-			new WomDirectoryClient.ChapterMember("Erhva", "deputy_owner")));
+			new WomDirectoryClient.ChapterMember("Erhva", "deputy_owner", false, "")));
 		groups.put("Holy Chaos", List.of(
 			new WomDirectoryClient.ChapterMember("Harohad", "bronze", true, "Erhva"),
-			new WomDirectoryClient.ChapterMember("Unrelated", "bronze")));
+			new WomDirectoryClient.ChapterMember("Unrelated", "bronze", false, "")));
 		groups.put("World 465", List.of(
 			new WomDirectoryClient.ChapterMember("Second Alt", "bronze", true, "Erhva")));
 		return groups;

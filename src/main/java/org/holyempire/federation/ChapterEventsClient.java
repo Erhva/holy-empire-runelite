@@ -71,14 +71,7 @@ final class ChapterEventsClient
 
 		MemberSession(String token, String chapter, long expiresAt)
 		{
-			this(token, chapter, expiresAt, false, false);
-		}
-
-
-		MemberSession(String token, String chapter, long expiresAt, boolean discordAdmin,
-					  boolean empireOwner)
-		{
-			this(token, chapter, expiresAt, discordAdmin, empireOwner, "");
+			this(token, chapter, expiresAt, false, false, "");
 		}
 
 		MemberSession(String token, String chapter, long expiresAt, boolean discordAdmin,
@@ -204,16 +197,6 @@ final class ChapterEventsClient
 				throw new IOException("Invalid Discord verification reply", ex);
 			}
 		}
-	}
-
-	static OAuthAttempt beginOAuth(OkHttpClient http) throws IOException
-	{
-		return beginOAuth(null, http);
-	}
-
-	static OAuthAttempt beginOAuth(String nativeChapter, OkHttpClient http) throws IOException
-	{
-		return beginOAuth(nativeChapter, null, false, http);
 	}
 
 	/**

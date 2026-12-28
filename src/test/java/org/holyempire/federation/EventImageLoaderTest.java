@@ -77,7 +77,7 @@ public class EventImageLoaderTest
 			DiscordEventsClient.Event event = new DiscordEventsClient.Event(
 				"empire", "", EVENT, "Test", "", "scheduled", "", Instant.now(),
 				Instant.now().plusSeconds(1800),
-				"https://discord.com/events/123456789012345678/" + EVENT, url);
+				"https://discord.com/events/123456789012345678/" + EVENT, url, 0, 0, 0, "");
 			CountDownLatch finished = new CountDownLatch(1);
 			AtomicReference<ImageIcon> result = new AtomicReference<>();
 			loader.load(event, icon -> {

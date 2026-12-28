@@ -120,10 +120,10 @@ public class HolyEmpireAltOfRosterUiTest
             java.util.Map<String, List<WomDirectoryClient.ChapterMember>> chapterRosters =
                 new java.util.HashMap<>();
             chapterRosters.put("Holy Empire",
-                List.of(new WomDirectoryClient.ChapterMember("Erhva", "deputy_owner")));
+                List.of(new WomDirectoryClient.ChapterMember("Erhva", "deputy_owner", false, "")));
             chapterRosters.put("Holy Chaos", List.of(
                 new WomDirectoryClient.ChapterMember("Harohad", "bronze", true, "Erhva"),
-                new WomDirectoryClient.ChapterMember("Unrelated", "bronze")));
+                new WomDirectoryClient.ChapterMember("Unrelated", "bronze", false, "")));
             ref[0].update(names, chapterRosters);
             SwingUtilities.invokeAndWait(() -> {});
             SwingUtilities.invokeAndWait(() -> {
@@ -167,7 +167,7 @@ public class HolyEmpireAltOfRosterUiTest
             ref[0].update(
                 Collections.singletonMap("member", Collections.singletonList("Holy Chaos")),
                 Collections.singletonMap("Holy Chaos",
-                    List.of(new WomDirectoryClient.ChapterMember("Member", "bronze"))));
+                    List.of(new WomDirectoryClient.ChapterMember("Member", "bronze", false, ""))));
             SwingUtilities.invokeAndWait(() -> {});
             SwingUtilities.invokeAndWait(() -> {
                 ((JTextField)named(ref[0], "holyEmpireGlobalSearch")).setText("member");

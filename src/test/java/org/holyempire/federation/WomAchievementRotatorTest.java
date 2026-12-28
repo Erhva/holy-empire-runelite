@@ -256,9 +256,9 @@ public class WomAchievementRotatorTest
 			});
 			long now = Instant.now().getEpochSecond();
 			EmpireCommunicationsClient.Notice notice = new EmpireCommunicationsClient.Notice(
-				42, "announcement", "Official Notice", "Message", now, 0);
+				42, "announcement", "Official Notice", "Message", now, 0, "", now, "empire", "", "Discord Member", false);
 			panel[0].displayCommunications(
-				new EmpireCommunicationsClient.Snapshot(now, 42, List.of(notice), List.of(), null),
+				new EmpireCommunicationsClient.Snapshot(now, 42, List.of(notice), List.of(), null, java.util.Collections.emptySet()),
 				() -> true);
 			panel[0].displayWomAchievements(new WomAchievementsClient.Snapshot(now, examples(4)),
 											() -> true);
@@ -341,7 +341,7 @@ public class WomAchievementRotatorTest
 				Collections.emptyMap());
 			long now = Instant.now().getEpochSecond();
 			panel[0].displayCommunications(
-				new EmpireCommunicationsClient.Snapshot(now, 0, List.of(), List.of(), null),
+				new EmpireCommunicationsClient.Snapshot(now, 0, List.of(), List.of(), null, java.util.Collections.emptySet()),
 				() -> true);
 			panel[0].displayWomAchievements(new WomAchievementsClient.Snapshot(now, examples(4)),
 											() -> true);

@@ -55,9 +55,9 @@ public class FederationPanelUiTest
 		Map<String, List<WomDirectoryClient.ChapterMember>> chapters = new HashMap<>();
 		chapters.put(
 			"Holy Chaos",
-			Arrays.asList(new WomDirectoryClient.ChapterMember("Owner Player", "owner"),
-						  new WomDirectoryClient.ChapterMember("Captain", "captain"),
-						  new WomDirectoryClient.ChapterMember("Bronze Player", "bronze")));
+			Arrays.asList(new WomDirectoryClient.ChapterMember("Owner Player", "owner", false, ""),
+						  new WomDirectoryClient.ChapterMember("Captain", "captain", false, ""),
+						  new WomDirectoryClient.ChapterMember("Bronze Player", "bronze", false, "")));
 		panel[0].update(combined, chapters);
 		SwingUtilities.invokeAndWait(() -> {});
 		SwingUtilities.invokeAndWait(() -> {
@@ -297,7 +297,7 @@ public class FederationPanelUiTest
 					new FederationBanDirectoryClient.Entry("Holy Chaos", "Annotated A",
 						"tracked", 1795000000, "Other", "Entered by mistake", "Officer", false),
 					new FederationBanDirectoryClient.Entry("Holy Chaos", "No Reason B",
-						"tracked", 1795000000),
+						"tracked", 1795000000, "", "", "", false),
 					new FederationBanDirectoryClient.Entry("Holy Empire", "Annotated C",
 						"tracked", 1795000000, "Begging", "", "Other Officer", true)),
 					chapters);
@@ -349,9 +349,9 @@ public class FederationPanelUiTest
 					 new FederationBanDirectoryClient.Chapter("Holy Empire", 1795000001, 2));
 		FederationBanDirectoryClient.Snapshot snapshot = new FederationBanDirectoryClient.Snapshot(
 			Arrays.asList(new FederationBanDirectoryClient.Entry("Holy Chaos", "Example One",
-																 "tracked", 1795000000),
+																 "tracked", 1795000000, "", "", "", false),
 						  new FederationBanDirectoryClient.Entry("Holy Empire", "Example Two",
-																 "unresolved", 1795000001)),
+																 "unresolved", 1795000001, "", "", "", false)),
 			chapters);
 		panel[0].displayBanDirectory(snapshot, () -> true);
 		SwingUtilities.invokeAndWait(() -> {});
@@ -417,7 +417,7 @@ public class FederationPanelUiTest
 			Collections.singletonMap(untrustedName, Collections.singletonList("Holy Chaos"));
 		Map<String, List<WomDirectoryClient.ChapterMember>> chapters = Collections.singletonMap(
 			"Holy Chaos", Collections.singletonList(
-							  new WomDirectoryClient.ChapterMember(untrustedName, untrustedRank)));
+							  new WomDirectoryClient.ChapterMember(untrustedName, untrustedRank, false, "")));
 		panel[0].update(combined, chapters);
 		SwingUtilities.invokeAndWait(() -> {});
 		SwingUtilities.invokeAndWait(() -> {

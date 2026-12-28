@@ -21,11 +21,11 @@ public class HolyEmpireChapterRankIndexTest
 	{
 		Map<String, List<WomDirectoryClient.ChapterMember>> chapters = new LinkedHashMap<>();
 		WomDirectoryClient.ChapterMember owner =
-			new WomDirectoryClient.ChapterMember("Holy Hero", "owner");
+			new WomDirectoryClient.ChapterMember("Holy Hero", "owner", false, "");
 		WomDirectoryClient.ChapterMember duplicate =
-			new WomDirectoryClient.ChapterMember("holy hero", "recruit");
+			new WomDirectoryClient.ChapterMember("holy hero", "recruit", false, "");
 		WomDirectoryClient.ChapterMember deputy =
-			new WomDirectoryClient.ChapterMember("Holy Hero", "deputy_owner");
+			new WomDirectoryClient.ChapterMember("Holy Hero", "deputy_owner", false, "");
 		chapters.put("Holy Empire", Arrays.asList(owner, duplicate));
 		chapters.put("Holy Chaos", Collections.singletonList(deputy));
 		Map<String, Map<String, WomDirectoryClient.ChapterMember>> index =
@@ -50,7 +50,7 @@ public class HolyEmpireChapterRankIndexTest
 		List<WomDirectoryClient.ChapterMember> members = new java.util.ArrayList<>();
 		for (int i = 0; i < 1800; i++)
 		{
-			members.add(new WomDirectoryClient.ChapterMember("user " + i, "recruit"));
+			members.add(new WomDirectoryClient.ChapterMember("user " + i, "recruit", false, ""));
 		}
 		chapters.put("Holy Chaos", members);
 		Map<String, Map<String, WomDirectoryClient.ChapterMember>> index =

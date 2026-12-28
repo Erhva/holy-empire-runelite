@@ -19,9 +19,9 @@ public class HolyEmpirePartyIndicatorsTest
 	{
 		HolyEmpirePartyClient.Snapshot snapshot = new HolyEmpirePartyClient.Snapshot(
 			"12345", "", Arrays.asList(
-				new HolyEmpirePartyClient.Person("1", "Harohad", true, true),
-				new HolyEmpirePartyClient.Person("2", "Aerhva", false, false)),
-			Collections.singletonList(new HolyEmpirePartyClient.Person("3", "Invited", false, false)),
+				new HolyEmpirePartyClient.Person("1", "Harohad", true, true, "Guest", "", 0, 0, java.util.Collections.emptyMap(), ""),
+				new HolyEmpirePartyClient.Person("2", "Aerhva", false, false, "Guest", "", 0, 0, java.util.Collections.emptyMap(), "")),
+			Collections.singletonList(new HolyEmpirePartyClient.Person("3", "Invited", false, false, "Guest", "", 0, 0, java.util.Collections.emptyMap(), "")),
 			Collections.emptyList(), Collections.emptyList(), "sig");
 		HolyEmpirePartyIndicators roster = HolyEmpirePartyIndicators.from("harohad", snapshot, 1000L);
 		assertTrue(roster.contains("HAROHAD", "aerhva", 1001L));

@@ -181,7 +181,7 @@ public class HolyEmpireThemeTest
 				Collections.singletonMap("Not Needed", Collections.singletonList("Holy Empire")),
 				Collections.singletonMap(
 					"Holy Empire",
-					Arrays.asList(new WomDirectoryClient.ChapterMember("Not Needed", "owner"))));
+					Arrays.asList(new WomDirectoryClient.ChapterMember("Not Needed", "owner", false, ""))));
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() -> {
 				JLabel title = (JLabel)named(ref[0], "holyEmpireHeader");
@@ -248,7 +248,7 @@ public class HolyEmpireThemeTest
 			FederationBanDirectoryClient.Snapshot snapshot =
 				new FederationBanDirectoryClient.Snapshot(
 					Arrays.asList(new FederationBanDirectoryClient.Entry(
-						"Holy Chaos", "Example Player", "tracked", 1795000000)),
+						"Holy Chaos", "Example Player", "tracked", 1795000000, "", "", "", false)),
 					chapters);
 			ref[0].displayBanDirectory(snapshot, () -> true);
 			SwingUtilities.invokeAndWait(() -> {});

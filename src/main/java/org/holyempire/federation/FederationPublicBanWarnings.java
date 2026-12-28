@@ -7,11 +7,11 @@
 
 package org.holyempire.federation;
 
+import com.google.common.io.BaseEncoding;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -33,12 +33,7 @@ final class FederationPublicBanWarnings
 		{
 			byte[] data = MessageDigest.getInstance("SHA-256").digest(
 				normalized.getBytes(StandardCharsets.UTF_8));
-			StringBuilder result = new StringBuilder(64);
-			for (byte b : data)
-			{
-				result.append(String.format(Locale.ROOT, "%02x", b & 255));
-			}
-			return result.toString();
+			return BaseEncoding.base16().lowerCase().encode(data);
 		}
 		catch (NoSuchAlgorithmException error)
 		{

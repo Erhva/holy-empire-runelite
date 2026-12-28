@@ -81,11 +81,11 @@ public class SameChapterVisibilityTest
 		assertFalse(SameChapterVisibility.showDot(false, false, true));
 
 		// Only an enabled same-chapter dot can replace a native clan dot.
-		assertFalse(FederationDotPriority.allowFederationDot(false, false, true, 0, 0));
-		assertTrue(FederationDotPriority.allowFederationDot(false, false, false, 0, 0));
-		assertFalse(FederationDotPriority.allowFederationDot(true, false, false, 0, 0));
-		assertFalse(FederationDotPriority.allowFederationDot(false, true, false, 0, 0));
-		assertFalse(FederationDotPriority.allowFederationDot(false, false, false, 17, 17));
+		assertFalse(FederationDotPriority.allowFederationDot(false, false, true, 0, 0, EmpireHighlightPriority.BELOW_CLAN));
+		assertTrue(FederationDotPriority.allowFederationDot(false, false, false, 0, 0, EmpireHighlightPriority.BELOW_CLAN));
+		assertFalse(FederationDotPriority.allowFederationDot(true, false, false, 0, 0, EmpireHighlightPriority.BELOW_CLAN));
+		assertFalse(FederationDotPriority.allowFederationDot(false, true, false, 0, 0, EmpireHighlightPriority.BELOW_CLAN));
+		assertFalse(FederationDotPriority.allowFederationDot(false, false, false, 17, 17, EmpireHighlightPriority.BELOW_CLAN));
 	}
 
 	@Test public void sameChapterSettingsAreExplicitOptions() throws Exception

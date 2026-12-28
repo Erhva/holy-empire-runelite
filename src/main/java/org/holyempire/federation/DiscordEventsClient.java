@@ -52,26 +52,6 @@ final class DiscordEventsClient
 		final String myRsvp;
 		final int interestedCount;
 
-		Event(String id, String name, String description, String status, String location,
-			  Instant start, Instant end, String url)
-		{
-			this("empire", "", id, name, description, status, location, start, end, url, "");
-		}
-
-		Event(String scope, String chapter, String id, String name, String description,
-			  String status, String location, Instant start, Instant end, String url)
-		{
-			this(scope, chapter, id, name, description, status, location, start, end, url, "");
-		}
-
-		Event(String scope, String chapter, String id, String name, String description,
-			  String status, String location, Instant start, Instant end, String url,
-			  String imageUrl)
-		{
-			this(scope, chapter, id, name, description, status, location, start, end, url, imageUrl,
-				 0, 0, 0, "");
-		}
-
 		Event(String scope, String chapter, String id, String name, String description,
 			  String status, String location, Instant start, Instant end, String url,
 			  String imageUrl, int going, int maybe, int declined, String yours)
@@ -102,6 +82,12 @@ final class DiscordEventsClient
 			this.myRsvp = yours;
 			this.interestedCount = interestedCount;
 		}
+
+		Event withPersonalRsvp(String yours)
+		{
+			return new Event(scope, chapter, id, name, description, status, location, start,
+				end, url, imageUrl, rsvpGoing, rsvpMaybe, rsvpDeclined, yours, interestedCount);
+		}
 	}
 
 	/** Apply only the authenticated user's interest to a private view. */
@@ -112,10 +98,7 @@ final class DiscordEventsClient
 		{
 			if ("empire".equals(e.scope))
 			{
-				decorated.add(new Event(e.scope, e.chapter, e.id, e.name,
-					e.description, e.status, e.location, e.start, e.end, e.url,
-					e.imageUrl, e.rsvpGoing, e.rsvpMaybe, e.rsvpDeclined,
-					interested.contains(e.id) ? "going" : "", e.interestedCount));
+				decorated.add(e.withPersonalRsvp(interested.contains(e.id) ? "going" : ""));
 			}
 			else decorated.add(e);
 		}
@@ -145,11 +128,7 @@ final class DiscordEventsClient
 		{
 			if ("empire".equals(event.scope) && confirmed.contains(event.id))
 			{
-				decorated.add(new Event(event.scope, event.chapter, event.id,
-					event.name, event.description, event.status, event.location,
-					event.start, event.end, event.url, event.imageUrl,
-					event.rsvpGoing, event.rsvpMaybe, event.rsvpDeclined, "going",
-					event.interestedCount));
+				decorated.add(event.withPersonalRsvp("going"));
 			}
 			else decorated.add(event);
 		}

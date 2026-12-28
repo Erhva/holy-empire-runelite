@@ -22,12 +22,15 @@ import java.util.Set;
 import java.util.TreeSet;
 import net.runelite.client.util.Filepath;
 import org.holyempire.federation.WomDirectoryClient.ChapterMember;
+import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import static org.holyempire.federation.ValidationChecks.rejectIf;
 
 /** Private local cache of PUBLIC WOM rosters, not an identity-verification mechanism. */
 final class WomSnapshotCache
 {
+	private static final Logger LOG = LoggerFactory.getLogger(WomSnapshotCache.class);
+
 	static final long FRESH_MS = 30L * 60 * 1000;
 	static final long MAX_STALE_MS = 24L * 60 * 60 * 1000;
 	static final long FAILURE_BACKOFF_MS = 10L * 60 * 1000;
@@ -95,7 +98,7 @@ final class WomSnapshotCache
 			catch (Exception writeError)
 			{
 				// Disk-cache failure does not invalidate fresh remote data.
-				LoggerFactory.getLogger(WomSnapshotCache.class)
+				LOG
 					.warn("Could not persist public WOM roster cache", writeError);
 			}
 			return new Result(current, false);
@@ -107,7 +110,7 @@ final class WomSnapshotCache
 			// API requests or WOM-specific rate-limit exceptions.
 			long delay = FAILURE_BACKOFF_MS;
 			retryAt = now + delay;
-			LoggerFactory.getLogger(WomSnapshotCache.class)
+			LOG
 				.warn("WOM roster refresh failed; retry in at least {} seconds: {}", delay / 1000,
 					  failure.toString());
 			if (cached != null && age >= 0 && age < MAX_STALE_MS)
@@ -199,7 +202,7 @@ final class WomSnapshotCache
 		catch (Exception error)
 		{
 			// Corrupt/incompatible local data is ignored; the live WOM path is authoritative.
-			LoggerFactory.getLogger(WomSnapshotCache.class)
+			LOG
 				.debug("Ignoring unreadable WOM roster cache: {}", error.toString());
 		}
 	}

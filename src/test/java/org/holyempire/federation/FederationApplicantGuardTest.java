@@ -30,9 +30,9 @@ public class FederationApplicantGuardTest
 					 new FederationBanDirectoryClient.Chapter("Holy Empire", 1795000001, 2));
 		return new FederationBanDirectoryClient.Snapshot(
 			Arrays.asList(new FederationBanDirectoryClient.Entry("Holy Chaos", "Harohad",
-																 "unresolved", 1795000000),
+																 "unresolved", 1795000000, "", "", "", false),
 						  new FederationBanDirectoryClient.Entry("Holy Empire", "Banned One",
-																 "tracked", 1795000001)),
+																 "tracked", 1795000001, "", "", "", false)),
 			chapters);
 	}
 

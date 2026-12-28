@@ -14,12 +14,6 @@ final class FederationDotPriority
 	{
 	}
 
-	static boolean allowFederationDot(boolean isFriend, boolean friendsChat, boolean clanMember,
-									  int localTeam, int playerTeam)
-	{
-		return allowFederationDot(isFriend, friendsChat, clanMember, localTeam, playerTeam,
-								  EmpireHighlightPriority.BELOW_CLAN);
-	}
 
 	static boolean allowFederationDot(boolean isFriend, boolean friendsChat, boolean clanMember,
 									  int localTeam, int playerTeam,

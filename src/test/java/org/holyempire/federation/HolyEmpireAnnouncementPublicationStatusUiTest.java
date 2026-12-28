@@ -56,7 +56,7 @@ public class HolyEmpireAnnouncementPublicationStatusUiTest
 		FederationPanel[] panels = {null};
 		SwingUtilities.invokeAndWait(() -> {
 			panels[0] = new FederationPanel();
-			panels[0].setAdminPublishing((type, title, body) -> {}, () -> true, () -> {});
+			panels[0].setAdminPublishing((type, title, body) -> {}, () -> true, () -> true, () -> {});
 		});
 		FederationPanel panel = panels[0];
 		try

@@ -79,6 +79,7 @@ public class EmpireCommunicationsPanelTest
 			panel[0] = new FederationPanel();
 			panel[0].setAdminPublishing((kind, title, body)
 											-> posted.add(kind + "|" + title + "|" + body),
+										owner::get,
 										owner::get, () -> {});
 		});
 		try
@@ -150,7 +151,7 @@ public class EmpireCommunicationsPanelTest
 			SwingUtilities.invokeAndWait(() -> {});
 			long now = Instant.now().getEpochSecond();
 			EmpireCommunicationsClient.Snapshot feed = new EmpireCommunicationsClient.Snapshot(
-				now, 0, Collections.emptyList(), Collections.emptyList(), null);
+				now, 0, Collections.emptyList(), Collections.emptyList(), null, java.util.Collections.emptySet());
 			panel[0].displayCommunications(feed, () -> true);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() -> {
@@ -177,7 +178,7 @@ public class EmpireCommunicationsPanelTest
 			SwingUtilities.invokeAndWait(() -> {});
 			panel[0].displayCommunications(
 				new EmpireCommunicationsClient.Snapshot(now + 30, 0, Collections.emptyList(),
-														Collections.emptyList(), null),
+														Collections.emptyList(), null, java.util.Collections.emptySet()),
 				() -> true);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(
@@ -204,11 +205,11 @@ public class EmpireCommunicationsPanelTest
 			SwingUtilities.invokeAndWait(() -> {});
 			long now = Instant.now().getEpochSecond();
 			EmpireCommunicationsClient.Notice news = new EmpireCommunicationsClient.Notice(
-				1, "announcement", "<b>Important</b>", "Test <script>", now, 0);
+				1, "announcement", "<b>Important</b>", "Test <script>", now, 0, "", now, "empire", "", "Discord Member", false);
 			EmpireCommunicationsClient.Notice emergency = new EmpireCommunicationsClient.Notice(
-				2, "emergency", "Security Alert", "Check the clan Discord", now, now + 7200);
+				2, "emergency", "Security Alert", "Check the clan Discord", now, now + 7200, "", now, "empire", "", "Discord Member", false);
 			EmpireCommunicationsClient.Snapshot feed = new EmpireCommunicationsClient.Snapshot(
-				now, 2, List.of(news), List.of(emergency), emergency);
+				now, 2, List.of(news), List.of(emergency), emergency, java.util.Collections.emptySet());
 			SwingUtilities.invokeAndWait(() -> {
 				EmpireEmergencyTicker local = new EmpireEmergencyTicker();
 				local.setWarning(emergency);
@@ -241,7 +242,7 @@ public class EmpireCommunicationsPanelTest
 			});
 			panel[0].displayCommunications(
 				new EmpireCommunicationsClient.Snapshot(now, 3, List.of(news),
-														Collections.emptyList(), null),
+														Collections.emptyList(), null, java.util.Collections.emptySet()),
 				() -> true);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(
@@ -263,9 +264,9 @@ public class EmpireCommunicationsPanelTest
 		{
 			long now = Instant.now().getEpochSecond();
 			EmpireCommunicationsClient.Notice emergency = new EmpireCommunicationsClient.Notice(
-				50, "emergency", "Test Alert", "For confirmed members only", now, now + 3600);
+				50, "emergency", "Test Alert", "For confirmed members only", now, now + 3600, "", now, "empire", "", "Discord Member", false);
 			panel[0].displayCommunications(new EmpireCommunicationsClient.Snapshot(
-											   now, 50, List.of(), List.of(emergency), emergency),
+											   now, 50, List.of(), List.of(emergency), emergency, java.util.Collections.emptySet()),
 										   () -> true);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(
@@ -305,7 +306,7 @@ public class EmpireCommunicationsPanelTest
 		List<String> audiences = new ArrayList<>();
 		SwingUtilities.invokeAndWait(() -> {
 			panel[0] = new FederationPanel();
-			panel[0].setAdminPublishing((k, t, b) -> {}, () -> true, () -> {});
+			panel[0].setAdminPublishing((k, t, b) -> {}, () -> true, () -> true, () -> {});
 			panel[0].setBroadcastScopePublisher((kind, title, body, scope) -> audiences.add(scope));
 			panel[0].setEmergencyActions(action -> {});
 		});
@@ -318,9 +319,9 @@ public class EmpireCommunicationsPanelTest
 			panel[0].setBroadcastEligible(true);
 			long now = Instant.now().getEpochSecond();
 			EmpireCommunicationsClient.Notice emergency = new EmpireCommunicationsClient.Notice(
-				5, "emergency", "Alert", "Warning", now, now + 3600);
+				5, "emergency", "Alert", "Warning", now, now + 3600, "", now, "empire", "", "Discord Member", false);
 			panel[0].displayCommunications(new EmpireCommunicationsClient.Snapshot(
-											   now, 5, List.of(), List.of(emergency), emergency),
+											   now, 5, List.of(), List.of(emergency), emergency, java.util.Collections.emptySet()),
 										   () -> true);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() -> {

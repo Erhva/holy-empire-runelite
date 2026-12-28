@@ -29,10 +29,6 @@ final class EmpireHighlightOrderDialog
 	}
 
 	/** UI is testable without opening a native window (headless CI). */
-	static JPanel editor(EmpireHighlightPriority initial, Consumer<EmpireHighlightPriority> save)
-	{
-		return editor(initial, save, false);
-	}
 
 	static JPanel editor(EmpireHighlightPriority initial, Consumer<EmpireHighlightPriority> save,
 						 boolean compact)

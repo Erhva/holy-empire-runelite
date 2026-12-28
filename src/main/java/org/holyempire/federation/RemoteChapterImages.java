@@ -6,6 +6,7 @@
  */
 package org.holyempire.federation;
 
+import com.google.common.io.BaseEncoding;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
@@ -23,7 +24,6 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -168,12 +168,7 @@ final class RemoteChapterImages
 		try
 		{
 			byte[] actual = MessageDigest.getInstance("SHA-256").digest(bytes);
-			StringBuilder value = new StringBuilder();
-			for (byte b : actual)
-			{
-				value.append(String.format(Locale.ROOT, "%02x", b & 255));
-			}
-			return value.toString().equals(digest);
+			return BaseEncoding.base16().lowerCase().encode(actual).equals(digest);
 		}
 		catch (java.security.NoSuchAlgorithmException impossible)
 		{

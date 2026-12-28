@@ -35,9 +35,9 @@ public class WomSnapshotCacheTest
 			String clan = WomDirectoryClient.CLANS[i];
 			members.put(player, Collections.singletonList(clan));
 			chapters.put(clan, Collections.singletonList(
-								   new WomDirectoryClient.ChapterMember(player, "owner")));
+								   new WomDirectoryClient.ChapterMember(player, "owner", false, "")));
 		}
-		return new WomDirectoryClient.Snapshot(members, chapters);
+		return new WomDirectoryClient.Snapshot(members, chapters, 0, java.util.Collections.emptySet(), false, ChapterDirectory.legacy());
 	}
 
 	@Test public void loginAgainUsesSnapshotWithoutNetwork() throws Exception
@@ -112,10 +112,10 @@ public class WomSnapshotCacheTest
 		Map<String, List<WomDirectoryClient.ChapterMember>> chapters =
 			new HashMap<>(original.chapters);
 		chapters.put("Holy Chaos", java.util.Arrays.asList(
-			new WomDirectoryClient.ChapterMember("Erhva", "deputy_owner"),
+			new WomDirectoryClient.ChapterMember("Erhva", "deputy_owner", false, ""),
 			new WomDirectoryClient.ChapterMember("Harohad", "bronze", true, "Erhva")));
 		WomDirectoryClient.Snapshot withAlt = new WomDirectoryClient.Snapshot(
-			original.members, chapters, now);
+			original.members, chapters, now, java.util.Collections.emptySet(), false, ChapterDirectory.legacy());
 		new WomSnapshotCache().get(now, path, () -> withAlt);
 		com.google.gson.JsonObject disk = new com.google.gson.JsonParser()
 			.parse(new String(java.nio.file.Files.readAllBytes(folder.getRoot().toPath().resolve("alt-roster.json")), java.nio.charset.StandardCharsets.UTF_8))
@@ -163,7 +163,7 @@ public class WomSnapshotCacheTest
 		Set<String> warningHashes =
 			Collections.singleton(FederationPublicBanWarnings.hash("Non Member"));
 		WomDirectoryClient.Snapshot withWarnings = new WomDirectoryClient.Snapshot(
-			original.members, original.chapters, now, warningHashes, true);
+			original.members, original.chapters, now, warningHashes, true, ChapterDirectory.legacy());
 		new WomSnapshotCache().get(now, path, () -> withWarnings);
 		WomSnapshotCache.Result restored = new WomSnapshotCache().get(now + 3000, path, () -> {
 			throw new IOException("No network request needed on fresh cache");

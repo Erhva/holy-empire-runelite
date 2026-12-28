@@ -93,10 +93,6 @@ final class FederationChatMenuTags
 	 * exactly a registered RSN. On repeated decoration accept only an existing
 	 * chapter suffix that matches that same account's roster chapters.
 	 */
-	static String rosterName(String target, Map<String, List<String>> roster)
-	{
-		return rosterName(target, roster, java.util.Collections.emptyMap());
-	}
 
 	static String rosterName(String target, Map<String, List<String>> roster,
 							 Map<String, Set<String>> knownLabels)

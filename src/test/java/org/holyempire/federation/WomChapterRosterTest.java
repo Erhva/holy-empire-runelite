@@ -46,7 +46,7 @@ public class WomChapterRosterTest
 		Map<String, List<WomDirectoryClient.ChapterMember>> chapters = new HashMap<>();
 		try
 		{
-			WomDirectoryClient.mergeGroup(group, 0, merged, chapters);
+			WomDirectoryClient.mergeGroup(group, WomDirectoryClient.GROUPS[0], WomDirectoryClient.CLANS[0], merged, chapters);
 		}
 		catch (java.io.IOException e)
 		{
@@ -73,7 +73,7 @@ public class WomChapterRosterTest
 		group.add("memberships", roster);
 		Map<String, Set<String>> merged = new HashMap<>();
 		Map<String, List<WomDirectoryClient.ChapterMember>> chapters = new HashMap<>();
-		WomDirectoryClient.mergeGroup(group, 1, merged, chapters);
+		WomDirectoryClient.mergeGroup(group, WomDirectoryClient.GROUPS[1], WomDirectoryClient.CLANS[1], merged, chapters);
 		List<WomDirectoryClient.ChapterMember> result = chapters.get("Holy Chaos");
 		assertEquals(2, result.size());
 		assertEquals("Harohad", result.get(0).name);
@@ -95,7 +95,7 @@ public class WomChapterRosterTest
 		group.add("memberships", roster);
 		Map<String, Set<String>> members = new HashMap<>();
 		Map<String, List<WomDirectoryClient.ChapterMember>> chapters = new HashMap<>();
-		WomDirectoryClient.mergeGroup(group, 1, members, chapters);
+		WomDirectoryClient.mergeGroup(group, WomDirectoryClient.GROUPS[1], WomDirectoryClient.CLANS[1], members, chapters);
 		assertEquals("Alt", chapters.get("Holy Chaos").get(0).altSubtitle());
 	}
 
@@ -110,22 +110,22 @@ public class WomChapterRosterTest
 		invalid.addProperty("altOf", "<script>");
 		roster.add(invalid);
 		group.add("memberships", roster);
-		WomDirectoryClient.mergeGroup(group, 1, new HashMap<>(), new HashMap<>());
+		WomDirectoryClient.mergeGroup(group, WomDirectoryClient.GROUPS[1], WomDirectoryClient.CLANS[1], new HashMap<>(), new HashMap<>());
 	}
 
 	@Test public void nullRankIsStillVisible()
 	{
 		assertEquals("Unranked",
-					 new WomDirectoryClient.ChapterMember("Someone", "unranked").readableRank());
+					 new WomDirectoryClient.ChapterMember("Someone", "unranked", false, "").readableRank());
 	}
 
 	@Test public void chapterSearchPreservesRankOrder()
 	{
 		List<WomDirectoryClient.ChapterMember> members =
-			Arrays.asList(new WomDirectoryClient.ChapterMember("Owner", "owner"),
-						  new WomDirectoryClient.ChapterMember("Deputy One", "deputy_owner"),
-						  new WomDirectoryClient.ChapterMember("Deputy Two", "deputy_owner"),
-						  new WomDirectoryClient.ChapterMember("Bronze User", "bronze"));
+			Arrays.asList(new WomDirectoryClient.ChapterMember("Owner", "owner", false, ""),
+						  new WomDirectoryClient.ChapterMember("Deputy One", "deputy_owner", false, ""),
+						  new WomDirectoryClient.ChapterMember("Deputy Two", "deputy_owner", false, ""),
+						  new WomDirectoryClient.ChapterMember("Bronze User", "bronze", false, ""));
 		List<WomDirectoryClient.ChapterMember> found =
 			HolyEmpireRosterIndex.searchChapter(members, "deputy");
 		assertEquals(2, found.size());

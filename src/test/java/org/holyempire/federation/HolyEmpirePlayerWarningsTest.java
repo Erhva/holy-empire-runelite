@@ -8,22 +8,22 @@ public class HolyEmpirePlayerWarningsTest
     @Test public void worldPlayerWarningIsIndependentOfRecruitOption()
     {
         String label = "Harohad (level-126)";
-        String text = HolyEmpirePlayerWarnings.append(label, true, false);
+        String text = HolyEmpirePlayerWarnings.append(label, true, false, HolyEmpirePlayerWarnings.DEFAULT_ENEMY_COLOR);
         assertTrue(text.contains("[BAN-LIST WARNING]"));
         assertFalse(text.contains("[ENEMY CLAN]"));
     }
 
     @Test public void enemyMembershipWarnsWithoutBanDisclosure()
     {
-        String text = HolyEmpirePlayerWarnings.append("Enemy (level-120)", false, true);
+        String text = HolyEmpirePlayerWarnings.append("Enemy (level-120)", false, true, HolyEmpirePlayerWarnings.DEFAULT_ENEMY_COLOR);
         assertTrue(text.contains("[ENEMY CLAN]"));
         assertFalse(text.contains("BAN-LIST"));
     }
 
     @Test public void bothWarningsAreIdempotentAndNonInteractive()
     {
-        String once = HolyEmpirePlayerWarnings.append("Player (level-99)", true, true);
-        String twice = HolyEmpirePlayerWarnings.append(once, true, true);
+        String once = HolyEmpirePlayerWarnings.append("Player (level-99)", true, true, HolyEmpirePlayerWarnings.DEFAULT_ENEMY_COLOR);
+        String twice = HolyEmpirePlayerWarnings.append(once, true, true, HolyEmpirePlayerWarnings.DEFAULT_ENEMY_COLOR);
         assertEquals(once, twice);
         assertTrue(once.contains("[BAN-LIST WARNING]"));
         assertTrue(once.contains("[ENEMY CLAN]"));
@@ -32,8 +32,8 @@ public class HolyEmpirePlayerWarningsTest
     @Test public void noWarningLeavesOtherPluginsAlone()
     {
         String input = "<col=0000ff>Player [Friend]</col>";
-        assertEquals(input, HolyEmpirePlayerWarnings.append(input, false, false));
-        assertNull(HolyEmpirePlayerWarnings.append(null, true, true));
+        assertEquals(input, HolyEmpirePlayerWarnings.append(input, false, false, HolyEmpirePlayerWarnings.DEFAULT_ENEMY_COLOR));
+        assertNull(HolyEmpirePlayerWarnings.append(null, true, true, HolyEmpirePlayerWarnings.DEFAULT_ENEMY_COLOR));
     }
 
     @Test public void publicBansRemainHiddenForRosterMembers()

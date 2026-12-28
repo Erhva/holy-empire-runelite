@@ -157,7 +157,7 @@ public class WomAchievementsClientTest
 				Collections.emptyMap());
 			long now = Instant.now().getEpochSecond();
 			p[0].displayCommunications(
-				new EmpireCommunicationsClient.Snapshot(now, 0, List.of(), List.of(), null),
+				new EmpireCommunicationsClient.Snapshot(now, 0, List.of(), List.of(), null, java.util.Collections.emptySet()),
 				() -> true);
 			p[0].displayWomAchievements(
 				new WomAchievementsClient.Snapshot(

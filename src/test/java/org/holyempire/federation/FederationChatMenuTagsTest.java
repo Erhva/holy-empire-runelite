@@ -93,26 +93,26 @@ public class FederationChatMenuTagsTest
 	{
 		Map<String, List<String>> members = roster();
 		assertEquals("erhva",
-					 FederationChatMenuTags.rosterName("<col=ffffff>Erhva</col>", members));
+					 FederationChatMenuTags.rosterName("<col=ffffff>Erhva</col>", members, java.util.Collections.emptyMap()));
 		assertEquals("holy host", FederationChatMenuTags.rosterName(
-									  "<img=4><col=ffffff>Holy\u00a0Host</col>", members));
-		assertNull(FederationChatMenuTags.rosterName("<col=ffffff>Erhva alt</col>", members));
-		assertNull(FederationChatMenuTags.rosterName("Add friend", members));
+									  "<img=4><col=ffffff>Holy\u00a0Host</col>", members, java.util.Collections.emptyMap()));
+		assertNull(FederationChatMenuTags.rosterName("<col=ffffff>Erhva alt</col>", members, java.util.Collections.emptyMap()));
+		assertNull(FederationChatMenuTags.rosterName("Add friend", members, java.util.Collections.emptyMap()));
 		assertNull(
-			FederationChatMenuTags.rosterName("Erhva <col=98c8f8>[World 465]</col>", members));
+			FederationChatMenuTags.rosterName("Erhva <col=98c8f8>[World 465]</col>", members, java.util.Collections.emptyMap()));
 	}
 
 	@Test public void chapterTagRemainsIdempotentWhenMenusRebuild()
 	{
 		Map<String, List<String>> members = roster();
 		String original = "<img=9><col=ffffff>Holy Host</col>";
-		String member = FederationChatMenuTags.rosterName(original, members);
+		String member = FederationChatMenuTags.rosterName(original, members, java.util.Collections.emptyMap());
 		assertEquals("holy host", member);
 		String decorated = FederationMenuTags.apply(original, members.get(member), BLUE, true);
 		assertEquals("<img=9><col=ffffff>Holy Host</col> "
 						 + "<col=98c8f8>[Holy Empire, Holy Guard]</col>",
 					 decorated);
-		assertEquals("holy host", FederationChatMenuTags.rosterName(decorated, members));
+		assertEquals("holy host", FederationChatMenuTags.rosterName(decorated, members, java.util.Collections.emptyMap()));
 		assertEquals(decorated,
 					 FederationMenuTags.apply(decorated, members.get(member), BLUE, true));
 		assertTrue("Existing native icon is still intact", decorated.startsWith("<img=9>"));

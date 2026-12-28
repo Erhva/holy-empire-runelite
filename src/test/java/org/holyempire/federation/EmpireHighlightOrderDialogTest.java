@@ -49,7 +49,7 @@ public class EmpireHighlightOrderDialogTest
 	@Test public void displaysNativeOrderAndSelectedEmpirePosition()
 	{
 		JPanel editor =
-			EmpireHighlightOrderDialog.editor(EmpireHighlightPriority.BELOW_CLAN, p -> {});
+			EmpireHighlightOrderDialog.editor(EmpireHighlightPriority.BELOW_CLAN, p -> {}, false);
 		assertEquals("1.  Party", label(editor, 0));
 		assertEquals("2.  Friends", label(editor, 1));
 		assertEquals("3.  Friends Chat", label(editor, 2));
@@ -83,7 +83,7 @@ public class EmpireHighlightOrderDialogTest
 	{
 		List<EmpireHighlightPriority> saved = new ArrayList<>();
 		JPanel ui =
-			EmpireHighlightOrderDialog.editor(EmpireHighlightPriority.BELOW_CLAN, saved::add);
+			EmpireHighlightOrderDialog.editor(EmpireHighlightPriority.BELOW_CLAN, saved::add, false);
 		JButton up = (JButton)find(ui, "holyEmpirePriorityMoveUp");
 		assertNotNull(up);
 		up.doClick();
@@ -102,14 +102,14 @@ public class EmpireHighlightOrderDialogTest
 	@Test public void boundsDisableMovementAndPreserveNativeOrder()
 	{
 		JPanel first = EmpireHighlightOrderDialog.editor(EmpireHighlightPriority.ABOVE_ALL,
-														 p -> fail("No top movement"));
+														 p -> fail("No top movement"), false);
 		JButton up = (JButton)find(first, "holyEmpirePriorityMoveUp");
 		assertFalse(up.isEnabled());
 		assertEquals("1.  Holy Empire", label(first, 0));
 		assertEquals("2.  Party", label(first, 1));
 
 		JPanel last = EmpireHighlightOrderDialog.editor(EmpireHighlightPriority.BELOW_CLAN,
-														p -> fail("Cannot move below Others"));
+														p -> fail("Cannot move below Others"), false);
 		JButton down = (JButton)find(last, "holyEmpirePriorityMoveDown");
 		assertFalse("Others is always the bottom row", down.isEnabled());
 		assertEquals("6.  Holy Empire", label(last, 5));
@@ -118,7 +118,7 @@ public class EmpireHighlightOrderDialogTest
 		// An existing saved BELOW_OTHERS config should be normalized at
 		// display time without allowing the old seventh position again.
 		JPanel legacy = EmpireHighlightOrderDialog.editor(EmpireHighlightPriority.BELOW_OTHERS,
-												 p -> fail("Legacy slot cannot move lower"));
+												 p -> fail("Legacy slot cannot move lower"), false);
 		assertFalse(((JButton)find(legacy, "holyEmpirePriorityMoveDown")).isEnabled());
 		assertEquals("6.  Holy Empire", label(legacy, 5));
 		assertEquals("7.  Others", label(legacy, 6));

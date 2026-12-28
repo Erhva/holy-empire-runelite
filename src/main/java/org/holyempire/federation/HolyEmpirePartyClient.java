@@ -34,22 +34,6 @@ final class HolyEmpirePartyClient
 		final Map<String, Integer> skills;
 		JsonObject state = new JsonObject();
 
-		Person(String id, String name, boolean mine, boolean leader)
-		{
-			this(id, name, mine, leader, "Guest", "", 0, 0, Collections.emptyMap(), "");
-		}
-
-		Person(String id, String name, boolean mine, boolean leader, String chapter, String activity)
-		{
-			this(id, name, mine, leader, chapter, activity, 0, 0, Collections.emptyMap(), "");
-		}
-
-		Person(String id, String name, boolean mine, boolean leader, String chapter, String activity,
-			   int memberCount, int combat, Map<String, Integer> skills)
-		{
-			this(id, name, mine, leader, chapter, activity, memberCount, combat, skills, "");
-		}
-
 		Person(String id, String name, boolean mine, boolean leader, String chapter, String activity,
 			   int memberCount, int combat, Map<String, Integer> skills, String requirementWarning)
 		{
@@ -141,9 +125,6 @@ final class HolyEmpirePartyClient
 		return call(action, value, text, rsn, key, http, null, null, 0, "");
 	}
 
-
-
-
 	static Snapshot call(String action, String value, String text, String rsn, String key, OkHttpClient http,
 						 JsonObject state, Map<String, Integer> skillsPayload, int combatLevel,
 						 String requirementWarning) throws IOException
@@ -210,7 +191,7 @@ final class HolyEmpirePartyClient
 				{
 					JsonObject m = row.getAsJsonObject();
 					String chap = JsonFields.optionalString(m, "chapter", "Guest");
-					Person person = new Person(id(m, "id"), name(m), requiredBoolean(m, "mine"), requiredBoolean(m, "leader"), chap, "");
+					Person person = new Person(id(m, "id"), name(m), requiredBoolean(m, "mine"), requiredBoolean(m, "leader"), chap, "", 0, 0, Collections.emptyMap(), "");
 					if (m.has("state")) person.state = m.getAsJsonObject("state");
 					members.add(person);
 				}
@@ -244,7 +225,7 @@ final class HolyEmpirePartyClient
 						invSkills.put(e.getKey(), e.getValue().getAsInt());
 					}
 				}
-				invites.add(new Person(id(i, "id"), name(i), false, false, "", act, memberCount, 0, invSkills));
+				invites.add(new Person(id(i, "id"), name(i), false, false, "", act, memberCount, 0, invSkills, ""));
 			}
 			JsonArray reqRows = root.has("join_requests") && root.get("join_requests").isJsonArray()
 				? root.getAsJsonArray("join_requests") : new JsonArray();

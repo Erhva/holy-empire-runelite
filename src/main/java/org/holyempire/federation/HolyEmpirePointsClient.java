@@ -89,8 +89,7 @@ final class HolyEmpirePointsClient
 	{
 		JsonObject payload = new JsonObject();
 		payload.addProperty("action", "overview");
-		payload.addProperty("query", nullToEmpty(query).trim());
-		return parse(ChapterAdminRequest.post(ChapterAdminRequest.Kind.POINTS, session, payload, http));
+		return request(session, payload, query, http);
 	}
 
 	static Overview adjustPoints(MemberSession session, String action,
@@ -101,8 +100,7 @@ final class HolyEmpirePointsClient
 		payload.addProperty("action", action);
 		payload.addProperty("rsn", nullToEmpty(rsn).trim());
 		payload.addProperty("amount", amount);
-		payload.addProperty("query", nullToEmpty(query).trim());
-		return parse(ChapterAdminRequest.post(ChapterAdminRequest.Kind.POINTS, session, payload, http));
+		return request(session, payload, query, http);
 	}
 
 	static Overview awardAttendance(MemberSession session, String reportNumber,
@@ -113,6 +111,12 @@ final class HolyEmpirePointsClient
 		payload.addProperty("action", "award_attendance");
 		payload.addProperty("report", nullToEmpty(reportNumber).trim());
 		payload.addProperty("amount", amount);
+		return request(session, payload, query, http);
+	}
+
+	private static Overview request(MemberSession session, JsonObject payload, String query,
+		OkHttpClient http) throws IOException
+	{
 		payload.addProperty("query", nullToEmpty(query).trim());
 		return parse(ChapterAdminRequest.post(ChapterAdminRequest.Kind.POINTS, session, payload, http));
 	}

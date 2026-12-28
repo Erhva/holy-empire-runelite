@@ -115,9 +115,9 @@ public class EmpireCommunicationsClientTest
 	{
 		long now = 1800000000L;
 		EmpireCommunicationsClient.Notice warning = new EmpireCommunicationsClient.Notice(
-			41, "emergency", "Alert", "Stay safe", now - 1200, now + 2400);
+			41, "emergency", "Alert", "Stay safe", now - 1200, now + 2400, "", now - 1200, "empire", "", "Discord Member", false);
 		EmpireCommunicationsClient.Snapshot feed = new EmpireCommunicationsClient.Snapshot(
-			now, 41, java.util.List.of(), java.util.List.of(warning), warning);
+			now, 41, java.util.List.of(), java.util.List.of(warning), warning, java.util.Collections.emptySet());
 		EmpireCommunicationsInbox inbox = new EmpireCommunicationsInbox();
 		assertTrue("Old alerts are not delivered until login",
 				   inbox.newMessages(feed, Instant.ofEpochSecond(now)).isEmpty());
@@ -129,7 +129,7 @@ public class EmpireCommunicationsClientTest
 					 inbox.newMessages(feed, Instant.ofEpochSecond(now)).size());
 		inbox.onLogin();
 		EmpireCommunicationsClient.Snapshot gone = new EmpireCommunicationsClient.Snapshot(
-			now, 42, java.util.List.of(), java.util.List.of(), null);
+			now, 42, java.util.List.of(), java.util.List.of(), null, java.util.Collections.emptySet());
 		assertTrue("Cancelled emergencies cannot replay",
 				   inbox.newMessages(gone, Instant.ofEpochSecond(now)).isEmpty());
 	}

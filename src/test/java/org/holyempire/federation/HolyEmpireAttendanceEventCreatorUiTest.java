@@ -46,7 +46,7 @@ public class HolyEmpireAttendanceEventCreatorUiTest
 				Assert.assertEquals(id, event);
 				Assert.assertEquals("empire", scope);
 				clicks[0]++;
-			}, () -> {}, () -> {});
+			}, () -> {}, () -> {}, null);
 		});
 		try
 		{
@@ -62,11 +62,11 @@ public class HolyEmpireAttendanceEventCreatorUiTest
 			Instant start = Instant.now().plusSeconds(4000);
 			DiscordEventsClient.Event event = new DiscordEventsClient.Event(
 				"empire", "", id, "Empire games", "", "scheduled", "", start,
-				start.plusSeconds(3600), "https://discord.com/events/293070715706671104/" + id);
+				start.plusSeconds(3600), "https://discord.com/events/293070715706671104/" + id, "", 0, 0, 0, "");
 			panel[0].displayEvents(
 				new DiscordEventsClient.Snapshot(System.currentTimeMillis(),
 												 Collections.singletonList(event)),
-				() -> true);
+				() -> true, false);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() -> {
 				Assert.assertNull("A member must never see Track Attendance",

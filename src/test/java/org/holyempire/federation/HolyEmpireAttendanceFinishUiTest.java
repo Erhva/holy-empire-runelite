@@ -51,7 +51,7 @@ public class HolyEmpireAttendanceFinishUiTest
 		FederationPanel[] p = {null};
 		SwingUtilities.invokeAndWait(() -> {
 			p[0] = new FederationPanel();
-			p[0].setAdminPublishing((kind, title, body) -> {}, () -> true, () -> {});
+			p[0].setAdminPublishing((kind, title, body) -> {}, () -> true, () -> true, () -> {});
 			p[0].setDiscordAuthorization(() -> true);
 			p[0].setAnnouncementActions(
 				(kind, title, body, url) -> {}, (action, id, title, body, url) -> {});
@@ -102,14 +102,14 @@ public class HolyEmpireAttendanceFinishUiTest
 			Instant ended = Instant.now().minusSeconds(1800);
 			DiscordEventsClient.Event event = new DiscordEventsClient.Event(
 				"empire", "", eventId, "Past Event", "", "scheduled", "", ended.minusSeconds(3600),
-				ended, "https://discord.com/events/293070715706671104/" + eventId);
+				ended, "https://discord.com/events/293070715706671104/" + eventId, "", 0, 0, 0, "");
 			String emptyEventId = "1573933979667538012";
 			DiscordEventsClient.Event noAttendance = new DiscordEventsClient.Event(
 				"empire", "", emptyEventId, "Past Event Without Attendance", "", "scheduled", "",
 				ended.minusSeconds(4000), ended.minusSeconds(400),
-				"https://discord.com/events/293070715706671104/" + emptyEventId);
+				"https://discord.com/events/293070715706671104/" + emptyEventId, "", 0, 0, 0, "");
 			p[0].displayEvents(new DiscordEventsClient.Snapshot(System.currentTimeMillis(),
-				java.util.Arrays.asList(event, noAttendance)), () -> true);
+				java.util.Arrays.asList(event, noAttendance)), () -> true, false);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() -> {
 				((JToggleButton)find(p[0], "holyEmpireEventsTab")).doClick();

@@ -38,10 +38,6 @@ final class HolyEmpireAttendanceEventStatusClient
 		final String url;
 		final long startsAt;
 
-		State(String status, int count, long end, long ended)
-		{
-			this(status, count, end, ended, "", "", "", "", "", 0L);
-		}
 
 		State(String status, int count, long end, long ended, String scope, String chapter,
 			  String title, String location, String url, long starts)

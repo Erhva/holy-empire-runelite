@@ -137,10 +137,10 @@ public class HolyEmpireMemberExperienceTest
 		members.put("captain", Arrays.asList("Holy Guard", "Holy Empire"));
 		Map<String, List<WomDirectoryClient.ChapterMember>> rosters = new HashMap<>();
 		rosters.put("Holy Empire",
-					Arrays.asList(new WomDirectoryClient.ChapterMember("Not Needed", "owner"),
-								  new WomDirectoryClient.ChapterMember("Captain", "captain")));
+					Arrays.asList(new WomDirectoryClient.ChapterMember("Not Needed", "owner", false, ""),
+								  new WomDirectoryClient.ChapterMember("Captain", "captain", false, "")));
 		rosters.put("Holy Guard", Collections.singletonList(new WomDirectoryClient.ChapterMember(
-									  "Captain", "deputy_owner")));
+									  "Captain", "deputy_owner", false, "")));
 		ref[0].update(members, rosters);
 		SwingUtilities.invokeAndWait(() -> {});
 		SwingUtilities.invokeAndWait(() -> {
@@ -163,7 +163,7 @@ public class HolyEmpireMemberExperienceTest
 			assertEquals(GOLD, rank.getForeground());
 			assertEquals("Emperor",
 						 HolyEmpireRankDisplay.title(
-							 new WomDirectoryClient.ChapterMember("Not Needed", "unranked")));
+							 new WomDirectoryClient.ChapterMember("Not Needed", "unranked", false, "")));
 			assertTrue(HolyEmpireRankDisplay.isEmperor("  NOT   NEEDED  "));
 			assertFalse(HolyEmpireRankDisplay.isEmperor("Not Needed Alt"));
 
