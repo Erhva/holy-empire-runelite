@@ -274,11 +274,44 @@ final class ChapterEventsClient
 
 	static OAuthAttempt beginOAuth(String nativeChapter, OkHttpClient http) throws IOException
 	{
+		return beginOAuth(nativeChapter, null, false, http);
+	}
+
+	/**
+	 * Production Discord-connect/start accepts an UNTRUSTED RSN hint for
+	 * an officer's review. Discord roles alone establish access; an RSN hint
+	 * must never be treated as evidence of character ownership.
+	 */
+	static JsonObject discordConnectStartRequest(String nativeChapter, String rsn,
+		boolean nativeCcDetected) throws IOException
+	{
+		if (rsn != null && !rsn.isEmpty() &&
+			FederationBanRegistry.validName(rsn) == null)
+		{
+			throw new IOException("Invalid RuneScape account for Discord onboarding");
+		}
 		JsonObject request = new JsonObject();
-		// The backend checks the requested scope against LIVE Discord roles.
-		if (nativeChapter != null && !nativeChapter.isEmpty())
-			request.addProperty("chapter", nativeChapter);
-		JsonObject result = connectPost("start", request, http);
+		// Server treats this as a client hint; the authenticated Discord identity
+		// and the WOM snapshot still control permanent membership.
+		String detected = InGameClanVerifier.recognizedChapter(nativeChapter);
+		if (nativeCcDetected && detected != null && !detected.isEmpty())
+		{
+			request.addProperty("chapter", detected);
+		}
+		if (rsn != null && !rsn.isEmpty())
+		{
+			// Review hint only: an applicant could claim any RSN.
+			request.addProperty("rsn", rsn);
+		}
+		return request;
+	}
+
+	/** RSN and clan-channel status are untrusted; do not submit as server identity. */
+	static OAuthAttempt beginOAuth(String nativeChapter, String rsn,
+		boolean nativeCcDetected, OkHttpClient http) throws IOException
+	{
+		JsonObject result = connectPost("start",
+				discordConnectStartRequest(nativeChapter, rsn, nativeCcDetected), http);
 		try
 		{
 			String id = result.get("id").getAsString();
@@ -292,7 +325,7 @@ final class ChapterEventsClient
 				url.getRawQuery().length() > 2048 || url.getFragment() != null ||
 				url.getUserInfo() != null || url.getPort() != -1 ||
 				expires <= Instant.now().getEpochSecond() ||
-				expires > Instant.now().getEpochSecond() + 620)
+				expires > Instant.now().getEpochSecond() + 3L * 86400L + 60L)
 			{
 				throw new IOException("Invalid Discord verification start response");
 			}
@@ -307,7 +340,7 @@ final class ChapterEventsClient
 	static OAuthResult pollOAuth(OAuthAttempt attempt, String nativeChapter, OkHttpClient http)
 		throws IOException
 	{
-		if (attempt == null || nativeChapter == null || nativeChapter.isEmpty() ||
+		if (attempt == null || nativeChapter == null ||
 			Instant.now().getEpochSecond() > attempt.expiresAt)
 		{
 			throw new IOException("Discord verification timed out");
@@ -319,7 +352,10 @@ final class ChapterEventsClient
 		try
 		{
 			String status = result.get("status").getAsString();
-			if ("pending".equals(status) || "expired".equals(status) || "denied".equals(status))
+			if ("pending".equals(status) || "expired".equals(status) || "denied".equals(status) ||
+				"screening".equals(status) || "awaiting-ownership".equals(status) ||
+				"awaiting-approval".equals(status) || "join-instructions".equals(status) ||
+				"onboarding".equals(status) || "cancelled".equals(status))
 			{
 				return new OAuthResult(status, null);
 			}
@@ -350,7 +386,11 @@ final class ChapterEventsClient
 			long expires = info.get("expires_at").getAsLong();
 			boolean isAdmin = info.has("admin") && info.get("admin").getAsBoolean();
 			boolean isOwner = info.has("owner") && info.get("owner").getAsBoolean();
-			if (!nativeChapter.equals(chapter) || !token.matches("[A-Za-z0-9_-]{32,128}") ||
+			// The authenticated production role map can gain chapters before
+			// RuneLite's local default chapter list is refreshed.
+			if (!chapter.matches("[A-Za-z0-9][A-Za-z0-9 -]{0,79}") ||
+				(!nativeChapter.isEmpty() && !nativeChapter.equals(chapter)) ||
+				!token.matches("[A-Za-z0-9_-]{32,128}") ||
 				expires <= Instant.now().getEpochSecond() ||
 				expires > Instant.now().getEpochSecond() + 3700)
 			{
@@ -395,14 +435,24 @@ final class ChapterEventsClient
 		throws IOException
 	{
 		if (remembered == null || !remembered.matches("[A-Za-z0-9_-]{32,128}") ||
-			nativeChapter == null || nativeChapter.isEmpty())
+			nativeChapter == null)
 			throw new IOException("Invalid remembered Discord session");
 		JsonObject input = new JsonObject();
 		input.addProperty("remember_token", remembered);
 		JsonObject result = connectPost("resume", input, http);
 		if (!result.has("status") || !"verified".equals(result.get("status").getAsString()))
 			throw new IOException("Discord session cannot be restored");
-		return verifiedOAuthResult(result, nativeChapter);
+		// The server validates the exact originally approved Discord chapter
+		// against live Discord roles on every resume. A RuneScape character may
+		// legitimately be in another chapter on the same multi-chapter account.
+		// Do not reject a rotated remember token merely because the native CC
+		// differs from the chapter that was previously authorized.
+		return verifiedRememberedResult(result);
+	}
+
+	static OAuthResult verifiedRememberedResult(JsonObject result) throws IOException
+	{
+		return verifiedOAuthResult(result, "");
 	}
 
 	static MemberSession redeem(String code, String nativeChapter, OkHttpClient http)

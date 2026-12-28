@@ -119,6 +119,24 @@ final class FederationOfficerCredentialStore
 		}
 	}
 
+	/**
+	 * An OAuth completion and a background silent refresh may overlap. A late
+	 * refresh must not overwrite a newer, valid OAuth credential. Save the
+	 * rotated value under the ORIGINAL account even if the player switches
+	 * characters while the server is processing the refresh.
+	 */
+	synchronized boolean replaceIfUnchanged(String account, String expected,
+		char[] replacement) throws IOException
+	{
+		if (!valid(expected == null ? null : expected.toCharArray()) ||
+			!valid(replacement) || !expected.equals(read(account)))
+		{
+			return false;
+		}
+		save(account, replacement);
+		return true;
+	}
+
 	synchronized String read(String account)
 	{
 		try

@@ -174,6 +174,67 @@ public class DiscordEventsPanelTest
 		finally { panel.stopPrivateCacheTimer(); }
 	}
 
+	@Test public void collapsedLiveEventIsGreenForEmpireAndChapter() throws Exception
+	{
+		Instant now = Instant.now();
+		Instant started = now.minusSeconds(600);
+		Instant ends = now.plusSeconds(3600);
+		assertEquals("HAPPENING NOW",
+			FederationPanel.collapsedEventTime(started, ends, now));
+		assertEquals(HolyEmpireTheme.RSVP_GOING_EDGE,
+			FederationPanel.eventTimeColor("HAPPENING NOW"));
+		assertEquals(HolyEmpireTheme.MUTED,
+			FederationPanel.eventTimeColor("Starts in 2h"));
+		assertNotEquals("HAPPENING NOW",
+			FederationPanel.collapsedEventTime(now.plusSeconds(600), ends, now));
+		assertNotEquals("HAPPENING NOW",
+			FederationPanel.collapsedEventTime(started, now.minusSeconds(1), now));
+
+		for (String scope : new String[]{"empire", "chapter"})
+		{
+			FederationPanel panel = verified(new int[1]);
+			String id = "live" + scope + "20261203";
+			try
+			{
+				if ("chapter".equals(scope))
+				{
+					panel.setChapterEventsScope("Holy Chaos");
+					panel.setChapterRsvpHandler((eventId, choice) -> {}, () -> true);
+				}
+				SwingUtilities.invokeAndWait(() ->
+					((JToggleButton)named(panel, "holyEmpireEventsTab")).doClick());
+				DiscordEventsClient.Event event = new DiscordEventsClient.Event(
+					scope, "chapter".equals(scope) ? "Holy Chaos" : "", id,
+					"Current Event", "Test live status", "scheduled", "World 465",
+					started, ends, "https://discord.com/channels/1/2/3");
+				if ("chapter".equals(scope))
+					panel.displayChapterEvents(List.of(event), () -> true);
+				else
+					panel.displayEvents(new DiscordEventsClient.Snapshot(
+						now.getEpochSecond(), List.of(event)), () -> true);
+				SwingUtilities.invokeAndWait(() -> {});
+				SwingUtilities.invokeAndWait(() -> {
+					JLabel expanded = (JLabel)named(panel, "holyEmpireEventTime:" + id);
+					JLabel compact = (JLabel)named(panel, "holyEmpireEventCompactDate:" + id);
+					JButton toggle = (JButton)named(panel, "holyEmpireEventCollapse:" + id);
+					assertNotNull(expanded);
+					assertNotNull(compact);
+					assertNotNull(toggle);
+					assertEquals("HAPPENING NOW", expanded.getText());
+					assertEquals(HolyEmpireTheme.RSVP_GOING_EDGE, expanded.getForeground());
+					assertFalse(compact.isVisible());
+					toggle.doClick();
+					assertTrue(compact.isVisible());
+					assertEquals("HAPPENING NOW", compact.getText());
+					assertEquals(HolyEmpireTheme.RSVP_GOING_EDGE, compact.getForeground());
+					toggle.doClick();
+					assertFalse(compact.isVisible());
+				});
+			}
+			finally { panel.stopPrivateCacheTimer(); }
+		}
+	}
+
 	@Test public void attendanceStartsOnlyWithinOneHourOrDuringEvent()
 	{
 		Instant start = Instant.parse("2026-12-02T19:00:00Z");
@@ -258,6 +319,43 @@ public class DiscordEventsPanelTest
 			}
 		}
 		return null;
+	}
+
+	@Test public void expandedEventCardHasRoomForWrappedTextAndRsvpActions() throws Exception
+	{
+		FederationPanel panel = verified(new int[1]);
+		try
+		{
+			String id = "234567890123456789";
+			java.time.Instant start = java.time.Instant.now().plusSeconds(7200);
+			String description = ("Clan meeting and activities. ").repeat(90);
+			DiscordEventsClient.Event event = new DiscordEventsClient.Event(
+				"empire", "", id, "Weekly Holy Empire Clan Hall Gathering",
+				description, "scheduled", "World 301 Clan Hub",
+				start, start.plusSeconds(3600),
+				"https://discord.com/events/736564064834289774/" + id,
+				"", 0, 0, 0, "", 82);
+			SwingUtilities.invokeAndWait(() ->
+				((JToggleButton)named(panel, "holyEmpireEventsTab")).doClick());
+			panel.displayEvents(new DiscordEventsClient.Snapshot(
+				start.getEpochSecond(), List.of(event)), () -> true);
+			SwingUtilities.invokeAndWait(() -> {});
+			SwingUtilities.invokeAndWait(() -> {
+				javax.swing.JPanel card = (javax.swing.JPanel)named(panel, "holyEmpireEvent:" + id);
+				assertNotNull(card);
+				assertNotNull(named(card, "holyEmpireEventDescription:" + id));
+				assertNotNull(named(card, "holyEmpireEventRSVP:" + id));
+				assertTrue("Expanded card must have space for wrapped content and actions",
+					card.getMaximumSize().height >= card.getPreferredSize().height + 64);
+				((JButton)named(card, "holyEmpireEventCollapse:" + id)).doClick();
+				assertTrue("Collapsed event must still permit height recalculation",
+					card.getMaximumSize().height >= card.getPreferredSize().height + 64);
+			});
+		}
+		finally
+		{
+			SwingUtilities.invokeAndWait(() -> panel.stopPrivateCacheTimer());
+		}
 	}
 
 	private static FederationPanel verified(int[] fetches) throws Exception
@@ -713,8 +811,8 @@ public class DiscordEventsPanelTest
 			assertEquals(1, privateLoads[0]);
 			DiscordEventsClient.Event chapter = new DiscordEventsClient.Event(
 				"chapter", "Holy Chaos", "abcdef0123456789abcdef0123456789", "Private Castle Wars",
-				"Only our chapter", "scheduled", "World 465", Instant.parse("2026-12-01T19:00:00Z"),
-				Instant.parse("2026-12-01T20:00:00Z"), "");
+				"Only our chapter", "scheduled", "World 465", Instant.now().plusSeconds(3600),
+				Instant.now().plusSeconds(7200), "");
 			panel.displayChapterEvents(List.of(chapter), () -> true);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() -> {
@@ -732,8 +830,8 @@ public class DiscordEventsPanelTest
 			// Even a forged event list for another chapter is not displayed.
 			DiscordEventsClient.Event foreign = new DiscordEventsClient.Event(
 				"chapter", "Holy Kingdom", "0123456789abcdef0123456789abcdef", "Foreign event", "",
-				"scheduled", "", Instant.parse("2026-12-01T19:00:00Z"),
-				Instant.parse("2026-12-01T20:00:00Z"), "");
+				"scheduled", "", Instant.now().plusSeconds(3600),
+				Instant.now().plusSeconds(7200), "");
 			panel.displayChapterEvents(List.of(foreign), () -> true);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(
@@ -761,8 +859,8 @@ public class DiscordEventsPanelTest
 			String image = "https://cdn.discordapp.com/attachments/123/456/image.png";
 			DiscordEventsClient.Event event = new DiscordEventsClient.Event(
 				"chapter", "Holy Chaos", id, "Chapter Mass", "Bring supplies", "scheduled",
-				"World 465", Instant.parse("2026-12-01T19:00:00Z"),
-				Instant.parse("2026-12-01T20:00:00Z"), post, image);
+				"World 465", Instant.now().plusSeconds(3600),
+				Instant.now().plusSeconds(7200), post, image);
 			panel.displayChapterEvents(List.of(event), () -> true);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() -> {
@@ -889,12 +987,12 @@ public class DiscordEventsPanelTest
 			assertEquals(1, chapterLoads[0]);
 			DiscordEventsClient.Event chaos = new DiscordEventsClient.Event(
 				"chapter", "Holy Chaos", "1234567890abcdef1234567890abcdef", "Chaos Practice",
-				"Practice run", "scheduled", "World 465", Instant.parse("2026-12-01T19:00:00Z"),
-				Instant.parse("2026-12-01T20:00:00Z"), "");
+				"Practice run", "scheduled", "World 465", Instant.now().plusSeconds(3600),
+				Instant.now().plusSeconds(7200), "");
 			DiscordEventsClient.Event kingdom = new DiscordEventsClient.Event(
 				"chapter", "Holy Kingdom", "fedcba0987654321fedcba0987654321", "Kingdom Practice",
-				"Practice run", "scheduled", "World 465", Instant.parse("2026-12-02T19:00:00Z"),
-				Instant.parse("2026-12-02T20:00:00Z"), "");
+				"Practice run", "scheduled", "World 465", Instant.now().plusSeconds(90000),
+				Instant.now().plusSeconds(93600), "");
 			panel.displayChapterEvents(List.of(chaos, kingdom), () -> true);
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() -> {

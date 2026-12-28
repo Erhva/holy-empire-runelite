@@ -66,6 +66,111 @@ public class HolyEmpireThemeTest
 		}
 	}
 
+	private static int paintedPixel(JButton button, int x, int y)
+	{
+		button.setSize(64, 48);
+		java.awt.image.BufferedImage image =
+			new java.awt.image.BufferedImage(64, 48, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+		java.awt.Graphics2D graphics = image.createGraphics();
+		try
+		{
+			button.paint(graphics);
+			return image.getRGB(x, y);
+		}
+		finally
+		{
+			graphics.dispose();
+		}
+	}
+
+	@Test public void lfgActivityOutlineAndHighlightRemainIndependentOnHover() throws Exception
+	{
+		SwingUtilities.invokeAndWait(() -> {
+			for (boolean listed : new boolean[] {false, true})
+			{
+				for (boolean watching : new boolean[] {false, true})
+				{
+					JButton button = HolyEmpireTheme.lfgActivityButton("0", listed, watching);
+					assertEquals((listed ? HolyEmpireTheme.LFG_LISTED : HolyEmpireTheme.PANEL).getRGB(),
+						paintedPixel(button, 12, 12));
+					assertEquals((watching ? HolyEmpireTheme.LFG_WATCH_EDGE
+						: listed ? HolyEmpireTheme.RSVP_GOING_EDGE : HolyEmpireTheme.GOLD_EDGE).getRGB(),
+						paintedPixel(button, 32, 0));
+					hover(button, true);
+					assertEquals((listed ? HolyEmpireTheme.LFG_LISTED_HOVER : HolyEmpireTheme.HOVER).getRGB(),
+						paintedPixel(button, 12, 12));
+					assertEquals((watching ? HolyEmpireTheme.LFG_WATCH_EDGE
+						: listed ? HolyEmpireTheme.RSVP_GOING_EDGE : HolyEmpireTheme.GOLD).getRGB(),
+						paintedPixel(button, 32, 0));
+					hover(button, false);
+					assertEquals((listed ? HolyEmpireTheme.LFG_LISTED : HolyEmpireTheme.PANEL).getRGB(),
+						paintedPixel(button, 12, 12));
+				}
+			}
+		});
+	}
+
+	private static void assertLfgActivity(FederationPanel panel, String id, boolean listed,
+										 boolean watching)
+	{
+		JButton button = (JButton)named(panel, "holyEmpireLfgActivity:" + id);
+		assertNotNull(button);
+		assertEquals(listed, button.getToolTipText().contains("(Listed)"));
+		assertEquals(watching, button.getToolTipText().contains("(Notifications on)"));
+		assertEquals((listed ? HolyEmpireTheme.LFG_LISTED : HolyEmpireTheme.PANEL).getRGB(),
+			paintedPixel(button, 12, 12));
+		assertEquals((watching ? HolyEmpireTheme.LFG_WATCH_EDGE
+			: listed ? HolyEmpireTheme.RSVP_GOING_EDGE : HolyEmpireTheme.GOLD_EDGE).getRGB(),
+			paintedPixel(button, 32, 0));
+	}
+
+	@Test public void lfgBoardReflectsCurrentWatchAndListingState() throws Exception
+	{
+		FederationPanel[] ref = new FederationPanel[1];
+		SwingUtilities.invokeAndWait(() -> ref[0] = new FederationPanel());
+		try
+		{
+			FederationPanel panel = ref[0];
+			panel.update(Collections.singletonMap("Member", Collections.singletonList("Holy Empire")),
+				Collections.emptyMap());
+			SwingUtilities.invokeAndWait(() -> {
+				((JToggleButton)named(panel, "holyEmpireLookingForGroupTab")).doClick();
+				assertLfgActivity(panel, "gwd_graardor", false, false);
+			});
+			panel.setWatchedLfgActivities(new java.util.HashSet<>(Arrays.asList("gwd_graardor",
+				"tombs_of_amascut_entry")));
+			HolyEmpireLfgClient.Snapshot listed = new HolyEmpireLfgClient.Snapshot(
+				HolyEmpireLfgClient.activity("gwd_graardor"), Collections.emptyList());
+			listed.joinedIds = new java.util.HashSet<>(Arrays.asList("gwd_graardor", "tempoross"));
+			listed.counts = new com.google.gson.JsonObject();
+			listed.counts.addProperty("gwd_graardor", 1);
+			panel.displayLfg(listed);
+			SwingUtilities.invokeAndWait(() -> {
+				assertLfgActivity(panel, "gwd_graardor", true, true);
+				assertLfgActivity(panel, "tombs_of_amascut_entry", false, true);
+				assertLfgActivity(panel, "tempoross", true, false);
+				assertLfgActivity(panel, "wintertodt", false, false);
+			});
+			panel.setWatchedLfgActivities(Collections.singleton("tombs_of_amascut_entry"));
+			SwingUtilities.invokeAndWait(() -> assertLfgActivity(panel, "gwd_graardor", true, false));
+			HolyEmpireLfgClient.Snapshot removed = new HolyEmpireLfgClient.Snapshot(
+				HolyEmpireLfgClient.activity("gwd_graardor"), Collections.emptyList());
+			removed.joinedIds = Collections.singleton("tempoross");
+			removed.counts = new com.google.gson.JsonObject();
+			panel.displayLfg(removed);
+			SwingUtilities.invokeAndWait(() -> assertLfgActivity(panel, "gwd_graardor", false, false));
+			panel.clearParty();
+			SwingUtilities.invokeAndWait(() -> {
+				assertLfgActivity(panel, "tempoross", false, false);
+				assertLfgActivity(panel, "tombs_of_amascut_entry", false, true);
+			});
+		}
+		finally
+		{
+			SwingUtilities.invokeAndWait(() -> ref[0].stopPrivateCacheTimer());
+		}
+	}
+
 	@Test public void mottoAndImperialChapterHoverKeepHolyEmpireBlue() throws Exception
 	{
 		FederationPanel[] ref = new FederationPanel[1];

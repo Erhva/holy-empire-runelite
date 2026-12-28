@@ -22,7 +22,9 @@ import javax.swing.ImageIcon;
 final class HolyEmpireAssets
 {
 	private static final Map<String, Icon> CACHE = new ConcurrentHashMap<>();
+	private static final Map<String, BufferedImage> FALLBACK_RANKS = new ConcurrentHashMap<>();
 	private static volatile RemoteChapterImages remoteImages;
+	private static volatile Map<String, BufferedImage> nativeRankImages = java.util.Collections.emptyMap();
 	private static final Icon MISSING =
 		new ImageIcon(new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB));
 
@@ -111,33 +113,63 @@ final class HolyEmpireAssets
 		return new ImageIcon(scaled);
 	}
 
-	private static final class EmperorBadge
+	/** The approved crown has separate native-resolution sprites, not a scaled letter badge. */
+	static Icon emperorIcon()
 	{
-		static final Icon ICON = create();
+		Icon icon = load("/rank-icons/emperor-not-needed.png");
+		return icon == MISSING ? null : icon;
+	}
 
-		private static Icon create()
+	/** Client-thread snapshot; sidebar readers never call game APIs on the EDT. */
+	static boolean useNativeRankImages(Map<String, BufferedImage> images)
+	{
+		if (nativeRankImages.equals(images))
 		{
-			Icon original = load("/rank-icons/emperor-not-needed.png");
-			if (original == MISSING)
+			return false;
+		}
+		nativeRankImages = java.util.Collections.unmodifiableMap(new java.util.HashMap<>(images));
+		return true;
+	}
+
+	static BufferedImage nativeRankImage(String rank)
+	{
+		return nativeRankImages.get(NativeRankImages.key(rank));
+	}
+
+	static BufferedImage fallbackRankImage(String rank, boolean emperor)
+	{
+		String key = emperor ? "emperor" : "rank:" + NativeRankImages.key(rank);
+		return FALLBACK_RANKS.computeIfAbsent(key, ignored -> {
+			Icon icon = emperor ? load("/rank-icons/emperor-not-needed-menu.png") : bundledRankIcon(rank);
+			if (!(icon instanceof ImageIcon) || icon == MISSING)
 			{
 				return null;
 			}
-			BufferedImage small = new BufferedImage(18, 18, BufferedImage.TYPE_INT_ARGB);
-			Graphics2D graphics = small.createGraphics();
-			graphics.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
-									  java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-			graphics.drawImage(((ImageIcon)original).getImage(), 0, 0, 18, 18, null);
-			graphics.dispose();
-			return new ImageIcon(small);
-		}
-	}
-
-	static Icon emperorIcon()
-	{
-		return EmperorBadge.ICON;
+			if (emperor)
+			{
+				return (BufferedImage)((ImageIcon)icon).getImage();
+			}
+			BufferedImage image = new BufferedImage(13, 13, BufferedImage.TYPE_INT_ARGB);
+			Graphics2D g = image.createGraphics();
+			try
+			{
+				g.drawImage(((ImageIcon)icon).getImage(), 0, 0, 13, 13, null);
+			}
+			finally
+			{
+				g.dispose();
+			}
+			return image;
+		});
 	}
 
 	static Icon rankIcon(String rawRank)
+	{
+		BufferedImage nativeImage = nativeRankImage(rawRank);
+		return nativeImage == null ? bundledRankIcon(rawRank) : new ImageIcon(nativeImage);
+	}
+
+	private static Icon bundledRankIcon(String rawRank)
 	{
 		if (rawRank == null || rawRank.trim().isEmpty())
 		{

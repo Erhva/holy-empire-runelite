@@ -30,6 +30,13 @@ final class ChapterIndicatorColors
 				return chapter.name;
 			}
 		}
+		for (String clan : clans)
+		{
+			if (clan != null && !clan.isEmpty())
+			{
+				return clan;
+			}
+		}
 		return null;
 	}
 
@@ -80,6 +87,8 @@ final class ChapterIndicatorColors
 			return config.dotColorUltramarines();
 		case "Holy Chaos":
 			return config.dotColorHolyChaos();
+		case "Holy Mafia":
+			return config.dotColorHolyMafia();
 		default:
 			return config.memberColor();
 		}

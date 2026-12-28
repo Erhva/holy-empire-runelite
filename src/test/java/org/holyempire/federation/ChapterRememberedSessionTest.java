@@ -67,6 +67,42 @@ public class ChapterRememberedSessionTest
 		assertTrue(result.member.discordAdmin);
 	}
 
+	@Test public void noNativeClanAcceptsOnlyRecognizedServerVerifiedChapter() throws Exception
+	{
+		ChapterEventsClient.OAuthResult linked = read(payload(false), "");
+		assertEquals("Holy Chaos", linked.member.chapter);
+		JsonObject forged=payload(false);
+		forged.getAsJsonObject("session").addProperty("chapter","<script>");
+		try
+		{
+			read(forged,"");
+			fail("Unsafe chapter label accepted from Discord session");
+		}
+		catch (IOException expected)
+		{
+		}
+	}
+
+	@Test public void silentRestoreAllowsAnotherNativeClanOnMultiChapterDiscord()
+		throws Exception
+	{
+		// The OAuth start flow still enforces the selected native chapter.
+		// Only the server-verified remember-token response is chapter agnostic.
+		ChapterEventsClient.OAuthResult restored =
+			ChapterEventsClient.verifiedRememberedResult(payload(true));
+		assertEquals("Holy Chaos", restored.member.chapter);
+		assertTrue(restored.member.discordAdmin);
+		assertEquals("R".repeat(64), restored.remembered);
+		try
+		{
+			read(payload(true), "Holy Soul");
+			fail("Initial OAuth chapter mismatch accepted");
+		}
+		catch (IOException expected)
+		{
+		}
+	}
+
 	@Test public void chapterMismatchAndMalformedTokenAreRejected() throws Exception
 	{
 		try

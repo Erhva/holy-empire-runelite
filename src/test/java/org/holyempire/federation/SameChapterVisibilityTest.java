@@ -45,18 +45,14 @@ public class SameChapterVisibilityTest
 
 	@Test public void sameChapterRankIsIndependentAndDefersToNativeRanks()
 	{
-		// Other chapters retain the existing global option.
-		assertTrue(SameChapterVisibility.showRankIcon(true, false, false, false, true));
-		assertFalse(SameChapterVisibility.showRankIcon(false, false, true, true, false));
-
-		// Own-chapter ranks require both toggles, and defer to native icons.
-		assertTrue(SameChapterVisibility.showRankIcon(false, true, true, true, false));
-		assertFalse(SameChapterVisibility.showRankIcon(true, true, false, true, false));
-		assertFalse(SameChapterVisibility.showRankIcon(true, true, true, true, true));
-
-		// The Player Indicators option must not be bypassed by our local toggle.
-		assertFalse(SameChapterVisibility.showRankIcon(true, true, true, false, false));
-		assertFalse(SameChapterVisibility.showRankIcon(false, true, false, false, true));
+		// Each chapter's toggle is independent of Player Indicators' settings.
+		assertFalse(SameChapterVisibility.showRankIcon(true, false, false, true));
+		assertTrue(SameChapterVisibility.showRankIcon(true, false, false, false));
+		assertFalse(SameChapterVisibility.showRankIcon(false, false, true, false));
+		assertTrue(SameChapterVisibility.showRankIcon(false, true, true, false));
+		assertFalse(SameChapterVisibility.showRankIcon(true, true, false, false));
+		assertFalse(SameChapterVisibility.showRankIcon(true, true, true, true));
+		assertFalse(SameChapterVisibility.showRankIcon(false, true, false, true));
 	}
 
 	@Test public void fourSameChapterTogglesWorkIndependentlyAndPreserveGlobalToggles()

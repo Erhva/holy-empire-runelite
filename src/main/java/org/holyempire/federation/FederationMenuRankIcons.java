@@ -11,51 +11,54 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Prefix our rank icon before the player name; retain native Player Indicators icons. */
+/** Prefix our rank icon before the player name; retain existing native and Guest Indicators icons. */
 final class FederationMenuRankIcons
 {
 	private static final Pattern OLD_INSIDE_BRACKET =
 		Pattern.compile("( <col=[0-9a-fA-F]{6}>\\[)<img=([0-9]+)> ?");
 
+	private static final Pattern LEADING_TAG =
+		Pattern.compile("<(?:img=([0-9]+)|col=[0-9a-fA-F]+|/col)>");
+
 	private FederationMenuRankIcons()
 	{
 	}
 
-	/**
-	 * Player Indicators runs before this plugin and puts the clan/friends-chat
-	 * rank before the player name. Its icon always wins over ours for people
-	 * in our own chapter, even if a previous refresh left one of our icons first.
-	 */
+	/** Existing foreign rank icons take priority, including color-wrapped prefixes. */
 	static boolean hasNativeRankIcon(String text, Set<Integer> owned)
 	{
 		if (text == null)
 		{
 			return false;
 		}
+		Matcher tags = LEADING_TAG.matcher(text);
 		int offset = 0;
-		while (text.startsWith("<img=", offset))
+		while (tags.find() && tags.start() == offset)
 		{
-			int end = text.indexOf('>', offset + 5);
-			if (end < 0 || end - offset > 16)
-			{
-				return false;
-			}
-			int index;
-			try
-			{
-				index = Integer.parseInt(text.substring(offset + 5, end));
-			}
-			catch (NumberFormatException invalid)
-			{
-				return false;
-			}
-			if (owned == null || !owned.contains(index))
+			int index = parseIndex(tags.group(1));
+			if (index >= 0 && (owned == null || !owned.contains(index)))
 			{
 				return true;
 			}
-			offset = end + 1;
+			offset = tags.end();
 		}
 		return false;
+	}
+
+	private static int parseIndex(String value)
+	{
+		if (value == null)
+		{
+			return -1;
+		}
+		try
+		{
+			return Integer.parseInt(value);
+		}
+		catch (NumberFormatException invalid)
+		{
+			return -1;
+		}
 	}
 
 	static String apply(String text, int iconIndex, Set<Integer> owned, boolean enabled)
@@ -64,30 +67,19 @@ final class FederationMenuRankIcons
 		{
 			return null;
 		}
-		String cleaned = text;
-		// Remove only our prior prefix (not a native icon following it).
-		while (cleaned.startsWith("<img="))
+		Matcher tags = LEADING_TAG.matcher(text);
+		int offset = 0;
+		StringBuilder prefix = new StringBuilder();
+		while (tags.find() && tags.start() == offset)
 		{
-			int end = cleaned.indexOf('>');
-			if (end < 0 || end > 16)
+			// Keep other plugins' icons and formatting in their original order.
+			if (owned == null || !owned.contains(parseIndex(tags.group(1))))
 			{
-				break;
+				prefix.append(tags.group());
 			}
-			int index;
-			try
-			{
-				index = Integer.parseInt(cleaned.substring(5, end));
-			}
-			catch (NumberFormatException ex)
-			{
-				break;
-			}
-			if (!owned.contains(index))
-			{
-				break;
-			}
-			cleaned = cleaned.substring(end + 1);
+			offset = tags.end();
 		}
+		String cleaned = prefix.append(text.substring(offset)).toString();
 		// Also clean up tags produced by earlier developer versions that embedded
 		// our icon within [Chapter]; the icon now belongs before the player name.
 		Matcher old = OLD_INSIDE_BRACKET.matcher(cleaned);
@@ -102,12 +94,13 @@ final class FederationMenuRankIcons
 			{
 				prior = -1;
 			}
-			if (owned.contains(prior))
+			if (owned != null && owned.contains(prior))
 			{
 				cleaned =
 					cleaned.substring(0, old.start()) + old.group(1) + cleaned.substring(old.end());
 			}
 		}
-		return enabled && iconIndex >= 0 ? "<img=" + iconIndex + ">" + cleaned : cleaned;
+		return enabled && iconIndex >= 0 && !hasNativeRankIcon(cleaned, owned)
+			? "<img=" + iconIndex + ">" + cleaned : cleaned;
 	}
 }

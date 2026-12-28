@@ -108,12 +108,20 @@ public class EmpireHighlightOrderDialogTest
 		assertEquals("1.  Holy Empire", label(first, 0));
 		assertEquals("2.  Party", label(first, 1));
 
-		JPanel last = EmpireHighlightOrderDialog.editor(EmpireHighlightPriority.BELOW_OTHERS,
-														p -> fail("No bottom movement"));
+		JPanel last = EmpireHighlightOrderDialog.editor(EmpireHighlightPriority.BELOW_CLAN,
+														p -> fail("Cannot move below Others"));
 		JButton down = (JButton)find(last, "holyEmpirePriorityMoveDown");
-		assertFalse(down.isEnabled());
-		assertEquals("6.  Others", label(last, 5));
-		assertEquals("7.  Holy Empire", label(last, 6));
+		assertFalse("Others is always the bottom row", down.isEnabled());
+		assertEquals("6.  Holy Empire", label(last, 5));
+		assertEquals("7.  Others", label(last, 6));
+
+		// An existing saved BELOW_OTHERS config should be normalized at
+		// display time without allowing the old seventh position again.
+		JPanel legacy = EmpireHighlightOrderDialog.editor(EmpireHighlightPriority.BELOW_OTHERS,
+												 p -> fail("Legacy slot cannot move lower"));
+		assertFalse(((JButton)find(legacy, "holyEmpirePriorityMoveDown")).isEnabled());
+		assertEquals("6.  Holy Empire", label(legacy, 5));
+		assertEquals("7.  Others", label(legacy, 6));
 	}
 
 	@Test public void configValueRemainsButClippedDropdownIsHidden() throws Exception

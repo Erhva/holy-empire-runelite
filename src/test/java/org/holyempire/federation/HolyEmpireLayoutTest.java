@@ -142,18 +142,15 @@ public class HolyEmpireLayoutTest
 		SwingUtilities.invokeAndWait(() -> {
 			JButton join = (JButton)named(panel[0], "holyEmpireJoinHere");
 			assertNotNull(join);
-			assertEquals("Join The Empire Here", join.getText());
+			assertEquals("Join The Empire", join.getText());
 			JPanel holder = (JPanel)named(panel[0], "holyEmpireJoinButtonRow");
 			assertNotNull(holder);
 			assertSame(join, holder.getComponent(0));
 			holder.setSize(300, join.getPreferredSize().height + 6);
 			holder.doLayout();
 			assertEquals((300 - join.getWidth()) / 2, join.getX());
-			JTextArea instructions = (JTextArea)named(panel[0], "holyEmpireJoinInstructions");
-			assertNotNull(instructions);
-			assertTrue(instructions.getText().contains(
-				"membership in your in-game clan and the matching WOM roster"));
-			assertTrue(instructions.getText().contains("6 hours or more"));
+			assertNull("Separate joining instructions must be removed",
+				named(panel[0], "holyEmpireJoinInstructions"));
 			JLabel footer =
 				(JLabel)((BorderLayout)panel[0].getLayout()).getLayoutComponent(BorderLayout.SOUTH);
 			assertFalse(footer.isVisible());
@@ -161,7 +158,7 @@ public class HolyEmpireLayoutTest
 		panel[0].showNotVerified();
 		SwingUtilities.invokeAndWait(() -> {});
 		SwingUtilities.invokeAndWait(() -> {
-			assertNotNull(named(panel[0], "holyEmpireJoinInstructions"));
+			assertNull(named(panel[0], "holyEmpireJoinInstructions"));
 			JLabel footer =
 				(JLabel)((BorderLayout)panel[0].getLayout()).getLayoutComponent(BorderLayout.SOUTH);
 			assertFalse(footer.isVisible());

@@ -17,10 +17,13 @@ import net.runelite.client.config.Range;
 import net.runelite.client.config.Units;
 
 @ConfigGroup("holyEmpireFederation")
-public interface FederationConfig extends Config {
+public interface FederationConfig extends Config
+{
 	@ConfigSection(name = "Empire Indicators",
 				   description =
-					   "Default for Holy Empire dots, overhead names, and right-click CC tags.",
+					   "Default for Holy Empire dots, overhead names, and right-click CC tags. "
+					   + "Connects to Holy Empire third-party HTTPS services (roster, events, LFG, opt-in Parties); "
+					   + "requests expose your IP address.",
 				   position = 0)
 	String minimapDotSection = "minimapDotSection";
 
@@ -82,9 +85,7 @@ public interface FederationConfig extends Config {
 		return EmpireHighlightPriority.BELOW_CLAN;
 	}
 
-	// The RuneLite settings API has no custom control type. This stable, normally
-	// harmless string row is replaced in-place by our seven-row Swing editor
-	// only while this plugin's ConfigPanel is visible. No separate button or popup.
+	// The seven-row editor replaces only Holy Empire's own named settings row.
 	@ConfigItem(keyName = "highlightOrderEditor", name = "Highlight Order",
 				description = "Move Holy Empire higher or lower among Player Indicators.",
 				position = 5, section = minimapDotSection)
@@ -114,8 +115,58 @@ public interface FederationConfig extends Config {
 		return true;
 	}
 
+	@ConfigItem(keyName = "showClanBannerCounts", name = "Show nearby Clan Banner counts",
+			description = "Count visible clan vexilla held by Empire members versus "
+				+ "everyone else. Distinct heraldry cannot be read reliably.",
+			position = 9, section = minimapDotSection)
+	default boolean showClanBannerCounts()
+	{
+		return false;
+	}
+
+	@Range(min = 5, max = 64)
+	@ConfigItem(keyName = "bannerCountRadius", name = "Banner count radius (tiles)",
+			description = "Nearby area used for Clan Banner counts.",
+			position = 10, section = minimapDotSection)
+	default int bannerCountRadius()
+	{
+		return 16;
+	}
+
+	@ConfigItem(keyName = "enemyClanColor", name = "Enemy clan color",
+				description = "Color used for [ENEMY CLAN] right-click menu warnings (suppressed in PvP).",
+				position = 11, section = minimapDotSection)
+	default Color enemyClanColor()
+	{
+		return HolyEmpirePlayerWarnings.DEFAULT_ENEMY_COLOR;
+	}
+
+	@ConfigItem(keyName = "respectGuestIndicators", name = "Prefer Guest Indicators names",
+				description = "Avoid duplicate names by letting Guest Indicators draw players it highlights.",
+				position = 12, section = minimapDotSection)
+	default boolean respectGuestIndicators()
+	{
+		return true;
+	}
+
+	@ConfigItem(keyName = "showOverheadRankIcons", name = "Show overhead chapter ranks",
+				description = "Show a chapter rank beside the name when Player Indicators has not drawn a rank.",
+				position = 13, section = minimapDotSection)
+	default boolean showOverheadRankIcons()
+	{
+		return true;
+	}
+
+	@ConfigItem(keyName = "colorPlayerMenu", name = "Color player names in right-click menus",
+				description = "Use the Holy Empire indicator color when its highlight priority wins.",
+				position = 14, section = minimapDotSection)
+	default boolean colorPlayerMenu()
+	{
+		return true;
+	}
+
 	@ConfigSection(name = "Event Settings",
-				   description = "Red chat reminders and green event-start messages by default. "
+				   description = "Dark green chat reminders and bright green event-start messages by default. "
 								 + "Customize to use RuneLite notification options.",
 				   position = 3, closedByDefault = true)
 	String eventNotificationSection = "eventNotificationSection";
@@ -254,6 +305,47 @@ public interface FederationConfig extends Config {
 		return 30;
 	}
 
+	@ConfigSection(
+		name = "Party",
+		description = "Customize Party message infoboxes and notification sounds. "
+			+ "External service notice: Holy Empire connects to community-run HTTPS services "
+			+ "for rosters, events, LFG, opt-in Parties, and Discord-linked features, which exposes your IP address.",
+		position = 6, closedByDefault = true)
+	String partySettingsSection = "partySettingsSection";
+
+	@ConfigItem(
+		keyName = "showPartyMessageInfobox",
+		name = "Show party message infobox",
+		description = "Show an infobox counter when unread party chat messages arrive while the Party panel is hidden.",
+		position = 0, section = partySettingsSection)
+	default boolean
+	showPartyMessageInfobox()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "partyMessageSound",
+		name = "Party message notification sound",
+		description = "Play a notification sound when a new party chat message arrives.",
+		position = 1, section = partySettingsSection)
+	default boolean
+	partyMessageSound()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "partyMessageSoundFile",
+		name = "Party notification sound file",
+		description = "Optional custom WAV sound file imported into plugin data (leave blank for the default chime).",
+		position = 2, section = partySettingsSection)
+	default String
+	partyMessageSoundFile()
+	{
+		return "";
+	}
+
 	@ConfigSection(name = "Chapter Indicators",
 				   description =
 					   "Choose which indicators appear for members in the same chapter as you.",
@@ -284,7 +376,7 @@ public interface FederationConfig extends Config {
 		keyName = "showSameChapterRankIcons", name = "Show rank in right-click menu",
 		description =
 			"Show Holy Empire rank icons for members of your chapter. "
-			+ "Respects Player Indicators Show clan chat ranks and existing native rank icons.",
+			+ "Falls back when no native rank icon is present.",
 		position = 2, section = sameChapterSection)
 	default boolean
 	showSameChapterRankIcons()
@@ -621,6 +713,24 @@ public interface FederationConfig extends Config {
 	tagNameHolyChaos()
 	{
 		return "Holy Chaos";
+	}
+
+	@ConfigItem(keyName = "dotColorHolyMafia", name = "Holy Mafia",
+				description = "Shared indicator color for Holy Mafia.", position = 35,
+				section = chapterDotsSection)
+	default Color
+	dotColorHolyMafia()
+	{
+		return FederationPalette.DEFAULT_DOT_COLOR;
+	}
+
+	@ConfigItem(keyName = "tagNameHolyMafia", name = "Holy Mafia tag",
+				description = "Custom name in right-click tags; defaults to Holy Mafia.",
+				position = 36, section = chapterDotsSection)
+	default String
+	tagNameHolyMafia()
+	{
+		return "Holy Mafia";
 	}
 
 

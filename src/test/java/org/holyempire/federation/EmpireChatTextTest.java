@@ -62,7 +62,7 @@ public class EmpireChatTextTest
 		assertTrue(output.getRuneLiteFormattedMessage().contains(readable));
 		assertFalse(output.getRuneLiteFormattedMessage().contains("?"));
 		assertFalse(output.getRuneLiteFormattedMessage().contains("🗡"));
-		assertTrue("Reminder stays red", output.getRuneLiteFormattedMessage().contains("<col=ff0000>"));
+		assertTrue("Reminder uses dark green", output.getRuneLiteFormattedMessage().contains("<col=007a30>"));
 	}
 
 	@Test public void discordSmartQuotesAndAccentsRemainReadableInGameChat()

@@ -154,12 +154,12 @@ public class EmpireEventRemindersTest
 					   .contains("<col=00cc00>"));
 		assertFalse(EmpireEventChatMessages.build(due.get(0))
 						.getRuneLiteFormattedMessage()
-						.contains("<col=ff0000>"));
+						.contains("<col=007a30>"));
 		assertTrue(
 			reminders.due(ACCOUNT, NOW.plusSeconds(60), Notification.ON, defaults()).isEmpty());
 	}
 
-	@Test public void redReminderChatIsDefaultAndGreenWorksForLiveEvent()
+	@Test public void darkGreenReminderChatIsDefaultAndBrightGreenWorksForLiveEvent()
 	{
 		EmpireEventReminders reminders = new EmpireEventReminders();
 		reminders.publish(ACCOUNT, false,
@@ -174,7 +174,7 @@ public class EmpireEventRemindersTest
 					 EmpireEventChatMessages.build(alerts.get(0)).getType());
 		assertTrue(EmpireEventChatMessages.build(alerts.get(0))
 					   .getRuneLiteFormattedMessage()
-					   .contains("<col=ff0000>"));
+					   .contains("<col=007a30>"));
 		assertFalse(EmpireEventChatMessages.build(alerts.get(0))
 						.getRuneLiteFormattedMessage()
 						.contains("<col=00cc00>"));

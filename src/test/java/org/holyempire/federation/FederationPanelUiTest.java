@@ -127,6 +127,7 @@ public class FederationPanelUiTest
 		});
 		panel[0].update(Collections.singletonMap("alpha", Collections.singletonList("Holy Empire")),
 						Collections.emptyMap());
+		panel[0].setJoinEmpireContext(true,true);
 		SwingUtilities.invokeAndWait(() -> {});
 		SwingUtilities.invokeAndWait(() -> {
 			JButton global = (JButton)named(panel[0], "holyEmpireDiscordVerify");
