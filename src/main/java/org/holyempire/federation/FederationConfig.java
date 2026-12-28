@@ -157,7 +157,7 @@ public interface FederationConfig extends Config {
 	}
 
 	@ConfigSection(name = "Event Settings",
-				   description = "Red chat reminders and green event-start messages by default. "
+				   description = "Dark green chat reminders and bright green event-start messages by default. "
 								 + "Customize to use RuneLite notification options.",
 				   position = 3, closedByDefault = true)
 	String eventNotificationSection = "eventNotificationSection";

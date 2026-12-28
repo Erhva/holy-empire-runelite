@@ -54,10 +54,6 @@ public class FederationMinimapOverlay extends Overlay
 			return null;
 		}
 		Map<String, List<String>> lookup = plugin.members();
-		if (lookup.isEmpty())
-		{
-			return null;
-		}
 		Player local = client.getLocalPlayer();
 		int localTeam = local == null ? 0 : local.getTeam();
 		boolean inPvp = client.getVarbitValue(VarbitID.INSIDE_WILDERNESS) == 1 ||
@@ -74,29 +70,28 @@ public class FederationMinimapOverlay extends Overlay
 				continue;
 			}
 			String name = WomDirectoryClient.normalize(player.getName());
-			List<String> playerClans = lookup.get(name);
-			if (playerClans == null || playerClans.isEmpty())
-			{
-				continue;
-			}
+			List<String> playerClans = lookup.getOrDefault(name, Collections.emptyList());
 			boolean same = SameChapterVisibility.isSameChapter(localChapters, playerClans);
-			if (!SameChapterVisibility.showDot(config.showFederationDots(), same,
-											   config.showSameChapterDots()))
-			{
-				continue;
-			}
+			boolean empireEligible = !playerClans.isEmpty() &&
+				SameChapterVisibility.showDot(config.showFederationDots(), same, config.showSameChapterDots());
 			EmpireHighlightPriority priority = config.empireHighlightPriority();
-			boolean inParty =
-				party.isInParty() && party.getMemberByDisplayName(player.getName()) != null;
-			if (!EmpireHighlightPriority.canHighlight(priority, player, localTeam, inParty,
-													  indicators, inPvp, indicatorsRunning))
+			boolean inParty = party.isInParty() && party.getMemberByDisplayName(player.getName()) != null;
+			boolean empireParty = local != null && HolyEmpirePartyIndicators.enabled(
+				plugin.isEmpirePartyMember(local.getName(), player.getName()),
+				indicatorsRunning, indicators, inPvp);
+			int nativeCategory = indicatorsRunning ?
+				EmpireHighlightPriority.activeCategory(player, localTeam, inParty, indicators, inPvp) : 0;
+			boolean empireDot = HolyEmpirePartyIndicators.empireWins(
+				empireEligible, priority, nativeCategory, empireParty);
+			boolean partyDot = empireParty && !empireDot;
+			if (!empireDot && !partyDot)
 			{
 				continue;
 			}
 			// Only explicitly elevated Empire dots cover the native
 			// friend/friends-chat/team/clan dot, except the existing independent
 			// same-chapter opt-in which can replace the native clan dot.
-			if (!FederationDotPriority.allowFederationDot(
+			if (!partyDot && !FederationDotPriority.allowFederationDot(
 					player.isFriend(), player.isFriendsChatMember(), player.isClanMember() && !same,
 					localTeam, player.getTeam(), priority))
 			{
@@ -107,7 +102,7 @@ public class FederationMinimapOverlay extends Overlay
 			if (location != null)
 			{
 				FederationMinimapDot.draw(g, location.getX(), location.getY(),
-										  ChapterIndicatorColors.dotColor(config, playerClans));
+										  partyDot ? indicators.getPartyMemberColor() : ChapterIndicatorColors.dotColor(config, playerClans));
 			}
 		}
 		return null;

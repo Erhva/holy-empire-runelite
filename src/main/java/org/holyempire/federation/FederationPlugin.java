@@ -66,6 +66,7 @@ public class FederationPlugin extends Plugin
 	private final Set<String> seenInvites=new HashSet<>();
 	private int displayedInvites=0;
 	private volatile boolean partySharing;
+	private volatile HolyEmpirePartyIndicators partyIndicators = HolyEmpirePartyIndicators.EMPTY;
 	private boolean minigameIconsLoaded;
 	private volatile com.google.gson.JsonObject partyState;
 	private final java.util.Set<String> watchedLfgActivities = java.util.concurrent.ConcurrentHashMap.newKeySet();
@@ -3441,6 +3442,11 @@ public class FederationPlugin extends Plugin
 			addAccountConsent(existing, acct));
 	}
 
+	boolean isEmpirePartyMember(String localName, String targetName)
+	{
+		return partyIndicators.contains(localName, targetName, System.currentTimeMillis());
+	}
+
 	private void performParty(String action,String value,String text,String account,long generation,boolean explicit,boolean isMember,Map<String,Integer> inviteSkills,int combatLevel)
 	{
 		performParty(action, value, text, account, generation, explicit, isMember, inviteSkills, combatLevel, "");
@@ -3456,6 +3462,7 @@ public class FederationPlugin extends Plugin
 			if (account.equals(partyAccount))
 			{
 				partySharing = result.inParty();
+				partyIndicators = HolyEmpirePartyIndicators.from(account, result, System.currentTimeMillis());
 				if (!partySharing) partyState = null;
 				partyChatNotice(result);
 				if (isMember)
@@ -3492,6 +3499,7 @@ public class FederationPlugin extends Plugin
 	{
 		if(!account.equals(partyAccount)||account.isEmpty()) return;
 		partyAccount="";partySharing=false;partyState=null;
+		partyIndicators=HolyEmpirePartyIndicators.EMPTY;
 		clientThread.invoke(()->{seenInvites.clear();displayedInvites=0;if(inviteBox!=null){inviteBoxes.removeInfoBox(inviteBox);inviteBox=null;}if(partyChatBox!=null){inviteBoxes.removeInfoBox(partyChatBox);partyChatBox=null;}unreadPartyChatCount=0;lastSeenPartyChatId=-1L;});
 		if(panel!=null)panel.clearParty();
 		if(lfgWorker!=null&&!lfgWorker.isShutdown())
