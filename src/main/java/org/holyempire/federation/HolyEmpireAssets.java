@@ -113,38 +113,24 @@ final class HolyEmpireAssets
 		return new ImageIcon(scaled);
 	}
 
-	/** Draw the small Emperor glyph at its final size, without downsampling. */
 	private static final class EmperorBadge
 	{
-		static final BufferedImage MENU = create(13);
-		static final Icon ICON = new ImageIcon(create(18));
+		static final Icon ICON = create();
 
-		private static BufferedImage create(int size)
+		private static Icon create()
 		{
-			BufferedImage image = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
-			Graphics2D g = image.createGraphics();
-			try
+			Icon original = load("/rank-icons/emperor-not-needed.png");
+			if (original == MISSING)
 			{
-				g.setColor(new java.awt.Color(29, 24, 15));
-				g.fillRect(0, 0, size, size);
-				g.setColor(new java.awt.Color(205, 170, 99));
-				g.drawRect(0, 0, size - 1, size - 1);
-				int x = size == 13 ? 3 : 4;
-				int y = size == 13 ? 2 : 3;
-				int width = size - 2 * x;
-				int height = size - 2 * y;
-				int stroke = size == 13 ? 2 : 3;
-				g.setColor(new java.awt.Color(255, 227, 128));
-				g.fillRect(x, y, stroke, height);
-				g.fillRect(x, y, width, stroke);
-				g.fillRect(x, y + (height - stroke) / 2, width - 1, stroke);
-				g.fillRect(x, y + height - stroke, width, stroke);
+				return null;
 			}
-			finally
-			{
-				g.dispose();
-			}
-			return image;
+			BufferedImage small = new BufferedImage(18, 18, BufferedImage.TYPE_INT_ARGB);
+			Graphics2D graphics = small.createGraphics();
+			graphics.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
+									  java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+			graphics.drawImage(((ImageIcon)original).getImage(), 0, 0, 18, 18, null);
+			graphics.dispose();
+			return new ImageIcon(small);
 		}
 	}
 
@@ -171,13 +157,9 @@ final class HolyEmpireAssets
 
 	static BufferedImage fallbackRankImage(String rank, boolean emperor)
 	{
-		if (emperor)
-		{
-			return EmperorBadge.MENU;
-		}
-		String key = "rank:" + NativeRankImages.key(rank);
+		String key = emperor ? "emperor" : "rank:" + NativeRankImages.key(rank);
 		return FALLBACK_RANKS.computeIfAbsent(key, ignored -> {
-			Icon icon = bundledRankIcon(rank);
+			Icon icon = emperor ? emperorIcon() : bundledRankIcon(rank);
 			if (!(icon instanceof ImageIcon))
 			{
 				return null;

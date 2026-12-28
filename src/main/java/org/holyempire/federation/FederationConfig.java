@@ -156,6 +156,14 @@ public interface FederationConfig extends Config {
 		return true;
 	}
 
+	@ConfigItem(keyName = "colorPlayerMenu", name = "Color player names in right-click menus",
+				description = "Use the Holy Empire indicator color when its highlight priority wins.",
+				position = 14, section = minimapDotSection)
+	default boolean colorPlayerMenu()
+	{
+		return true;
+	}
+
 	@ConfigSection(name = "Event Settings",
 				   description = "Dark green chat reminders and bright green event-start messages by default. "
 								 + "Customize to use RuneLite notification options.",

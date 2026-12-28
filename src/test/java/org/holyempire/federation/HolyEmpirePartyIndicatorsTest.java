@@ -6,11 +6,9 @@
  */
 package org.holyempire.federation;
 
-import java.awt.image.BufferedImage;
 import java.util.Arrays;
 import java.util.Collections;
 import org.junit.Test;
-import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -44,16 +42,4 @@ public class HolyEmpirePartyIndicatorsTest
 		assertFalse(HolyEmpirePartyIndicators.empireWins(false, EmpireHighlightPriority.ABOVE_ALL, 0, true));
 	}
 
-	@Test
-	public void emperorMenuGlyphHasSeparateStrokesAtNativeSize()
-	{
-		BufferedImage image = HolyEmpireAssets.fallbackRankImage("", true);
-		assertEquals(13, image.getWidth());
-		assertEquals(13, image.getHeight());
-		assertEquals(image.getRGB(7, 2), image.getRGB(7, 5));
-		assertEquals(image.getRGB(7, 2), image.getRGB(7, 9));
-		assertFalse(image.getRGB(7, 2) == image.getRGB(7, 4));
-		assertFalse(image.getRGB(7, 5) == image.getRGB(7, 7));
-		assertEquals(18, HolyEmpireAssets.emperorIcon().getIconWidth());
-	}
 }

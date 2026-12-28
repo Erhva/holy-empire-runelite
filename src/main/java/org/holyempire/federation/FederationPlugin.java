@@ -45,6 +45,9 @@ import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.plugins.PluginManager;
+import net.runelite.client.party.PartyService;
+import net.runelite.client.plugins.playerindicators.PlayerIndicatorsConfig;
 import net.runelite.client.ui.overlay.OverlayManager;
 
 @PluginDescriptor(name = "Holy Empire", internalName = "holy-empire",
@@ -54,6 +57,8 @@ public class FederationPlugin extends Plugin
 {
 	@Inject private Client client;
 	@Inject private OverlayManager overlayManager;
+	@Inject private PluginManager pluginManager;
+	@Inject private PartyService runeLiteParty;
 	@Inject private ClientToolbar toolbar;
 	@Inject private ChatIconManager chatIconManager;
 	@Inject private Notifier notifier;
@@ -5212,6 +5217,12 @@ public class FederationPlugin extends Plugin
 		{
 			return;
 		}
+		Player local = client.getLocalPlayer();
+		PlayerIndicatorsConfig indicators = configManager.getConfig(PlayerIndicatorsConfig.class);
+		boolean nativeMenuColors = indicators != null && indicators.colorPlayerMenu() &&
+			EmpireHighlightPriority.playerIndicatorsRunning(pluginManager);
+		GuestIndicatorsCompatibility guests = local != null && indicators != null && config.respectGuestIndicators()
+			? GuestIndicatorsCompatibility.read(pluginManager, configManager, indicators) : null;
 		for (MenuEntry entry : client.getMenu().getMenuEntries())
 		{
 			// Existing world-player menus carry Player objects, chat menus do
@@ -5241,6 +5252,24 @@ public class FederationPlugin extends Plugin
 			updated =
 				FederationMenuRankIcons.apply(updated, showRank ? menuRankIcon(p.getName()) : -1,
 											  renderedRankIconIndexes, showRank);
+			if (local != null && local != p && indicators != null)
+			{
+				boolean nativeParty = runeLiteParty.isInParty() &&
+					runeLiteParty.getMemberByDisplayName(p.getName()) != null;
+				boolean guestClaim = guests != null && guests.claimsName(p, client.getClanChannel(),
+					client.getGuestClanChannel(), local.getTeam(), nativeParty, indicators);
+				int category = nativeMenuColors
+					? EmpireHighlightPriority.activeCategory(p, local.getTeam(), nativeParty, indicators, false) : 0;
+				boolean empireParty = HolyEmpirePartyIndicators.enabled(
+					isEmpirePartyMember(local.getName(), p.getName()), nativeMenuColors, indicators, false);
+				if (!guestClaim)
+				{
+					java.awt.Color color = FederationMenuNameColor.winner(config.colorPlayerMenu(),
+						config.empireHighlightPriority(), category, empireParty,
+						ChapterIndicatorColors.menuColor(config, clans), indicators.getPartyMemberColor());
+					updated = FederationMenuNameColor.apply(updated, p.getName(), color);
+				}
+			}
 			if (updated != null && !updated.equals(old))
 			{
 				entry.setTarget(updated);
