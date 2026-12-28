@@ -481,6 +481,41 @@ public class FederationPanel extends PluginPanel
 			else if(showingParty||!viewingMember())refresh();
 		});
 	}
+	private java.util.function.BooleanSupplier telemetryConsentCheck;
+	private Runnable telemetryConsentAccept;
+
+	void setTelemetryConsentHandlers(java.util.function.BooleanSupplier check, Runnable accept)
+	{
+		this.telemetryConsentCheck = check;
+		this.telemetryConsentAccept = accept;
+	}
+
+	private boolean ensureTelemetryConsent()
+	{
+		if (telemetryConsentCheck != null && telemetryConsentCheck.getAsBoolean())
+		{
+			return true;
+		}
+		int choice = JOptionPane.showConfirmDialog(
+			this,
+			"Listing in LFG or joining/requesting a party shares your RSN, chapter, activity stats, "
+				+ "world, combat level, inventory, equipment, active and unlocked prayers, run energy, "
+				+ "special attack energy, spellbook, and skill levels with Holy Empire services "
+				+ "(live party state is shared with current party members only). "
+				+ "This confirmation is saved once per account. Continue?",
+			"LFG & Party Sharing",
+			JOptionPane.YES_NO_OPTION);
+		if (choice != JOptionPane.YES_OPTION)
+		{
+			return false;
+		}
+		if (telemetryConsentAccept != null)
+		{
+			telemetryConsentAccept.run();
+		}
+		return true;
+	}
+
 	private void partyCommand(String action,String value,String text)
 	{
 		if(partyAction==null)return;
@@ -492,13 +527,7 @@ public class FederationPanel extends PluginPanel
 		boolean needsConsent = "create".equals(action) || "join".equals(action)
 			|| "accept".equals(action) || "request_join".equals(action)
 			|| ("invite".equals(action) && (partySnapshot == null || !partySnapshot.inParty()));
-		if (needsConsent && JOptionPane.showConfirmDialog(
-			this,
-			"Joining or requesting to join a party shares your world, combat level, inventory, equipment, "
-				+ "active and unlocked prayers, run energy, special attack energy, spellbook, and skill levels "
-				+ "with current party members only. Continue?",
-			"Party sharing",
-			JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION)
+		if (needsConsent && !ensureTelemetryConsent())
 		{
 			return;
 		}
@@ -3794,6 +3823,10 @@ public class FederationPanel extends PluginPanel
 			listed ? "Remove Listing" : (inPartyForActivity ? "In Party for Activity" : (!reqsMet ? "Requirements Not Met" : "List Myself")), listed);
 		membership.setEnabled(ready && lfgAction != null && (listed || (!inPartyForActivity && reqsMet && questGangReady && joinedQueues.size() < 5)));
 		membership.addActionListener(e -> {
+			if (!listed && !ensureTelemetryConsent())
+			{
+				return;
+			}
 			lfgStatus = listed ? "Removing listing..." : "Listing you...";
 			lfgStatusIsError = false;
 			lfgErrorExpiresAtMs = 0L;
@@ -4201,6 +4234,16 @@ public class FederationPanel extends PluginPanel
 				row.add(partyButton("Accept", () -> partyCommand("accept_request", req.id, "")));
 				row.add(partyButton("Decline", () -> partyCommand("decline_request", req.id, "")));
 				reqCard.add(row);
+				if (req.requirementWarning != null && !req.requirementWarning.isEmpty())
+				{
+					reqCard.add(Box.createVerticalStrut(5));
+					JTextArea warnNote = readableText(
+						"Warning: Does not meet requirements (" + req.requirementWarning + ")");
+					warnNote.setForeground(new Color(255, 110, 110));
+					warnNote.setFont(warnNote.getFont().deriveFont(Font.BOLD, 11f));
+					warnNote.setAlignmentX(Component.LEFT_ALIGNMENT);
+					reqCard.add(warnNote);
+				}
 				reqCard.setMaximumSize(new Dimension(Integer.MAX_VALUE, reqCard.getPreferredSize().height));
 				addAligned(reqCard);
 				addAligned((JComponent) Box.createVerticalStrut(4));

@@ -723,6 +723,7 @@ public class FederationPlugin extends Plugin
 									   this::loadPrivateChapterEvents);
 		panel.setLfgAction(this::submitLfg, this::lfgConnected);
 		panel.setPartyAction(this::submitParty);
+		panel.setTelemetryConsentHandlers(this::hasTelemetryConsent, this::recordTelemetryConsent);
 		panel.setLfgWatchAction(this::toggleLfgWatch);
 		panel.setGuestPartyReady(() -> !currentLoggedInRsn.isEmpty() || !partyAccount.isEmpty());
 		panel.setPartyChatViewedAction(this::clearPartyChatNotice);
@@ -3282,12 +3283,26 @@ public class FederationPlugin extends Plugin
 							return;
 						}
 					}
+					String reqWarning = "";
+					if ("request_join".equals(action) && client.getGameState() == GameState.LOGGED_IN)
+					{
+						java.util.List<String> missing = HolyEmpireLfgRequirements.missingRequirements(client, act.id);
+						if (!missing.isEmpty())
+						{
+							reqWarning = String.join(", ", missing);
+							if (reqWarning.length() > 300)
+							{
+								reqWarning = reqWarning.substring(0, 297) + "...";
+							}
+						}
+					}
+					final String finalReqWarning = reqWarning;
 					Map<String, Integer> skills = client.getGameState() == GameState.LOGGED_IN
 						? HolyEmpireLfgClient.skillLevels(client, act)
 						: java.util.Collections.emptyMap();
 					Player lp = client.getLocalPlayer();
 					int cb = (client.getGameState() == GameState.LOGGED_IN && lp != null) ? lp.getCombatLevel() : 0;
-					worker.execute(() -> performParty(action, value, act.title, account, generation, true, isMember, skills, cb));
+					worker.execute(() -> performParty(action, value, act.title, account, generation, true, isMember, skills, cb, finalReqWarning));
 				});
 				return;
 			}
@@ -3350,13 +3365,95 @@ public class FederationPlugin extends Plugin
 		performParty(action, value, text, account, generation, explicit, isMember, inviteSkills, 0);
 	}
 
+	static boolean hasAccountConsent(String savedCsv, String account)
+	{
+		String key = WomDirectoryClient.normalize(account);
+		if (key.isEmpty() || savedCsv == null || savedCsv.isEmpty())
+		{
+			return false;
+		}
+		for (String part : savedCsv.split(","))
+		{
+			if (key.equals(WomDirectoryClient.normalize(part)))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	static String addAccountConsent(String savedCsv, String account)
+	{
+		String key = WomDirectoryClient.normalize(account);
+		if (key.isEmpty())
+		{
+			return savedCsv == null ? "" : savedCsv;
+		}
+		java.util.LinkedHashSet<String> accounts = new java.util.LinkedHashSet<>();
+		if (savedCsv != null && !savedCsv.isEmpty())
+		{
+			for (String part : savedCsv.split(","))
+			{
+				String norm = WomDirectoryClient.normalize(part);
+				if (!norm.isEmpty())
+				{
+					accounts.add(norm);
+				}
+			}
+		}
+		accounts.add(key);
+		return String.join(",", accounts);
+	}
+
+	private String activeConsentAccount()
+	{
+		String memberAccount = session.account();
+		if (memberAccount != null && !memberAccount.isEmpty())
+		{
+			return memberAccount;
+		}
+		if (currentLoggedInRsn != null && !currentLoggedInRsn.isEmpty())
+		{
+			return currentLoggedInRsn;
+		}
+		return partyAccount == null ? "" : partyAccount;
+	}
+
+	private boolean hasTelemetryConsent()
+	{
+		String acct = activeConsentAccount();
+		if (acct.isEmpty() || configManager == null)
+		{
+			return false;
+		}
+		return hasAccountConsent(
+			configManager.getConfiguration("holyEmpireFederation", "telemetryConsentAccounts"), acct);
+	}
+
+	private void recordTelemetryConsent()
+	{
+		String acct = activeConsentAccount();
+		if (acct.isEmpty() || configManager == null)
+		{
+			return;
+		}
+		String existing = configManager.getConfiguration("holyEmpireFederation", "telemetryConsentAccounts");
+		configManager.setConfiguration("holyEmpireFederation", "telemetryConsentAccounts",
+			addAccountConsent(existing, acct));
+	}
+
 	private void performParty(String action,String value,String text,String account,long generation,boolean explicit,boolean isMember,Map<String,Integer> inviteSkills,int combatLevel)
+	{
+		performParty(action, value, text, account, generation, explicit, isMember, inviteSkills, combatLevel, "");
+	}
+
+	private void performParty(String action,String value,String text,String account,long generation,boolean explicit,boolean isMember,Map<String,Integer> inviteSkills,int combatLevel,String requirementWarning)
 	{
 		if (account.isEmpty() || (!isMember && !account.equals(partyAccount))) return;
 		try
 		{
 			com.google.gson.JsonObject stateToSend = (partySharing && client.getGameState() == GameState.LOGGED_IN) ? partyState : null;
-			HolyEmpirePartyClient.Snapshot result = HolyEmpirePartyClient.call(action, value, text, displayRsn(account), lfgClientKey, httpClient, stateToSend, inviteSkills, combatLevel);
+			HolyEmpirePartyClient.Snapshot result = HolyEmpirePartyClient.call(action, value, text, displayRsn(account), lfgClientKey, httpClient, stateToSend, inviteSkills, combatLevel, requirementWarning);
 			if (account.equals(partyAccount))
 			{
 				partySharing = result.inParty();

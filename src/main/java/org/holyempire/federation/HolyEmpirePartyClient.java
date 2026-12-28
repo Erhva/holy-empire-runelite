@@ -22,7 +22,7 @@ final class HolyEmpirePartyClient
 {
 	static final class Person
 	{
-		final String id, name, chapter, activity;
+		final String id, name, chapter, activity, requirementWarning;
 		final boolean mine, leader;
 		final int memberCount;
 		final int combat;
@@ -31,16 +31,22 @@ final class HolyEmpirePartyClient
 
 		Person(String id, String name, boolean mine, boolean leader)
 		{
-			this(id, name, mine, leader, "Guest", "", 0, 0, Collections.emptyMap());
+			this(id, name, mine, leader, "Guest", "", 0, 0, Collections.emptyMap(), "");
 		}
 
 		Person(String id, String name, boolean mine, boolean leader, String chapter, String activity)
 		{
-			this(id, name, mine, leader, chapter, activity, 0, 0, Collections.emptyMap());
+			this(id, name, mine, leader, chapter, activity, 0, 0, Collections.emptyMap(), "");
 		}
 
 		Person(String id, String name, boolean mine, boolean leader, String chapter, String activity,
 			   int memberCount, int combat, Map<String, Integer> skills)
+		{
+			this(id, name, mine, leader, chapter, activity, memberCount, combat, skills, "");
+		}
+
+		Person(String id, String name, boolean mine, boolean leader, String chapter, String activity,
+			   int memberCount, int combat, Map<String, Integer> skills, String requirementWarning)
 		{
 			this.id = id;
 			this.name = name;
@@ -51,6 +57,7 @@ final class HolyEmpirePartyClient
 			this.memberCount = Math.max(0, memberCount);
 			this.combat = Math.max(0, combat);
 			this.skills = skills == null ? Collections.emptyMap() : Collections.unmodifiableMap(new LinkedHashMap<>(skills));
+			this.requirementWarning = requirementWarning == null ? "" : requirementWarning.trim();
 		}
 	}
 
@@ -133,6 +140,13 @@ final class HolyEmpirePartyClient
 	static Snapshot call(String action, String value, String text, String rsn, String key, OkHttpClient http,
 						 JsonObject state, Map<String, Integer> skillsPayload, int combatLevel) throws IOException
 	{
+		return call(action, value, text, rsn, key, http, state, skillsPayload, combatLevel, "");
+	}
+
+	static Snapshot call(String action, String value, String text, String rsn, String key, OkHttpClient http,
+						 JsonObject state, Map<String, Integer> skillsPayload, int combatLevel,
+						 String requirementWarning) throws IOException
+	{
 		JsonObject form = new JsonObject();
 		form.addProperty("action", action);
 		HolyEmpireLfgClient.addIdentity(form, rsn, key);
@@ -148,6 +162,11 @@ final class HolyEmpirePartyClient
 					JsonObject sk = new JsonObject();
 					for (Map.Entry<String, Integer> e : skillsPayload.entrySet()) sk.addProperty(e.getKey(), e.getValue());
 					form.add("skills", sk);
+				}
+				if (requirementWarning != null && !requirementWarning.trim().isEmpty())
+				{
+					String trimmed = requirementWarning.trim();
+					form.addProperty("requirement_warning", trimmed.length() > 300 ? trimmed.substring(0, 300) : trimmed);
 				}
 				break;
 			case "accept_request": case "decline_request":
@@ -251,7 +270,10 @@ final class HolyEmpirePartyClient
 						reqSkills.put(e.getKey(), e.getValue().getAsInt());
 					}
 				}
-				joinRequests.add(new Person(id(r, "id"), name(r), false, false, "", act, 0, cb, reqSkills));
+				String reqWarn = r.has("requirement_warning") && !r.get("requirement_warning").isJsonNull()
+					? r.get("requirement_warning").getAsString() : "";
+				if (reqWarn.length() > 300) reqWarn = reqWarn.substring(0, 300);
+				joinRequests.add(new Person(id(r, "id"), name(r), false, false, "", act, 0, cb, reqSkills, reqWarn));
 			}
 			for (JsonElement row : messageRows)
 			{

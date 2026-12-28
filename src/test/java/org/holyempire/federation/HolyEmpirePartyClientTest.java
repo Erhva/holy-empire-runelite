@@ -11,4 +11,29 @@ public class HolyEmpirePartyClientTest {
     o.getAsJsonArray("messages").get(0).getAsJsonObject().addProperty("contact","invalid");
     try{HolyEmpirePartyClient.parse(o);fail("Invalid contact accepted");}catch(java.io.IOException expected){}
  }
+
+	@Test
+	public void parsesJoinRequestRequirementWarningAndPerAccountConsent() throws Exception
+	{
+		String json = "{"
+			+ "\"party\":{\"id\":\"0123456789abcdef0123456789abcdef\",\"code\":\"54321\",\"activity\":\"nex\","
+			+ "\"members\":[{\"id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"name\":\"Erhva\",\"mine\":true,\"leader\":true,\"chapter\":\"Holy Chaos\"}]},"
+			+ "\"invites\":[],"
+			+ "\"join_requests\":[{\"id\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"name\":\"Harohad\",\"activity\":\"Nex\","
+			+ "\"combat\":110,\"skills\":{\"Agility\":60},\"requirement_warning\":\"70 Agility, 70 Hitpoints\"}],"
+			+ "\"messages\":[]"
+			+ "}";
+		HolyEmpirePartyClient.Snapshot snap = HolyEmpirePartyClient.parse(
+			new com.google.gson.JsonParser().parse(json).getAsJsonObject());
+		assertEquals(1, snap.joinRequests.size());
+		assertEquals("70 Agility, 70 Hitpoints", snap.joinRequests.get(0).requirementWarning);
+
+		assertFalse(FederationPlugin.hasAccountConsent(null, "Harohad"));
+		String saved = FederationPlugin.addAccountConsent("", "Harohad");
+		assertTrue(FederationPlugin.hasAccountConsent(saved, "harohad"));
+		assertFalse(FederationPlugin.hasAccountConsent(saved, "Erhva"));
+		String saved2 = FederationPlugin.addAccountConsent(saved, "Erhva");
+		assertTrue(FederationPlugin.hasAccountConsent(saved2, "Harohad"));
+		assertTrue(FederationPlugin.hasAccountConsent(saved2, "Erhva"));
+	}
 }
