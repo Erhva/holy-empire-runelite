@@ -14,8 +14,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-
 import org.junit.Test;
+
 import static org.junit.Assert.*;
 
 public class FederationPublicBanWarningsTest
@@ -74,7 +74,7 @@ public class FederationPublicBanWarningsTest
 			PublicBanWarnings.privateVisible(false, false, "Rostered", matches, roster));
 	}
 
-	@Test public void womMemberWithoutNativeClanStillGetsRecruitmentWarnings()
+	@Test public void womMemberWithoutNativeClanIsGuestUntilClanDetected()
 	{
 		prepare();
 		EmpireSession session = new EmpireSession();
@@ -83,8 +83,12 @@ public class FederationPublicBanWarningsTest
 		WomDirectoryClient.Snapshot data = new WomDirectoryClient.Snapshot(
 			roster, Collections.emptyMap(), System.currentTimeMillis(), hashes, true, ChapterDirectory.legacy());
 		assertTrue(session.publish("rostered", generation, data));
-		assertTrue("WOM roster must grant public warning access", session.isEligible());
+		assertFalse("Stale WOM roster alone must not grant member access", session.isEligible());
 		assertEquals("", session.nativeChapter());
+		assertFalse(session.publicBanWarningAvailable("rostered"));
+		session.observe("rostered", "Holy Empire");
+		assertTrue(session.publish("rostered", session.generation(), data));
+		assertTrue(session.isEligible());
 		assertTrue(session.publicBanWarningAvailable("rostered"));
 		assertTrue(session.publicBanWarningMatch("rostered", "Unrostered"));
 		assertFalse(session.publicBanWarningMatch("rostered", "Rostered"));

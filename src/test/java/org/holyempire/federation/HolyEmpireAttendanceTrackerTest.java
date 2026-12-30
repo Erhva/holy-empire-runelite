@@ -167,9 +167,9 @@ public class HolyEmpireAttendanceTrackerTest
 			.filter(e -> "alice".equals(e.name)).findFirst().get();
 		AttendanceTracker.Entry bob = report.entries.stream()
 			.filter(e -> "bob".equals(e.name)).findFirst().get();
-		Assert.assertTrue(FederationPanel.meetsAttendanceMinimum(alice, 1));
-		Assert.assertFalse(FederationPanel.meetsAttendanceMinimum(bob, 1));
-		Assert.assertTrue(FederationPanel.meetsAttendanceMinimum(bob, 0));
+		Assert.assertTrue(AttendanceTracker.meetsMinimum(alice.ticks, 1));
+		Assert.assertFalse(AttendanceTracker.meetsMinimum(bob.ticks, 1));
+		Assert.assertTrue(AttendanceTracker.meetsMinimum(bob.ticks, 0));
 		String copy = AttendanceReportClient.formatLocal(report, 12, 1);
 		Assert.assertTrue(copy.contains("PRESENT MEMBERS (01:00 Minimum)"));
 		Assert.assertTrue(copy.contains("Total: 2 | Present: 1 | Below: 1"));
@@ -203,4 +203,109 @@ public class HolyEmpireAttendanceTrackerTest
 		s.clear();
 		Assert.assertFalse(s.hasReport());
 	}
+	@Test public void oneObservationBucketCountsOnceAndSnapshotsRetainTheirOwnSpans()
+	{
+		AttendanceTracker tracker = new AttendanceTracker();
+		tracker.start("manual:00000000-0000-0000-0000-000000000097", "manual", "", "Buckets",
+			"host", roster(), 1000);
+		tracker.observe(new LinkedHashSet<>(Arrays.asList("Alice", "ALICE", "alice", "stranger")), 1600);
+		tracker.observe(Collections.singleton("alice"), 1650);
+		AttendanceTracker.Entry original = tracker.report().entries.get(0);
+		Assert.assertEquals(1, original.ticks);
+		Assert.assertEquals(1, original.spans.size());
+		Assert.assertArrayEquals(new long[]{3, 3}, original.spans.get(0));
+		Assert.assertThrows(UnsupportedOperationException.class, () -> original.chapters.add("Other"));
+
+		tracker.observe(Collections.singleton("alice"), 2200);
+		tracker.observe(Collections.singleton("alice"), 1000);
+		tracker.observe(Collections.singleton("alice"), 3400);
+		AttendanceTracker.Entry latest = tracker.report().entries.get(0);
+		Assert.assertEquals(3, latest.ticks);
+		Assert.assertEquals(3400, latest.lastSeen);
+		Assert.assertArrayEquals(new long[]{3, 4}, latest.spans.get(0));
+		Assert.assertArrayEquals(new long[]{6, 6}, latest.spans.get(1));
+		Assert.assertArrayEquals(new long[]{3, 3}, original.spans.get(0));
+		Assert.assertSame(original.chapters, latest.chapters);
+		// Caller-owned arrays must never mutate the live tracker.
+		latest.spans.get(0)[1] = 9999;
+		Assert.assertArrayEquals(new long[]{3, 4}, tracker.report().entries.get(0).spans.get(0));
+	}
+
+	@Test public void fullReportStillCountsExistingMembersWithoutAdmittingNewOnes()
+	{
+		Map<String, List<String>> full = new LinkedHashMap<>();
+		full.put("host", Collections.singletonList("Holy Empire"));
+		LinkedHashSet<String> nearby = new LinkedHashSet<>();
+		for (int i = 0; i <= 2000; i++)
+		{
+			String name = "m" + i;
+			full.put(name, Collections.singletonList("Holy Chaos"));
+			if (i < 2000)
+				nearby.add(name);
+		}
+		AttendanceTracker tracker = new AttendanceTracker();
+		tracker.start("manual:00000000-0000-0000-0000-000000000098", "manual", "", "Cap",
+			"host", full, 1000);
+		tracker.observe(nearby, 1600);
+		tracker.observe(new LinkedHashSet<>(Arrays.asList("m2000", "M0", "m0")), 2200);
+		AttendanceTracker.Report report = tracker.finish(2800);
+		Assert.assertEquals(2000, report.members());
+		Assert.assertEquals(2, report.entries.get(0).ticks);
+		Assert.assertEquals("m0", report.entries.get(0).name);
+		Assert.assertFalse(report.entries.stream().anyMatch(entry -> entry.name.equals("m2000")));
+	}
+
+	@Test public void reportOrderingRefreshesOnlyWithNewMembersAndNewSessions()
+	{
+		AttendanceTracker tracker = new AttendanceTracker();
+		tracker.start("manual:00000000-0000-0000-0000-000000000091", "manual", "", "Order", "host",
+			roster(), 1000);
+		tracker.observe(Collections.singleton("bob"), 1600);
+		AttendanceTracker.Report first = tracker.report();
+		Assert.assertEquals("bob", first.entries.get(0).name);
+		tracker.observe(new LinkedHashSet<>(Arrays.asList("host", "alice", "bob")), 2200);
+		AttendanceTracker.Report second = tracker.report();
+		Assert.assertEquals(Arrays.asList("alice", "host", "bob"),
+			second.entries.stream().map(e -> e.name).collect(java.util.stream.Collectors.toList()));
+		tracker.observe(Collections.singleton("alice"), 2800);
+		Assert.assertEquals(2L, tracker.report().entries.get(0).ticks);
+		Assert.assertEquals(1L, second.entries.get(0).ticks);
+		Assert.assertEquals(1, first.entries.size());
+		tracker.finish(3400);
+		tracker.clear();
+		tracker.start("manual:00000000-0000-0000-0000-000000000092", "manual", "", "New", "host",
+			roster(), 4000);
+		tracker.observe(Collections.singleton("host"), 4600);
+		Assert.assertEquals(1, tracker.report().members());
+		Assert.assertEquals("host", tracker.report().entries.get(0).name);
+	}
+	@Test public void trackerFreezesMembershipsAndRetainsOrderedDistinctChapters()
+	{
+		Map<String, List<String>> source = new LinkedHashMap<>();
+		List<String> one = new java.util.ArrayList<>(List.of("Holy Empire"));
+		List<String> multi = new java.util.ArrayList<>(List.of("Holy Chaos", "", "Holy Guard", "Holy Chaos"));
+		source.put("host", one);
+		source.put("ALICE", multi);
+		source.put("ignored", Collections.singletonList(""));
+		AttendanceTracker tracker = new AttendanceTracker();
+		tracker.start("123456789012345678", "empire", "", "Snapshot", "host", source, 1000, 3);
+		one.clear();
+		multi.clear();
+		source.clear();
+		tracker.observe(new LinkedHashSet<>(List.of("host", "Alice", "ALICE", "ignored")), 1600);
+		AttendanceTracker.Report report = tracker.report();
+		Assert.assertEquals(2, report.entries.size());
+		AttendanceTracker.Entry alice = report.entries.get(0);
+		Assert.assertEquals("alice", alice.name);
+		Assert.assertEquals(List.of("Holy Chaos", "Holy Guard"), alice.chapters);
+		Assert.assertEquals(1, alice.ticks);
+		Assert.assertEquals(List.of("Holy Empire"), report.entries.get(1).chapters);
+		Assert.assertThrows(UnsupportedOperationException.class, () -> alice.chapters.clear());
+		tracker.observe(Collections.singleton("alice"), 2200);
+		AttendanceTracker.Report finished = tracker.finish(2800);
+		Assert.assertEquals(1, alice.ticks);
+		Assert.assertEquals(2, finished.entries.get(0).ticks);
+		Assert.assertEquals(3, finished.minimumMinutes);
+	}
+
 }

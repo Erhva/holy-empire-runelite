@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import org.junit.Test;
+
 import static org.junit.Assert.*;
 
 public class DiscordEventsClientEmpireInterestTest
@@ -46,5 +47,26 @@ public class DiscordEventsClientEmpireInterestTest
 		assertEquals("", publicFeed.events.get(0).myRsvp);
 		assertEquals("", DiscordEventsClient.withPersonalEmpireInterest(
 			personal, Set.of()).events.get(0).myRsvp);
+	}
+
+	@Test public void unchangedPersonalInterestReusesImmutableSnapshot()
+	{
+		Instant start = Instant.parse("2026-12-02T19:00:00Z");
+		DiscordEventsClient.Event empire = new DiscordEventsClient.Event("empire", "",
+			"1233333333333333333", "Empire", "", "scheduled", "", start,
+			start.plusSeconds(3600), "", "", 0, 0, 0, "");
+		DiscordEventsClient.Event chapter = new DiscordEventsClient.Event("chapter", "Holy Empire",
+			"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "Chapter", "", "scheduled", "", start,
+			start.plusSeconds(3600), "", "", 0, 1, 0, "maybe");
+		DiscordEventsClient.Snapshot snapshot = new DiscordEventsClient.Snapshot(123L, List.of(empire, chapter));
+		assertSame(snapshot, DiscordEventsClient.withPersonalEmpireInterest(snapshot, Set.of()));
+		DiscordEventsClient.Snapshot changed = DiscordEventsClient.withPersonalEmpireInterest(snapshot, Set.of(empire.id));
+		assertNotSame(snapshot, changed);
+		assertSame(chapter, changed.events.get(1));
+		assertEquals("", snapshot.events.get(0).myRsvp);
+		assertEquals("going", changed.events.get(0).myRsvp);
+		assertSame(changed, DiscordEventsClient.withPersonalEmpireInterest(changed, Set.of(empire.id)));
+		assertSame(changed, DiscordEventsClient.retainConfirmedEmpireInterest(changed, changed));
+		assertThrows(UnsupportedOperationException.class, () -> changed.events.clear());
 	}
 }

@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.Test;
+
 import static org.junit.Assert.*;
 
 public class WomChapterRosterTest
@@ -126,12 +127,15 @@ public class WomChapterRosterTest
 						  new WomDirectoryClient.ChapterMember("Deputy One", "deputy_owner", false, ""),
 						  new WomDirectoryClient.ChapterMember("Deputy Two", "deputy_owner", false, ""),
 						  new WomDirectoryClient.ChapterMember("Bronze User", "bronze", false, ""));
+		Map<String, List<String>> roster = new HashMap<>();
+		for (WomDirectoryClient.ChapterMember member : members)
+			roster.put(member.name, List.of("Holy Empire"));
 		List<WomDirectoryClient.ChapterMember> found =
-			RosterIndex.searchChapter(members, "deputy");
+			RosterIndex.searchChapterIndexed(members, "deputy", roster, Map.of());
 		assertEquals(2, found.size());
 		assertEquals("Deputy One", found.get(0).name);
 		assertEquals("Deputy Two", found.get(1).name);
-		assertEquals(1, RosterIndex.searchChapter(members, "bronze user").size());
+		assertEquals(1, RosterIndex.searchChapterIndexed(members, "bronze user", roster, Map.of()).size());
 	}
 
 	@Test public void chatsStayAlignedWithAll16Groups()
@@ -140,4 +144,28 @@ public class WomChapterRosterTest
 		assertEquals(WomDirectoryClient.GROUPS.length, WomDirectoryClient.CLAN_CHATS.length);
 		assertEquals("holy kingdom", WomDirectoryClient.CLAN_CHATS[15]);
 	}
+	@Test public void rosterFallbackAndAltValidationRetainStrictTypes() throws Exception
+	{
+		JsonObject group = new JsonObject();
+		group.addProperty("id", 26050);
+		JsonArray roster = new JsonArray();
+		JsonObject record = member("Ignored", "bronze");
+		JsonObject player = record.getAsJsonObject("player");
+		player.add("displayName", com.google.gson.JsonNull.INSTANCE);
+		player.addProperty("username", "Fallback");
+		record.addProperty("alt", "true");
+		roster.add(record);
+		group.add("memberships", roster);
+		Map<String, Set<String>> merged = new HashMap<>();
+		Map<String, List<WomDirectoryClient.ChapterMember>> chapters = new HashMap<>();
+		WomDirectoryClient.mergeGroup(group, 26050, "Holy Chaos", merged, chapters);
+		assertEquals("Fallback", chapters.get("Holy Chaos").get(0).name);
+		assertFalse(chapters.get("Holy Chaos").get(0).alt);
+		record.addProperty("altOf", "Main");
+		assertThrows(java.io.IOException.class, () -> WomDirectoryClient.mergeGroup(group, 26050, "Holy Chaos", new HashMap<>(), new HashMap<>()));
+		record.addProperty("alt", true);
+		WomDirectoryClient.mergeGroup(group, 26050, "Holy Chaos", new HashMap<>(), chapters);
+		assertEquals("Alt of Main", chapters.get("Holy Chaos").get(0).altSubtitle());
+	}
+
 }

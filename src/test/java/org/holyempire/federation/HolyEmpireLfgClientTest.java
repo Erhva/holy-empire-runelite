@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.util.HashSet;
 import org.junit.Test;
+
 import static org.junit.Assert.*;
 
 public class HolyEmpireLfgClientTest
@@ -104,5 +105,98 @@ public class HolyEmpireLfgClientTest
         catch (IOException expected)
         {
         }
+    }
+
+    @Test public void cachedRaidBoardPreservesEveryDifficultyAndExplicitOrder()
+    {
+        java.util.List<java.util.List<String>> rows = new java.util.ArrayList<>();
+        for (java.util.List<LfgClient.Activity> row : LfgClient.RAID_ROWS)
+        {
+            rows.add(row.stream().map(a -> a.id).collect(java.util.stream.Collectors.toList()));
+            assertThrows(UnsupportedOperationException.class, () -> row.clear());
+        }
+        assertEquals(java.util.List.of(
+            java.util.List.of("chambers_of_xeric", "chambers_of_xeric_cm"),
+            java.util.List.of("theatre_of_blood_entry", "theatre_of_blood", "theatre_of_blood_hard"),
+            java.util.List.of("tombs_of_amascut_entry", "tombs_of_amascut", "tombs_of_amascut_expert"),
+            java.util.List.of("the_fractured_archive")), rows);
+        assertEquals(LfgClient.ACTIVITIES.stream().filter(a -> a.raid).count(),
+            LfgClient.RAID_ROWS.stream().mapToLong(java.util.List::size).sum());
+        assertThrows(UnsupportedOperationException.class, () -> LfgClient.RAID_ROWS.clear());
+    }
+
+    @Test public void optionalPartyFieldsRemainTolerantButRequiredMemberFieldsAreStrict()
+        throws IOException
+    {
+        LfgClient.Activity activity = LfgClient.activity("chambers_of_xeric");
+        JsonObject payload = new JsonObject();
+        payload.addProperty("activity", activity.id);
+        JsonArray members = new JsonArray();
+        JsonObject member = new JsonObject();
+        member.addProperty("rsn", "Raid Knight");
+        member.addProperty("chapter", "Holy Empire");
+        member.addProperty("mine", true);
+        JsonObject skills = new JsonObject();
+        for (String skill : activity.skills)
+            skills.addProperty(skill, 99);
+        member.add("skills", skills);
+        members.add(member);
+        payload.add("members", members);
+        member.addProperty("raid_modes", 42);
+        payload.add("parties", new JsonObject());
+        LfgClient.Snapshot empty = LfgClient.parse(activity, payload);
+        assertTrue(empty.parties.isEmpty());
+        assertTrue(empty.members.get(0).raidModes.isEmpty());
+        JsonObject modes = new JsonObject();
+        modes.addProperty("normal", 17);
+        modes.addProperty("cm", 3);
+        modes.addProperty("expert", 999);
+        member.add("raid_modes", modes);
+        assertEquals(java.util.Map.of("normal", 17, "cm", 3), LfgClient.parse(activity, payload).members.get(0).raidModes);
+
+        JsonArray parties = new JsonArray();
+        parties.add(42);
+        JsonObject party = new JsonObject();
+        party.addProperty("id", "12345");
+        JsonArray partyMembers = new JsonArray();
+        partyMembers.add("ignored");
+        JsonObject person = new JsonObject();
+        person.addProperty("name", "Raid Knight");
+        person.addProperty("leader", true);
+        person.addProperty("combat", 126);
+        partyMembers.add(person);
+        party.add("members", partyMembers);
+        parties.add(party);
+        payload.add("parties", parties);
+        LfgClient.ActiveParty active = LfgClient.parse(activity, payload).parties.get(0);
+        assertEquals("12345", active.id);
+        assertEquals(activity.id, active.activity);
+        assertEquals(1, active.members.size());
+        assertEquals("Guest", active.members.get(0).chapter);
+        assertEquals(Integer.valueOf(126), active.members.get(0).combat);
+        assertTrue(active.members.get(0).leader);
+        assertThrows(UnsupportedOperationException.class, () -> active.members.clear());
+        member.remove("mine");
+        assertThrows(NullPointerException.class, () -> LfgClient.parse(activity, payload));
+    }
+
+    @Test public void raidCountBoundsAndExplicitTotalsRemainUnchanged()
+    {
+        LfgClient.Activity raid = LfgClient.activity("chambers_of_xeric");
+        String title = raid.raidTitle();
+        assertNull(LfgRaidCounts.parse(raid, title, "Obtained: 42"));
+        assertNull(LfgRaidCounts.parse(raid, title,
+            "Normal completions: 10,000,000<br>Challenge Mode completions: 1"));
+        assertNull(LfgRaidCounts.parse(raid, title, "Total completions: 10,000,001"));
+        assertEquals(10_000_000, LfgRaidCounts.parse(raid, title,
+            "Normal completions: 9,999,999<br>Challenge Mode completions: 1").value);
+        assertEquals(0, LfgRaidCounts.parse(raid, title, "Normal completions: 0").value);
+        var explicit = LfgRaidCounts.parse(raid, title,
+            "Total completions: 42<br>Normal completions: 25<br>Challenge Mode completions: 18");
+        assertEquals(42, explicit.value);
+        assertEquals(Integer.valueOf(18), explicit.modes.get("cm"));
+        var single = LfgClient.activity("the_fractured_archive");
+        assertEquals(Integer.valueOf(5), LfgRaidCounts.parse(single, single.raidTitle(),
+            "Total completions: 5").modes.get("normal"));
     }
 }

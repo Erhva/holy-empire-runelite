@@ -16,6 +16,7 @@ import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import org.junit.Test;
+
 import static org.junit.Assert.*;
 
 public class FederationBanRegistryTest
@@ -136,4 +137,21 @@ public class FederationBanRegistryTest
 		}
 		return null;
 	}
+
+	@Test public void nameValidatorsPreserveDistinctDisplayAndCanonicalGrammars()
+	{
+		assertEquals("A_b-c", BanRegistry.validName("  A_b-c  "));
+		assertEquals("A B", BanRegistry.validName(" A\u00a0   B "));
+		assertNull(BanRegistry.validName("1234567890123"));
+		assertNull(BanRegistry.validName("Name\u00e9"));
+		assertTrue(ValidationChecks.displayRsn("Ab_c-d"));
+		assertFalse(ValidationChecks.rosterRsn("ab_c-d"));
+		assertTrue(ValidationChecks.rosterRsn("ab c d"));
+		assertTrue(ValidationChecks.bearerLengthValid("a".repeat(24)));
+		assertTrue(ValidationChecks.bearerLengthValid("a".repeat(256)));
+		assertFalse(ValidationChecks.bearerLengthValid("a".repeat(23)));
+		assertFalse(ValidationChecks.bearerLengthValid("a".repeat(257)));
+		assertFalse(ValidationChecks.bearerLengthValid(null));
+	}
+
 }

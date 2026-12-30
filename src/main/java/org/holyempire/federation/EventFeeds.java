@@ -5,15 +5,14 @@
  */
 package org.holyempire.federation;
 
+import com.google.common.collect.Iterables;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.awt.Color;
 import java.awt.Image;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -23,6 +22,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.Comparator;
@@ -32,17 +32,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
-import javax.imageio.ImageIO;
-import javax.imageio.ImageReader;
-import javax.imageio.stream.ImageInputStream;
-import javax.imageio.stream.MemoryCacheImageInputStream;
 import javax.swing.ImageIcon;
 import javax.swing.SwingUtilities;
 import lombok.AccessLevel;
@@ -60,6 +58,10 @@ import org.holyempire.federation.EmpireCommunicationsClient.Notice;
 import static com.google.common.base.Strings.isNullOrEmpty;
 import static com.google.common.base.Strings.nullToEmpty;
 import static java.util.Collections.emptyList;
+import static java.util.Collections.unmodifiableList;
+import static org.holyempire.federation.JsonFields.optionalString;
+import static org.holyempire.federation.JsonFields.requiredInt;
+import static org.holyempire.federation.JsonFields.requiredLong;
 import static org.holyempire.federation.JsonFields.requiredString;
 import static org.holyempire.federation.ValidationChecks.rejectIf;
 
@@ -79,6 +81,11 @@ final class ChapterEventsClient
 	static final String BASE = BanUploadClient.OFFICIAL_ENDPOINT;
 	private static final int MAX_RESPONSE = 128_000;
 
+	private static long currentEpochSeconds()
+	{
+		return Instant.now().getEpochSecond();
+	}
+
 	private ChapterEventsClient()
 	{
 	}
@@ -97,6 +104,13 @@ final class ChapterEventsClient
 	static boolean acceptedChapterOrigin(String url)
 	{
 		return BanUploadClient.acceptedEndpoint(url);
+	}
+
+	static String requireOrigin(String error) throws IOException
+	{
+		String base = origin();
+		rejectIf(!acceptedChapterOrigin(base), error);
+		return base;
 	}
 
 	static final class MemberSession
@@ -127,7 +141,12 @@ final class ChapterEventsClient
 		boolean valid(String chapter)
 		{
 			return token != null && token.length() >= 32 && this.chapter.equals(chapter) &&
-				Instant.now().getEpochSecond() + 30 < expiresAt;
+				currentEpochSeconds() + 30 < expiresAt;
+		}
+
+		static boolean current(MemberSession session)
+		{
+			return session != null && session.valid(session.chapter);
 		}
 	}
 
@@ -136,34 +155,28 @@ final class ChapterEventsClient
 	{
 		rejectIf(!acceptedChapterOrigin(base), "Trusted chapter events HTTPS origin required");
 		rejectIf(!path.matches("(redeem|read|roster-read|rsvp|empire-interest)"), "Unknown chapter event action");
-		rejectIf(("read".equals(path) || "rsvp".equals(path) || "empire-interest".equals(path)) &&
-			(bearer == null || bearer.length() < 24 || bearer.length() > 256), "Verified chapter credential required");
-		byte[] bytes = data.toString().getBytes(StandardCharsets.UTF_8);
+		boolean memberAction = "read".equals(path) || "rsvp".equals(path) || "empire-interest".equals(path);
+		rejectIf(memberAction && !ValidationChecks.bearerLengthValid(bearer),
+			"Verified chapter credential required");
+		byte[] bytes = JsonFields.utf8(data);
 		rejectIf(bytes.length > 4096, "Chapter event request exceeds limit");
 		// Personal Empire interest can require several cold Discord subscriber-list reads.
-		OkHttpClient bounded = BoundedHttp.client(http, 5, "read".equals(path) && data.has("event_ids") ? 30 : 8);
 		Request.Builder req = new Request.Builder()
-								  .url(base.replaceAll("/+$", "") + "/v1/chapter-events/" + path)
+								  .url(BoundedHttp.stripTrailingSlashes(base) + "/v1/chapter-events/" + path)
 								  .header("Accept", "application/json")
 								  .post(BoundedHttp.utf8JsonBody(bytes));
-		if ("read".equals(path) || "rsvp".equals(path) || "empire-interest".equals(path))
+		if (memberAction)
 			req.header("Authorization", "Bearer " + bearer);
-		try (Response response = bounded.newCall(req.build()).execute())
+		try (Response response = BoundedHttp.execute(http, 5, "read".equals(path) && data.has("event_ids") ? 30 : 8, req.build()))
 		{
 			BoundedHttp.requireOk(response, "Chapter events server returned HTTP ", "");
 			byte[] raw = BoundedHttp.read(response.body(), MAX_RESPONSE,
-				"Chapter events response too large", "Chapter events response too large");
-			try
-			{
-				return JsonFields.parseObject(raw);
-			}
-			catch (RuntimeException ex)
-			{
-				throw new IOException("Invalid chapter events response", ex);
-			}
+				"Chapter events response too large");
+			return JsonFields.parseObjectChecked(raw, "Invalid chapter events response");
 		}
 	}
 
+	@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 	static final class OAuthAttempt
 	{
 		final String id;
@@ -171,15 +184,9 @@ final class ChapterEventsClient
 		final String browserUrl;
 		final long expiresAt;
 
-		OAuthAttempt(String id, String claim, String browserUrl, long expiresAt)
-		{
-			this.id = id;
-			this.claim = claim;
-			this.browserUrl = browserUrl;
-			this.expiresAt = expiresAt;
-		}
 	}
 
+	@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 	static final class OAuthResult
 	{
 		final String status;
@@ -192,40 +199,25 @@ final class ChapterEventsClient
 			this(status, member, "", 0);
 		}
 
-		OAuthResult(String status, MemberSession member, String remembered, long until)
-		{
-			this.status = status;
-			this.member = member;
-			this.remembered = remembered;
-			this.rememberUntil = until;
-		}
 	}
 
 	private static JsonObject connectPost(String operation, JsonObject data, OkHttpClient http)
 		throws IOException
 	{
 		rejectIf(!operation.matches("(start|claim|resume)") || !acceptedChapterOrigin(origin()), "Trusted Holy Empire Discord origin required");
-		byte[] bytes = data.toString().getBytes(StandardCharsets.UTF_8);
+		byte[] bytes = JsonFields.utf8(data);
 		rejectIf(bytes.length > 500, "Invalid Discord verification request");
-		OkHttpClient bounded = BoundedHttp.client(http, 5, 8);
 		Request request = new Request.Builder()
 							  .url(origin() + "/v1/discord-connect/" + operation)
 							  .header("Accept", "application/json")
 							  .post(BoundedHttp.utf8JsonBody(bytes))
 							  .build();
-		try (Response response = bounded.newCall(request).execute())
+		try (Response response = BoundedHttp.execute(http, 5, 8, request))
 		{
 			BoundedHttp.requireOk(response, "One-click Discord verification unavailable (HTTP ", "). Reconnect in Discord if your role changed.");
 			byte[] raw = BoundedHttp.read(response.body(), 4096,
 				"Invalid Discord verification response", "Discord verification response too large");
-			try
-			{
-				return JsonFields.parseObject(raw);
-			}
-			catch (RuntimeException ex)
-			{
-				throw new IOException("Invalid Discord verification reply", ex);
-			}
+			return JsonFields.parseObjectChecked(raw, "Invalid Discord verification reply");
 		}
 	}
 
@@ -264,15 +256,15 @@ final class ChapterEventsClient
 			String id = requiredString(result, "id");
 			String claim = requiredString(result, "claim");
 			String link = requiredString(result, "url");
-			long expires = result.get("expires_at").getAsLong();
+			long expires = requiredLong(result, "expires_at");
 			URI url = URI.create(link);
-			rejectIf(!id.matches("[0-9a-f]{32}") || !claim.matches("[A-Za-z0-9_-]{32,128}") ||
+			rejectIf(!ValidationChecks.hex32(id) || !ValidationChecks.opaqueToken(claim) ||
 				!"https".equals(url.getScheme()) || !"discord.com".equals(url.getHost()) ||
 				!"/oauth2/authorize".equals(url.getPath()) || url.getRawQuery() == null ||
 				url.getRawQuery().length() > 2048 || url.getFragment() != null ||
 				url.getUserInfo() != null || url.getPort() != -1 ||
-				expires <= Instant.now().getEpochSecond() ||
-				expires > Instant.now().getEpochSecond() + 3L * 86400L + 60L, "Invalid Discord verification start response");
+				expires <= currentEpochSeconds() ||
+				expires > currentEpochSeconds() + 3L * 86400L + 60L, "Invalid Discord verification start response");
 			return new OAuthAttempt(id, claim, link, expires);
 		}
 		catch (RuntimeException ex)
@@ -285,7 +277,7 @@ final class ChapterEventsClient
 		throws IOException
 	{
 		rejectIf(attempt == null || nativeChapter == null ||
-			Instant.now().getEpochSecond() > attempt.expiresAt, "Discord verification timed out");
+			currentEpochSeconds() > attempt.expiresAt, "Discord verification timed out");
 		var body = new JsonObject();
 		body.addProperty("id", attempt.id);
 		body.addProperty("claim", attempt.claim);
@@ -301,10 +293,6 @@ final class ChapterEventsClient
 			rejectIf(!"verified".equals(status), "Unknown Discord verification status");
 			return verifiedOAuthResult(result, nativeChapter);
 		}
-		catch (IOException ex)
-		{
-			throw ex;
-		}
 		catch (RuntimeException ex)
 		{
 			throw new IOException("Invalid Discord verification session", ex);
@@ -319,34 +307,30 @@ final class ChapterEventsClient
 			JsonObject info = result.getAsJsonObject("session");
 			String chapter = requiredString(info, "chapter");
 			String token = requiredString(info, "token");
-			long expires = info.get("expires_at").getAsLong();
+			long expires = requiredLong(info, "expires_at");
 			boolean isAdmin = JsonFields.flag(info, "admin");
 			boolean isOwner = JsonFields.flag(info, "owner");
 			// The authenticated production role map can gain chapters before
 			// RuneLite's local default chapter list is refreshed.
 			rejectIf(!chapter.matches("[A-Za-z0-9][A-Za-z0-9 -]{0,79}") ||
 				(!nativeChapter.isEmpty() && !nativeChapter.equals(chapter)) ||
-				!token.matches("[A-Za-z0-9_-]{32,128}") ||
-				expires <= Instant.now().getEpochSecond() ||
-				expires > Instant.now().getEpochSecond() + 3700, "Discord role does not match your chapter");
+				!ValidationChecks.opaqueToken(token) ||
+				expires <= currentEpochSeconds() ||
+				expires > currentEpochSeconds() + 3700, "Discord role does not match your chapter");
 			String remembered =
-				JsonFields.optionalString(info, "remember_token", "");
+				optionalString(info, "remember_token");
 			long rememberUntil =
 				JsonFields.optionalLong(info, "remember_expires_at", 0);
 			rejectIf(!remembered.isEmpty() &&
-				(!remembered.matches("[A-Za-z0-9_-]{32,128}") ||
-				 rememberUntil <= Instant.now().getEpochSecond() ||
-				 rememberUntil > Instant.now().getEpochSecond() + 181L * 86400), "Invalid remembered Discord credential");
-			String role = JsonFields.optionalString(info, "role", "");
+				(!ValidationChecks.opaqueToken(remembered) ||
+				 rememberUntil <= currentEpochSeconds() ||
+				 rememberUntil > currentEpochSeconds() + 181L * 86400), "Invalid remembered Discord credential");
+			String role = optionalString(info, "role");
 			rejectIf(role.length() > 64 || role.contains("<") || role.contains(">") ||
 				role.contains("\n") || role.contains("\r"), "Invalid Discord role label");
 			return new OAuthResult(
 				"verified", new MemberSession(token, chapter, expires, isAdmin, isOwner, role),
 				remembered, rememberUntil);
-		}
-		catch (IOException ex)
-		{
-			throw ex;
 		}
 		catch (RuntimeException ex)
 		{
@@ -357,7 +341,7 @@ final class ChapterEventsClient
 	static OAuthResult resume(String remembered, String nativeChapter, OkHttpClient http)
 		throws IOException
 	{
-		if (remembered == null || !remembered.matches("[A-Za-z0-9_-]{32,128}") ||
+		if (remembered == null || !ValidationChecks.opaqueToken(remembered) ||
 			nativeChapter == null)
 			throw new IOException("Invalid remembered Discord session");
 		var input = new JsonObject();
@@ -388,10 +372,10 @@ final class ChapterEventsClient
 		{
 			String chapter = requiredString(result, "chapter");
 			String token = requiredString(result, "token");
-			long expires = result.get("expires_at").getAsLong();
+			long expires = requiredLong(result, "expires_at");
 			rejectIf(!nativeChapter.equals(chapter) || token.length() < 32 || token.length() > 256 ||
-				expires <= Instant.now().getEpochSecond() ||
-				expires > Instant.now().getEpochSecond() + 3700, "Chapter event session was not scoped correctly");
+				expires <= currentEpochSeconds() ||
+				expires > currentEpochSeconds() + 3700, "Chapter event session was not scoped correctly");
 			return new MemberSession(token, chapter, expires);
 		}
 		catch (RuntimeException ex)
@@ -411,7 +395,7 @@ final class ChapterEventsClient
 	static Set<String> empireInterest(List<DiscordEventsClient.Event> events,
 		MemberSession member, OkHttpClient http) throws IOException
 	{
-		if (member == null || !member.valid(member.chapter))
+		if (!MemberSession.current(member))
 			return Collections.emptySet();
 		var ids = new JsonArray();
 		Set<String> requested = new HashSet<>();
@@ -447,7 +431,7 @@ final class ChapterEventsClient
 					 OkHttpClient http) throws IOException
 	{
 		rejectIf(member == null || !member.valid(chapter) || eventId == null ||
-			!eventId.matches("[0-9a-f]{32}") || response == null ||
+			!ValidationChecks.hex32(eventId) || response == null ||
 			!response.matches("(going|maybe|declined|clear)"), "Verified Discord chapter connection required to RSVP");
 		var form = new JsonObject();
 		form.addProperty("event_id", eventId);
@@ -477,10 +461,14 @@ final class ChapterEventsClient
 		rejectIf(rsn.isEmpty() || rsn.length() > 12, "An eligible RuneScape account is required");
 		var request = new JsonObject();
 		request.addProperty("rsn", rsn);
-		JsonObject doc = post("roster-read", request, null, origin(), http);
+		return parseRoster(post("roster-read", request, null, origin(), http));
+	}
+
+	static List<DiscordEventsClient.Event> parseRoster(JsonObject doc) throws IOException
+	{
 		try
 		{
-			rejectIf(doc.get("schema_version").getAsInt() != 1 ||
+			rejectIf(requiredInt(doc, "schema_version") != 1 ||
 				!"holy-empire-roster-events".equals(requiredString(doc, "kind")), "Unexpected roster event document");
 			JsonArray chapters = doc.getAsJsonArray("chapters");
 			JsonArray events = doc.getAsJsonArray("events");
@@ -502,21 +490,10 @@ final class ChapterEventsClient
 			}
 			List<DiscordEventsClient.Event> combined = new ArrayList<>();
 			for (Map.Entry<String, JsonArray> group : separated.entrySet())
-			{
-				var nativeDoc = new JsonObject();
-				nativeDoc.addProperty("schema_version", 1);
-				nativeDoc.addProperty("kind", "holy-empire-chapter-events");
-				nativeDoc.addProperty("chapter", group.getKey());
-				nativeDoc.add("events", group.getValue());
-				combined.addAll(parseChapter(nativeDoc, group.getKey()));
-			}
+				combined.addAll(parseChapterRecords(group.getValue(), group.getKey()));
 			combined.sort(Comparator.comparing((DiscordEventsClient.Event e) -> e.start)
 							  .thenComparing(e -> e.id));
-			return Collections.unmodifiableList(combined);
-		}
-		catch (IOException error)
-		{
-			throw error;
+			return unmodifiableList(combined);
 		}
 		catch (RuntimeException error)
 		{
@@ -529,10 +506,23 @@ final class ChapterEventsClient
 	{
 		try
 		{
-			rejectIf(doc.get("schema_version").getAsInt() != 1 ||
+			rejectIf(requiredInt(doc, "schema_version") != 1 ||
 				!"holy-empire-chapter-events".equals(requiredString(doc, "kind")) ||
 				!chapter.equals(requiredString(doc, "chapter")), "Chapter events response does not match your chapter");
-			JsonArray entries = doc.getAsJsonArray("events");
+			return parseChapterRecords(doc.getAsJsonArray("events"), chapter);
+		}
+		catch (RuntimeException error)
+		{
+			throw new IOException("Invalid chapter event document", error);
+		}
+	}
+
+	/** Shared record validation only after the caller has checked its envelope and scope. */
+	private static List<DiscordEventsClient.Event> parseChapterRecords(JsonArray entries, String chapter)
+		throws IOException
+	{
+		try
+		{
 			rejectIf(entries == null || entries.size() > 80, "Chapter events list exceeds limit");
 			List<DiscordEventsClient.Event> events = new ArrayList<>();
 			Set<String> ids = new HashSet<>();
@@ -548,19 +538,19 @@ final class ChapterEventsClient
 				String status = requiredString(event, "status");
 				Instant start = Instant.parse(requiredString(event, "start_time"));
 				Instant end = Instant.parse(requiredString(event, "end_time"));
-				rejectIf(!id.matches("[0-9a-f]{32}") || !ids.add(id) || !"chapter".equals(scope) ||
+				rejectIf(!ValidationChecks.hex32(id) || !ids.add(id) || !"chapter".equals(scope) ||
 					!chapter.equals(source) || !("scheduled".equals(status)) || name.isEmpty() ||
 					name.length() > 100 || description.length() > 1200 || location.length() > 120 ||
 					!end.isAfter(start), "Invalid chapter event record");
 				// Only a confirmed Discord bot message gets a clickable
 				// chapter-post link. This URL cannot be supplied by a client.
-				String discordPost = event.has("url") ? requiredString(event, "url") : "";
+				String discordPost = JsonFields.stringIfAbsent(event, "url");
 				String targetGuild = "736564064834289774";
 				rejectIf(!discordPost.isEmpty() &&
 					!discordPost.matches("https://discord[.]com/channels/" + targetGuild +
 										 "/[0-9]{15,22}/[0-9]{15,22}"), "Invalid chapter announcement link");
 				String imageUrl =
-					event.has("image_url") ? requiredString(event, "image_url") : "";
+					JsonFields.stringIfAbsent(event, "image_url");
 				if (!imageUrl.isEmpty())
 				{
 					try
@@ -586,11 +576,11 @@ final class ChapterEventsClient
 				{
 					JsonObject rsvp = event.getAsJsonObject("rsvp");
 					if (rsvp.has("going"))
-						going = rsvp.get("going").getAsInt();
+						going = requiredInt(rsvp, "going");
 					if (rsvp.has("maybe"))
-						maybe = rsvp.get("maybe").getAsInt();
+						maybe = requiredInt(rsvp, "maybe");
 					if (rsvp.has("declined"))
-						declined = rsvp.get("declined").getAsInt();
+						declined = requiredInt(rsvp, "declined");
 					if (rsvp.has("yours"))
 						yours = requiredString(rsvp, "yours");
 				}
@@ -600,11 +590,7 @@ final class ChapterEventsClient
 														 status, location, start, end, discordPost,
 														 imageUrl, going, maybe, declined, yours));
 			}
-			return Collections.unmodifiableList(events);
-		}
-		catch (IOException error)
-		{
-			throw error;
+			return unmodifiableList(events);
 		}
 		catch (RuntimeException error)
 		{
@@ -650,6 +636,19 @@ final class DiscordEventsClient
 		final int rsvpDeclined;
 		final String myRsvp;
 		final int interestedCount;
+		private volatile List<Object> viewKey;
+
+		/** Immutable, null-tolerant comparison key for feed and card refreshes. */
+		List<Object> viewKey()
+		{
+			var key = viewKey;
+			if (key == null)
+				viewKey = key = unmodifiableList(Arrays.asList(
+					unmodifiableList(Arrays.asList(scope, chapter, id, name, description,
+						status, location, start, end, url, imageUrl)),
+					rsvpGoing, rsvpMaybe, rsvpDeclined, myRsvp, interestedCount));
+			return key;
+		}
 
 		Event(String scope, String chapter, String id, String name, String description,
 			  String status, String location, Instant start, Instant end, String url,
@@ -659,9 +658,10 @@ final class DiscordEventsClient
 				 going, maybe, declined, yours, "chapter".equals(scope) ? going + maybe : -1);
 		}
 
-
 		Event withPersonalRsvp(String yours)
 		{
+			if (Objects.equals(yours, myRsvp))
+				return this;
 			return new Event(scope, chapter, id, name, description, status, location, start,
 				end, url, imageUrl, rsvpGoing, rsvpMaybe, rsvpDeclined, yours, interestedCount);
 		}
@@ -670,14 +670,28 @@ final class DiscordEventsClient
 	/** Apply only the authenticated user's interest to a private view. */
 	static Snapshot withPersonalEmpireInterest(Snapshot snapshot, Set<String> interested)
 	{
-		List<Event> decorated = new ArrayList<>();
-		for (Event e : snapshot.events)
+		return applyEmpireInterest(snapshot, interested, false);
+	}
+
+	private static Snapshot applyEmpireInterest(Snapshot snapshot, Set<String> interested, boolean retainOthers)
+	{
+		List<Event> decorated = null;
+		for (int i = 0; i < snapshot.events.size(); i++)
 		{
-			if ("empire".equals(e.scope))
-				decorated.add(e.withPersonalRsvp(interested.contains(e.id) ? "going" : ""));
-			else decorated.add(e);
+			Event event = snapshot.events.get(i);
+			if (!"empire".equals(event.scope))
+				continue;
+			boolean positive = interested.contains(event.id);
+			if (!positive && retainOthers)
+				continue;
+			Event updated = event.withPersonalRsvp(positive ? "going" : "");
+			if (updated == event)
+				continue;
+			if (decorated == null)
+				decorated = new ArrayList<>(snapshot.events);
+			decorated.set(i, updated);
 		}
-		return new Snapshot(snapshot.generatedAt, decorated);
+		return decorated == null ? snapshot : new Snapshot(snapshot.generatedAt, decorated);
 	}
 
 	/**
@@ -696,16 +710,7 @@ final class DiscordEventsClient
 			if ("empire".equals(event.scope) && "going".equals(event.myRsvp))
 				confirmed.add(event.id);
 		}
-		if (confirmed.isEmpty())
-			return fresh;
-		List<Event> decorated = new ArrayList<>();
-		for (Event event : fresh.events)
-		{
-			if ("empire".equals(event.scope) && confirmed.contains(event.id))
-				decorated.add(event.withPersonalRsvp("going"));
-			else decorated.add(event);
-		}
-		return new Snapshot(fresh.generatedAt, decorated);
+		return confirmed.isEmpty() ? fresh : applyEmpireInterest(fresh, confirmed, true);
 	}
 
 	static final class Snapshot
@@ -716,7 +721,7 @@ final class DiscordEventsClient
 		Snapshot(long generatedAt, List<Event> events)
 		{
 			this.generatedAt = generatedAt;
-			this.events = Collections.unmodifiableList(new ArrayList<>(events));
+			this.events = unmodifiableList(new ArrayList<>(events));
 		}
 	}
 
@@ -726,21 +731,20 @@ final class DiscordEventsClient
 
 	static Snapshot fetch(OkHttpClient http) throws IOException
 	{
-		OkHttpClient bounded = BoundedHttp.client(http, 5, 8);
 		Request.Builder builder = new Request.Builder()
 									  .url(URL)
 									  .get()
 									  .header("Accept", "application/json")
 									  .header("User-Agent", "HolyEmpire-RuneLite-Events/1.0");
 		Request request = builder.build();
-		try (Response response = bounded.newCall(request).execute())
+		try (Response response = BoundedHttp.execute(http, 5, 8, request))
 		{
 			BoundedHttp.requireOk(response, "Events server returned HTTP ", "");
 			String type = response.header("Content-Type", "");
-			rejectIf(!type.toLowerCase(java.util.Locale.ROOT).startsWith("application/json"), "Events response was not JSON");
+			rejectIf(!type.toLowerCase(Locale.ROOT).startsWith("application/json"), "Events response was not JSON");
 			byte[] payload = BoundedHttp.read(response.body(), MAX_BYTES,
-				"Events feed exceeds limit", "Events feed exceeds limit");
-			return parse(new String(payload, java.nio.charset.StandardCharsets.UTF_8),
+				"Events feed exceeds limit");
+			return parse(new String(payload, StandardCharsets.UTF_8),
 						 Instant.now(), null);
 		}
 	}
@@ -756,17 +760,19 @@ final class DiscordEventsClient
 		try
 		{
 			JsonObject doc = JsonFields.parseObject(json);
-			rejectIf(doc.get("schema_version").getAsInt() != 1 ||
+			rejectIf(requiredInt(doc, "schema_version") != 1 ||
 				!"holy-empire-discord-events".equals(requiredString(doc, "kind")), "Unsupported Discord events feed");
 			String guild = requiredString(doc, "guild_id");
 			rejectIf(!snowflake(guild) || (expectedGuild != null && !expectedGuild.equals(guild)), "Discord events from unexpected server");
-			long generatedAt = doc.get("generated_at").getAsLong();
+			long generatedAt = requiredLong(doc, "generated_at");
 			rejectIf(generatedAt > now.getEpochSecond() + 300 ||
 				generatedAt < now.getEpochSecond() - MAX_AGE_SECONDS, "Discord events feed is stale");
 			JsonArray rawEvents = doc.getAsJsonArray("events");
 			rejectIf(rawEvents == null || rawEvents.size() > 160, "Invalid Discord events count");
 			List<Event> events = new ArrayList<>();
 			Set<String> ids = new HashSet<>();
+			Instant earliest = now.minusSeconds(366L * 86400);
+			Instant latest = now.plusSeconds(366L * 86400);
 			for (JsonElement value : rawEvents)
 			{
 				JsonObject item = value.getAsJsonObject();
@@ -784,9 +790,8 @@ final class DiscordEventsClient
 				Instant end = item.get("end_time").isJsonNull()
 								  ? null
 								  : Instant.parse(requiredString(item, "end_time"));
-				rejectIf(start.isAfter(now.plusSeconds(366L * 86400)) ||
-					start.isBefore(now.minusSeconds(366L * 86400)) ||
-					(end != null && end.isBefore(now.minusSeconds(366L * 86400))), "Invalid Discord event date");
+				rejectIf(start.isAfter(latest) || start.isBefore(earliest) ||
+					(end != null && end.isBefore(earliest)), "Invalid Discord event date");
 				String cover = "";
 				if (item.has("image_url"))
 				{
@@ -807,10 +812,6 @@ final class DiscordEventsClient
 									 end, link, cover, 0, 0, 0, "", interested));
 			}
 			return new Snapshot(generatedAt, events);
-		}
-		catch (IOException error)
-		{
-			throw error;
 		}
 		catch (RuntimeException error)
 		{
@@ -863,7 +864,6 @@ final class EmpireCommunicationsClient
 		final String postedBy;
 		final boolean canManage;
 
-
 		String fullMessage()
 		{
 			String audience = "all_admins".equals(scope)		  ? "[All Admins] "
@@ -883,14 +883,13 @@ final class EmpireCommunicationsClient
 		final Set<String> capabilities;
 		final String etag;
 
-
 		Snapshot(long generatedAt, long sequence, List<Notice> announcements,
 				 List<Notice> broadcasts, Notice emergency, Set<String> capabilities)
 		{
 			this.generatedAt = generatedAt;
 			this.sequence = sequence;
-			this.announcements = Collections.unmodifiableList(new ArrayList<>(announcements));
-			this.broadcasts = Collections.unmodifiableList(new ArrayList<>(broadcasts));
+			this.announcements = unmodifiableList(new ArrayList<>(announcements));
+			this.broadcasts = unmodifiableList(new ArrayList<>(broadcasts));
 			this.emergency = emergency;
 			this.capabilities = Collections.unmodifiableSet(new HashSet<>(capabilities));
 			this.etag = null;
@@ -919,9 +918,7 @@ final class EmpireCommunicationsClient
 
 	private static String origin() throws IOException
 	{
-		String origin = ChapterEventsClient.origin();
-		rejectIf(!ChapterEventsClient.acceptedChapterOrigin(origin), "Untrusted communications origin");
-		return origin;
+		return ChapterEventsClient.requireOrigin("Untrusted communications origin");
 	}
 
 	private static OkHttpClient bounded(OkHttpClient http)
@@ -965,12 +962,8 @@ final class EmpireCommunicationsClient
 		// Server is authoritative for publishing, including future policy
 		// grants and revocations. A valid Discord bearer is still mandatory.
 		rejectIf(owner == null || !owner.valid(chapter), "Verified Discord session required");
-		rejectIf(!kind.matches("(broadcast|announcement|emergency)") || title == null ||
-			title.trim().isEmpty() || title.length() > 72 || message == null ||
-			message.trim().isEmpty() ||
-			message.length() > ("emergency".equals(kind)	 ? 220
-								: "broadcast".equals(kind) ? 220
-															 : 350), "Invalid communication text");
+		rejectIf(!kind.matches("(broadcast|announcement|emergency)") || !nonBlankWithin(title, 72) ||
+			!nonBlankWithin(message, "announcement".equals(kind) ? 350 : 220), "Invalid communication text");
 		var payload = new JsonObject();
 		payload.addProperty("kind", kind);
 		payload.addProperty("title", title.trim());
@@ -982,16 +975,9 @@ final class EmpireCommunicationsClient
 			rejectIf(!"announcement".equals(kind) || !isDiscordPostUrl(discordUrl.trim()), "Only direct Discord message links are allowed");
 			payload.addProperty("discord_url", discordUrl.trim());
 		}
-		byte[] bytes = payload.toString().getBytes(StandardCharsets.UTF_8);
+		byte[] bytes = JsonFields.utf8(payload);
 		rejectIf(bytes.length > 1400, "Communication too long");
-		Request request =
-			BoundedHttp.authorizedJsonPost(origin() + POST_PATH, owner.token,
-				BoundedHttp.utf8JsonBody(bytes));
-		try (Response response = bounded(http).newCall(request).execute())
-		{
-			JsonObject result = parseObject(read(response));
-			return notice(result.getAsJsonObject("published"));
-		}
+		return notice(post(http, owner, POST_PATH, bytes).getAsJsonObject("published"));
 	}
 
 	static void emergencyAction(OkHttpClient http, MemberSession owner,
@@ -999,16 +985,9 @@ final class EmpireCommunicationsClient
 	{
 		rejectIf(owner == null || !owner.valid(chapter) ||
 			!("end".equals(action) || "cancel".equals(action)), "Verified High Lord or Emperor role required");
-		var payload = new JsonObject();
-		payload.addProperty("action", action);
-		Request request =
-			BoundedHttp.authorizedJsonPost(origin() + "/v1/empire-comms/emergency", owner.token,
-			BoundedHttp.utf8JsonBody(payload.toString().getBytes(StandardCharsets.UTF_8)));
-		try (Response response = bounded(http).newCall(request).execute())
-		{
-			JsonObject result = parseObject(read(response));
-			rejectIf(!result.has("result") || !result.get("result").isJsonObject(), "Invalid emergency response");
-		}
+		var payload = JsonFields.actionPayload(action);
+		JsonObject result = post(http, owner, "/v1/empire-comms/emergency", JsonFields.utf8(payload));
+		rejectIf(!result.has("result") || !result.get("result").isJsonObject(), "Invalid emergency response");
 	}
 
 	static boolean isDiscordPostUrl(String url)
@@ -1036,28 +1015,31 @@ final class EmpireCommunicationsClient
 	{
 		rejectIf(owner == null || !owner.valid(chapter) || id < 1 ||
 			!("edit".equals(action) || "remove".equals(action)), "Verified Owner authorization required");
-		var payload = new JsonObject();
-		payload.addProperty("action", action);
+		var payload = JsonFields.actionPayload(action);
 		payload.addProperty("id", id);
 		if ("edit".equals(action))
 		{
-			rejectIf(title == null || title.trim().isEmpty() || title.length() > 72 || body == null ||
-				body.trim().isEmpty() || body.length() > 350 ||
+			rejectIf(!nonBlankWithin(title, 72) || !nonBlankWithin(body, 350) ||
 				(discordUrl != null && !discordUrl.trim().isEmpty() &&
 				 !isDiscordPostUrl(discordUrl.trim())), "Invalid announcement changes");
 			payload.addProperty("title", title.trim());
 			payload.addProperty("body", body.trim());
 			payload.addProperty("discord_url", nullToEmpty(discordUrl).trim());
 		}
-		byte[] bytes = payload.toString().getBytes(StandardCharsets.UTF_8);
+		byte[] bytes = JsonFields.utf8(payload);
 		rejectIf(bytes.length > 1400, "Announcement changes too large");
-		Request request =
-			BoundedHttp.authorizedJsonPost(origin() + MANAGE_PATH, owner.token,
+		JsonObject result = post(http, owner, MANAGE_PATH, bytes);
+		rejectIf(!result.has("result") || !result.get("result").isJsonObject(), "Invalid announcement management reply");
+	}
+
+	private static JsonObject post(OkHttpClient http, MemberSession owner, String path, byte[] bytes)
+		throws IOException
+	{
+		Request request = BoundedHttp.authorizedJsonPost(origin() + path, owner.token,
 			BoundedHttp.utf8JsonBody(bytes));
 		try (Response response = bounded(http).newCall(request).execute())
 		{
-			JsonObject result = parseObject(read(response));
-			rejectIf(!result.has("result") || !result.get("result").isJsonObject(), "Invalid announcement management reply");
+			return parseObject(read(response));
 		}
 	}
 
@@ -1071,10 +1053,10 @@ final class EmpireCommunicationsClient
 			{
 				try
 				{
-					JsonObject doc = parseObject(failure.bytes());
+					JsonObject doc = parseObject(BoundedHttp.read(failure, 2048, "Communications error too large"));
 					if (doc.has("error") && doc.get("error").isJsonPrimitive())
 					{
-						String detail = doc.get("error").getAsString();
+						String detail = requiredString(doc, "error");
 						if (detail.length() <= 180 && detail.matches("[A-Za-z0-9 ,.;:!?'()/-]+"))
 							reason = detail;
 					}
@@ -1088,21 +1070,12 @@ final class EmpireCommunicationsClient
 		rejectIf(!response.header("Content-Type", "")
 				 .toLowerCase(Locale.ROOT)
 				 .startsWith("application/json"), "Invalid communications content type");
-		byte[] result = BoundedHttp.read(response.body(), MAX_BYTES,
-			"Communications payload too large", "Communications payload too large");
-		return result;
+		return BoundedHttp.read(response.body(), MAX_BYTES, "Communications payload too large");
 	}
 
 	private static JsonObject parseObject(byte[] bytes) throws IOException
 	{
-		try
-		{
-			return JsonFields.parseObject(bytes);
-		}
-		catch (RuntimeException error)
-		{
-			throw new IOException("Invalid Empire communications JSON", error);
-		}
+		return JsonFields.parseObjectChecked(bytes, "Invalid Empire communications JSON");
 	}
 
 	static Snapshot parse(byte[] bytes, Instant now) throws IOException
@@ -1110,10 +1083,10 @@ final class EmpireCommunicationsClient
 		JsonObject doc = parseObject(bytes);
 		try
 		{
-			rejectIf(doc.get("schema_version").getAsInt() != 1 ||
-				!KIND.equals(doc.get("kind").getAsString()), "Unsupported Empire communications feed");
-			long generated = doc.get("generated_at").getAsLong();
-			long sequence = doc.get("sequence").getAsLong();
+			rejectIf(requiredInt(doc, "schema_version") != 1 ||
+				!KIND.equals(requiredString(doc, "kind")), "Unsupported Empire communications feed");
+			long generated = requiredLong(doc, "generated_at");
+			long sequence = requiredLong(doc, "sequence");
 			rejectIf(sequence < 0 || sequence > Long.MAX_VALUE - 100 ||
 				generated > now.getEpochSecond() + 300 || generated < now.getEpochSecond() - 300, "Empire communications are stale");
 			List<Notice> announcements =
@@ -1144,10 +1117,6 @@ final class EmpireCommunicationsClient
 			return new Snapshot(generated, sequence, announcements, broadcasts, emergency,
 								capabilities);
 		}
-		catch (IOException error)
-		{
-			throw error;
-		}
 		catch (RuntimeException error)
 		{
 			throw new IOException("Invalid Empire communications feed", error);
@@ -1173,37 +1142,32 @@ final class EmpireCommunicationsClient
 	{
 		try
 		{
-			long id = doc.get("id").getAsLong();
-			String kind = doc.get("kind").getAsString();
-			String title = doc.get("title").getAsString();
-			String body = doc.get("body").getAsString();
-			long created = doc.get("created_at").getAsLong();
+			long id = requiredLong(doc, "id");
+			String kind = requiredString(doc, "kind");
+			String title = requiredString(doc, "title");
+			String body = requiredString(doc, "body");
+			long created = requiredLong(doc, "created_at");
 			long expires =
-				doc.get("expires_at").isJsonNull() ? 0 : doc.get("expires_at").getAsLong();
+				doc.get("expires_at").isJsonNull() ? 0 : requiredLong(doc, "expires_at");
 			rejectIf(id < 1 || !kind.matches("(broadcast|announcement|emergency)") ||
 				!valid(title, 72) || !valid(body, 350) || created < 0 ||
 				("emergency".equals(kind) && expires < created), "Invalid communications record");
-			String audience = JsonFields.optionalString(doc, "scope", "empire");
-			String target = JsonFields.optionalString(doc, "target_chapter", "");
+			String audience = optionalString(doc, "scope", "empire");
+			String target = optionalString(doc, "target_chapter");
 			rejectIf(!audience.matches("empire|chapter_command|all_admins") || target.length() > 80 ||
 				target.contains("<") || target.contains(">"), "Invalid broadcast audience");
-			String link = JsonFields.optionalString(doc, "discord_url", "");
-			long modified = doc.has("updated_at") && !doc.get("updated_at").isJsonNull()
-								? doc.get("updated_at").getAsLong()
-								: created;
+			String link = optionalString(doc, "discord_url");
+			JsonElement updated = doc.get("updated_at");
+			long modified = updated == null || updated.isJsonNull() ? created : updated.getAsLong();
 			rejectIf(!link.isEmpty() && (!"announcement".equals(kind) || !isDiscordPostUrl(link)), "Invalid Discord post URL");
 			rejectIf(modified < created, "Invalid update timestamp");
-			String postedBy = JsonFields.optionalString(doc, "posted_by", "Discord Member");
+			String postedBy = optionalString(doc, "posted_by", "Discord Member");
 			rejectIf(postedBy.isEmpty() || postedBy.length() > 64 ||
 				postedBy.chars().anyMatch(c -> c < 32 || c == 127), "Invalid Discord poster name");
-			boolean canManage = doc.has("can_manage") && !doc.get("can_manage").isJsonNull() &&
-								doc.get("can_manage").getAsBoolean();
+			JsonElement manage = doc.get("can_manage");
+			boolean canManage = manage != null && !manage.isJsonNull() && manage.getAsBoolean();
 			return new Notice(id, kind, title, body, created, expires, link, modified, audience,
 							  target, postedBy, canManage);
-		}
-		catch (IOException error)
-		{
-			throw error;
 		}
 		catch (RuntimeException error)
 		{
@@ -1211,9 +1175,14 @@ final class EmpireCommunicationsClient
 		}
 	}
 
+	private static boolean nonBlankWithin(String text, int max)
+	{
+		return text != null && !text.trim().isEmpty() && text.length() <= max;
+	}
+
 	private static boolean valid(String text, int max)
 	{
-		if (text == null || text.trim().isEmpty() || text.length() > max)
+		if (!nonBlankWithin(text, max))
 			return false;
 		for (int i = 0; i < text.length(); i++)
 		{
@@ -1236,47 +1205,37 @@ final class EmpireCommunicationsClient
 final class EmpireCommunicationsInbox
 {
 	private long highestReceivedId;
-	private long emergencyShownAtLogin = -1;
 	private boolean emergencyReplayPending;
 
 	synchronized void onLogin()
 	{
 		// Replays only the currently active emergency, not historical broadcasts.
 		emergencyReplayPending = true;
-		emergencyShownAtLogin = -1;
 	}
 
 	synchronized List<Notice>
 	newMessages(EmpireCommunicationsClient.Snapshot feed, Instant now)
 	{
 		if (feed == null || now == null)
-			return Collections.emptyList();
+			return emptyList();
 		List<Notice> result = new ArrayList<>();
 		long highest = highestReceivedId;
+		long seconds = now.getEpochSecond();
 		List<Notice> ordered = new ArrayList<>(feed.broadcasts);
 		ordered.sort(Comparator.comparingLong(n -> n.id));
 		for (Notice note : ordered)
 		{
 			highest = Math.max(highest, note.id);
-			if (note.id <= highestReceivedId || note.createdAt < now.getEpochSecond() - 150 ||
-				note.createdAt > now.getEpochSecond() + 120)
+			if (note.id <= highestReceivedId || note.createdAt < seconds - 150 ||
+				note.createdAt > seconds + 120)
 				continue;
 			result.add(note);
 		}
 		highestReceivedId = highest;
 		Notice emergency = feed.emergency;
-		if (emergencyReplayPending && emergency != null &&
-			emergency.expiresAt > now.getEpochSecond() && emergency.id != emergencyShownAtLogin &&
+		if (emergencyReplayPending && emergency != null && emergency.expiresAt > seconds &&
 			result.stream().noneMatch(n -> n.id == emergency.id))
-		{
 			result.add(emergency);
-			emergencyShownAtLogin = emergency.id;
-		}
-		else if (emergencyReplayPending && emergency != null &&
-				 result.stream().anyMatch(n -> n.id == emergency.id))
-		{
-			emergencyShownAtLogin = emergency.id;
-		}
 		emergencyReplayPending = false;
 		return result;
 	}
@@ -1423,16 +1382,12 @@ final class EmpireEventReminders
 	static final long DELIVERY_GRACE_SECONDS = 6L * 60;
 	static final int MAX_MINUTES = 7 * 24 * 60;
 
+	@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 	static final class Slot
 	{
 		final int minutes;
 		final Notification notification;
 
-		Slot(int minutes, Notification notification)
-		{
-			this.minutes = minutes;
-			this.notification = notification;
-		}
 	}
 
 	@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
@@ -1441,7 +1396,6 @@ final class EmpireEventReminders
 		final String text;
 		final Notification notification;
 		final boolean starting;
-
 
 	}
 
@@ -1462,7 +1416,7 @@ final class EmpireEventReminders
 			activeAccount = account;
 		}
 		List<DiscordEventsClient.Event> snapshot =
-			Collections.unmodifiableList(new ArrayList<>(events));
+			unmodifiableList(new ArrayList<>(events));
 		if (publicFeed)
 			publicEvents = snapshot;
 		else
@@ -1495,18 +1449,16 @@ final class EmpireEventReminders
 		if (isNullOrEmpty(account) || !account.equals(activeAccount) || now == null ||
 			settings == null)
 			return emptyList();
-		sent.entrySet().removeIf(e -> !e.getValue().isAfter(now.minus(Duration.ofDays(1))));
+		Instant expiry = now.minus(Duration.ofDays(1));
+		sent.entrySet().removeIf(e -> !e.getValue().isAfter(expiry));
 		List<Alert> alerts = new ArrayList<>();
-		Set<String> seenThisCheck = new HashSet<>();
-		for (DiscordEventsClient.Event event : combined())
+		for (DiscordEventsClient.Event event : Iterables.concat(publicEvents, chapterEvents))
 		{
 			if (event == null || event.start == null || isNullOrEmpty(event.id) ||
 				(!"scheduled".equals(event.status) && !"live".equals(event.status)) ||
 				(!"empire".equals(event.scope) && !"chapter".equals(event.scope)))
 				continue;
 			long until = Duration.between(now, event.start).getSeconds();
-			String eventKey = account + "|" + event.scope + "|" + event.chapter + "|" + event.id +
-							  "|" + event.start;
 			if (until <= 0)
 			{
 				// The Discord feed can transition to 'live' near its start.
@@ -1515,12 +1467,8 @@ final class EmpireEventReminders
 				if (until >= -DELIVERY_GRACE_SECONDS && startingNotification != null &&
 					startingNotification.isEnabled())
 				{
-					String key = eventKey + "|START";
-					if (seenThisCheck.add(key) && !sent.containsKey(key))
-					{
-						sent.put(key, event.start);
+					if (sent.putIfAbsent(reminderKey(account, event, "START"), event.start) == null)
 						alerts.add(new Alert(startingMessage(event), startingNotification, true));
-					}
 				}
 				continue;
 			}
@@ -1536,11 +1484,8 @@ final class EmpireEventReminders
 				long lead = setting.minutes * 60L;
 				if (until > lead || until < lead - DELIVERY_GRACE_SECONDS)
 					continue;
-				String key = eventKey + "|" + setting.minutes;
-				if (!seenThisCheck.add(key) || sent.containsKey(key))
-					continue;
-				sent.put(key, event.start);
-				alerts.add(new Alert(message(event, setting.minutes), setting.notification, false));
+				if (sent.putIfAbsent(reminderKey(account, event, Integer.toString(setting.minutes)), event.start) == null)
+					alerts.add(new Alert(message(event, setting.minutes), setting.notification, false));
 			}
 		}
 		if (sent.size() > 1500)
@@ -1548,13 +1493,9 @@ final class EmpireEventReminders
 		return alerts;
 	}
 
-	private List<DiscordEventsClient.Event> combined()
+	private static String reminderKey(String account, DiscordEventsClient.Event event, String suffix)
 	{
-		List<DiscordEventsClient.Event> result =
-			new ArrayList<>(publicEvents.size() + chapterEvents.size());
-		result.addAll(publicEvents);
-		result.addAll(chapterEvents);
-		return result;
+		return account + "|" + event.scope + "|" + event.chapter + "|" + event.id + "|" + event.start + "|" + suffix;
 	}
 
 	static String leadLabel(int minutes)
@@ -1600,6 +1541,9 @@ final class EmpireEventReminders
 /** Server-authorized history is split by time, never by untrusted event title. */
 final class EventHistory
 {
+	private static final Comparator<DiscordEventsClient.Event> BY_START =
+		Comparator.comparing(e -> e.start);
+
 	private EventHistory()
 	{
 	}
@@ -1625,30 +1569,26 @@ final class EventHistory
 	static List<DiscordEventsClient.Event> past(List<DiscordEventsClient.Event> events, Instant now,
 												int days)
 	{
-		List<DiscordEventsClient.Event> result = new ArrayList<>();
-		for (DiscordEventsClient.Event e : events)
-		{
-			if (isHistorical(e, now, days))
-				result.add(e);
-		}
-		result.sort(Comparator.comparing((DiscordEventsClient.Event e) -> e.start)
-						.reversed()
-						.thenComparing(e -> e.id));
-		return result;
+		return select(events, e -> isHistorical(e, now, days), BY_START.reversed());
 	}
 
 	static List<DiscordEventsClient.Event> current(List<DiscordEventsClient.Event> events,
 												   Instant now)
 	{
+		return select(events, e -> {
+			Instant finished = finishedAt(e);
+			return finished != null && finished.isAfter(now);
+		}, BY_START);
+	}
+
+	private static List<DiscordEventsClient.Event> select(List<DiscordEventsClient.Event> events,
+		Predicate<DiscordEventsClient.Event> keep, Comparator<DiscordEventsClient.Event> order)
+	{
 		List<DiscordEventsClient.Event> result = new ArrayList<>();
 		for (DiscordEventsClient.Event e : events)
-		{
-			Instant finished = finishedAt(e);
-			if (finished != null && finished.isAfter(now))
+			if (keep.test(e))
 				result.add(e);
-		}
-		result.sort(Comparator.comparing((DiscordEventsClient.Event e) -> e.start)
-						.thenComparing(e -> e.id));
+		result.sort(order.thenComparing(e -> e.id));
 		return result;
 	}
 }
@@ -1677,16 +1617,12 @@ final class EventImageLoader
 	private final Supplier<MemberSession> currentMember;
 	private final ThreadPoolExecutor workers;
 
+	@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 	private static final class CachedImage
 	{
 		final ImageIcon icon;
 		final long expiresAt;
 
-		CachedImage(ImageIcon icon, long expiresAt)
-		{
-			this.icon = icon;
-			this.expiresAt = expiresAt;
-		}
 	}
 
 	private final Map<String, CachedImage> cache =
@@ -1734,18 +1670,13 @@ final class EventImageLoader
 		}
 	}
 
+	@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 	private static final class ImageSource
 	{
 		final String url;
 		final String bearer;
 		final String cacheKey;
 
-		ImageSource(String url, String bearer, String cacheKey)
-		{
-			this.url = url;
-			this.bearer = bearer;
-			this.cacheKey = cacheKey;
-		}
 	}
 
 	private ImageSource source(DiscordEventsClient.Event event) throws IOException
@@ -1755,10 +1686,9 @@ final class EventImageLoader
 			rejectIf(!approvedPublicUrl(event.imageUrl, event.id), "Public image must be on Holy Empire R2");
 			return new ImageSource(event.imageUrl, null, cacheKey(event.imageUrl, null));
 		}
-		rejectIf(!"chapter".equals(event.scope) || !event.id.matches("[0-9a-f]{32}") ||
+		rejectIf(!"chapter".equals(event.scope) || !ValidationChecks.hex32(event.id) ||
 			event.imageUrl.isEmpty(), "Invalid chapter image reference");
-		String origin = ChapterEventsClient.origin();
-		rejectIf(!ChapterEventsClient.acceptedChapterOrigin(origin), "Untrusted chapter image origin");
+		String origin = ChapterEventsClient.requireOrigin("Untrusted chapter image origin");
 		MemberSession member = currentMember.get();
 		String bearer;
 		if (member != null && member.valid(event.chapter))
@@ -1784,31 +1714,24 @@ final class EventImageLoader
 			SwingUtilities.invokeLater(() -> completion.accept(null));
 			return;
 		}
-		CachedImage existing;
+		// Cache lookup and pending registration use one lock so a completed
+		// fetch cannot be missed between them.
 		synchronized (cache)
 		{
-			existing = cache.get(source.cacheKey);
-			if (existing != null && System.nanoTime() >= existing.expiresAt)
+			CachedImage existing = cache.get(source.cacheKey);
+			if (existing != null)
 			{
+				if (System.nanoTime() < existing.expiresAt)
+				{
+					SwingUtilities.invokeLater(() -> completion.accept(existing.icon));
+					return;
+				}
 				cache.remove(source.cacheKey);
-				existing = null;
 			}
-		}
-		if (existing != null)
-		{
-			ImageIcon cached = existing.icon;
-			SwingUtilities.invokeLater(() -> completion.accept(cached));
-			return;
-		}
-		synchronized (pending)
-		{
-			if (pending.containsKey(source.cacheKey))
-			{
-				pending.get(source.cacheKey).add(completion);
+			List<Consumer<ImageIcon>> listeners = pending.computeIfAbsent(source.cacheKey, k -> new ArrayList<>());
+			listeners.add(completion);
+			if (listeners.size() > 1)
 				return;
-			}
-			pending.put(source.cacheKey, new ArrayList<>());
-			pending.get(source.cacheKey).add(completion);
 		}
 		try
 		{
@@ -1822,46 +1745,31 @@ final class EventImageLoader
 				{
 					image = null;
 				}
-				// Private images must not remain cached indefinitely across
-				// chapter moves or privilege changes. Unavailable images get
-				// a short negative cache to avoid repeated Discord requests.
-				long seconds = image == null ? 15 : source.bearer != null ? 30 : 900;
-				synchronized (cache)
-				{
-					cache.put(source.cacheKey,
-							  new CachedImage(image, System.nanoTime() +
-														 TimeUnit.SECONDS.toNanos(seconds)));
-				}
-				List<Consumer<ImageIcon>> listeners;
-				synchronized (pending)
-				{
-					listeners = pending.remove(source.cacheKey);
-				}
-				if (listeners != null)
-				{
-					ImageIcon result = image;
-					SwingUtilities.invokeLater(() -> {
-						for (Consumer<ImageIcon> listener : listeners)
-							listener.accept(result);
-					});
-				}
+				complete(source, image, true);
 			});
 		}
 		catch (RejectedExecutionException rejected)
 		{
-			List<Consumer<ImageIcon>> listeners;
-			synchronized (pending)
+			complete(source, null, false);
+		}
+	}
+
+	private void complete(ImageSource source, ImageIcon image, boolean cacheResult)
+	{
+		List<Consumer<ImageIcon>> listeners;
+		synchronized (cache)
+		{
+			listeners = pending.remove(source.cacheKey);
+			if (listeners == null)
+				return;
+			if (cacheResult)
 			{
-				listeners = pending.remove(source.cacheKey);
-			}
-			if (listeners != null)
-			{
-				SwingUtilities.invokeLater(() -> {
-					for (Consumer<ImageIcon> listener : listeners)
-						listener.accept(null);
-				});
+				// Private images have a shorter lifetime; failures are briefly cached.
+				long seconds = image == null ? 15 : source.bearer != null ? 30 : 900;
+				cache.put(source.cacheKey, new CachedImage(image, System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds)));
 			}
 		}
+		SwingUtilities.invokeLater(() -> listeners.forEach(listener -> listener.accept(image)));
 	}
 
 	private ImageIcon fetch(ImageSource source) throws IOException
@@ -1882,45 +1790,19 @@ final class EventImageLoader
 			{
 				return null;
 			}
-			byte[] raw;
-			try (InputStream input = body.byteStream())
-			{
-				raw = input.readNBytes(MAX_BYTES + 1);
-			}
+			byte[] raw = BoundedHttp.readPrefix(body, MAX_BYTES);
 			if (raw.length > MAX_BYTES)
 				return null;
-			// Use memory only; ImageIO's default factory can allocate
-			// temporary files and should not perform RuneLite plugin disk IO.
-			try (ImageInputStream in =
-					 new MemoryCacheImageInputStream(new ByteArrayInputStream(raw)))
-			{
-				if (in == null)
-					return null;
-				java.util.Iterator<ImageReader> readers = ImageIO.getImageReaders(in);
-				if (!readers.hasNext())
-					return null;
-				ImageReader reader = readers.next();
-				try
-				{
-					reader.setInput(in, true, true);
-					int width = reader.getWidth(0);
-					int height = reader.getHeight(0);
-					if (width < 1 || height < 1 || (long)width * height > MAX_PIXELS)
-						return null;
-					BufferedImage image = reader.read(0);
-					if (image == null)
-						return null;
-					double scale = Math.min(1.0, Math.min(580.0 / width, 500.0 / height));
-					Image thumbnail = image.getScaledInstance(
-						Math.max(1, (int)Math.round(width * scale)),
-						Math.max(1, (int)Math.round(height * scale)), Image.SCALE_SMOOTH);
-					return new ImageIcon(thumbnail);
-				}
-				finally
-				{
-					reader.dispose();
-				}
-			}
+			BufferedImage image = EmpireAssets.readBoundedImage(raw, MAX_PIXELS, MAX_PIXELS);
+			if (image == null)
+				return null;
+			int width = image.getWidth();
+			int height = image.getHeight();
+			double scale = Math.min(1.0, Math.min(580.0 / width, 500.0 / height));
+			Image thumbnail = image.getScaledInstance(
+				Math.max(1, (int)Math.round(width * scale)),
+				Math.max(1, (int)Math.round(height * scale)), Image.SCALE_SMOOTH);
+			return new ImageIcon(thumbnail);
 		}
 	}
 
@@ -1930,9 +1812,6 @@ final class EventImageLoader
 		synchronized (cache)
 		{
 			cache.clear();
-		}
-		synchronized (pending)
-		{
 			pending.clear();
 		}
 	}
@@ -1947,11 +1826,24 @@ final class EventImageLoader
 
 final class EventTimeDisplay
 {
+	private static final DateTimeFormatter EVENT_DATE =
+		DateTimeFormatter.ofPattern("EEE, MMM d · h:mm a z", Locale.ROOT);
+
 	private EventTimeDisplay()
 	{
 	}
 
+	static String date(Instant start, ZoneId zone)
+	{
+		return EVENT_DATE.withLocale(Locale.getDefault()).withZone(zone).format(start);
+	}
+
 	static String label(Instant start, Instant end, Instant now, ZoneId zone)
+	{
+		return label(start, end, now, zone, true);
+	}
+
+	static String label(Instant start, Instant end, Instant now, ZoneId zone, boolean countdown)
 	{
 		if (start == null)
 			return "Date unavailable";
@@ -1964,7 +1856,7 @@ final class EventTimeDisplay
 								   : start.atZone(localZone).plusDays(1).toInstant();
 		if (!checkedNow.isBefore(start) && checkedNow.isBefore(ending))
 			return "HAPPENING NOW";
-		if (checkedNow.isBefore(start))
+		if (countdown && checkedNow.isBefore(start))
 		{
 			long seconds = Duration.between(checkedNow, start).getSeconds();
 			if (seconds > 0 && seconds <= 4 * 3600)
@@ -1975,8 +1867,6 @@ final class EventTimeDisplay
 				return "Starts in " + (hours > 0 ? hours + "h " : "") + remainder + "m";
 			}
 		}
-		return DateTimeFormatter.ofPattern("EEE, MMM d · h:mm a z", Locale.getDefault())
-			.withZone(localZone)
-			.format(start);
+		return date(start, localZone);
 	}
 }

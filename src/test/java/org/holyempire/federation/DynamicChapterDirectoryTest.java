@@ -24,6 +24,7 @@ import org.junit.After;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+
 import static org.junit.Assert.*;
 
 /** V2 chapters are remote data, never additional hardcoded plugin group IDs or URLs. */
@@ -165,8 +166,11 @@ public class DynamicChapterDirectoryTest
 		EmpireSession session = new EmpireSession();
 		session.observe("LegionUser", "");
 		assertTrue(session.publish("legionuser", session.generation(), result));
-		assertTrue(session.isEligible());
+		assertFalse(session.isEligible());
 		assertNotNull(ChapterCatalog.get("New Legion"));
+		session.observe("LegionUser", "New Legion");
+		assertTrue(session.publish("legionuser", session.generation(), result));
+		assertTrue(session.isEligible());
 		assertEquals("New Legion", InGameClanVerifier.recognizedChapter("Legion CC"));
 		assertEquals("New Legion", InGameClanVerifier.recognizedChapter("New Legion"));
 		assertNull(ChapterCatalog.get("Not A Chapter"));
@@ -182,7 +186,7 @@ public class DynamicChapterDirectoryTest
 		assertTrue(result.chapters.get("New Legion").isEmpty());
 		assertFalse(result.members.containsKey("legionuser"));
 		EmpireSession member = new EmpireSession();
-		member.observe("LegacyUser", "");
+		member.observe("LegacyUser", "Holy Empire");
 		assertTrue(member.publish("legacyuser", member.generation(), result));
 		assertTrue(member.isEligible());
 		assertNotNull(ChapterCatalog.get("New Legion"));

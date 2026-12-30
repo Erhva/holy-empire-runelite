@@ -14,6 +14,7 @@ import javax.swing.JButton;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import org.junit.Test;
+
 import static org.junit.Assert.*;
 
 public class FederationSidebarLinksTest
@@ -45,7 +46,8 @@ public class FederationSidebarLinksTest
 		SwingUtilities.invokeAndWait(() -> {
 			JPanel social = (JPanel)named(panel[0], "holyEmpireSocialLinks");
 			assertNotNull(social);
-			assertEquals(2, social.getComponentCount());
+			assertEquals(3, social.getComponentCount());
+			assertNotNull(named(panel[0], "holyEmpireLocalSettings"));
 			JButton discord = (JButton)named(panel[0], "holyEmpireDiscordLink");
 			JButton clanFinder = (JButton)named(panel[0], "holyEmpireClanFinderLink");
 			assertNotNull(discord);

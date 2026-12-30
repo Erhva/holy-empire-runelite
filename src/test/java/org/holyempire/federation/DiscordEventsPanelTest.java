@@ -7,19 +7,20 @@
 package org.holyempire.federation;
 
 import java.awt.Component;
+import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.Point;
-import java.awt.Container;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 import javax.swing.JButton;
 import javax.swing.JLabel;
+import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JToggleButton;
-import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
 import org.junit.Test;
+
 import static org.junit.Assert.*;
 
 public class DiscordEventsPanelTest
@@ -49,6 +50,27 @@ public class DiscordEventsPanelTest
 			java.util.List.of(before), java.util.List.of(after)));
 		org.junit.Assert.assertFalse((Boolean)only.invoke(null,
 			java.util.List.of(before), java.util.List.of(renamed)));
+	}
+
+	@Test public void eventComparisonKeysAreStableImmutableAndSeparateRsvpFromMetadata()
+	{
+		Instant start = Instant.parse("2026-12-29T00:00:00Z");
+		var base = new DiscordEventsClient.Event("chapter", "Holy Chaos", "abc",
+			"Event", "Description", "scheduled", "World 465", start, null, "", "", 0, 0, 0, "", 0);
+		var rsvp = base.withPersonalRsvp("going");
+		var ended = new DiscordEventsClient.Event("chapter", "Holy Chaos", "abc",
+			"Event", "Description", "scheduled", "World 465", start, start.plusSeconds(3600),
+			"", "", 0, 0, 0, "", 0);
+		var count = new DiscordEventsClient.Event("chapter", "Holy Chaos", "abc",
+			"Event", "Description", "scheduled", "World 465", start, null, "", "", 0, 1, 0, "", 1);
+		assertSame(base.viewKey(), base.viewKey());
+		assertNotEquals(base.viewKey(), rsvp.viewKey());
+		assertEquals(base.viewKey().get(0), rsvp.viewKey().get(0));
+		assertNotEquals(base.viewKey().get(0), ended.viewKey().get(0));
+		assertNotEquals(base.viewKey(), count.viewKey());
+		assertEquals(base.viewKey().get(0), count.viewKey().get(0));
+		assertThrows(UnsupportedOperationException.class, () -> base.viewKey().set(0, "bad"));
+		assertThrows(UnsupportedOperationException.class, () -> ((List<?>)base.viewKey().get(0)).clear());
 	}
 
 	@Test public void personalRsvpSymbolMappingIsExclusive()
@@ -1184,6 +1206,69 @@ public class DiscordEventsPanelTest
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() ->
 				assertNull(named(panel, "holyEmpireHistoryEvent:" + id)));
+		}
+		finally
+		{
+			panel.stopPrivateCacheTimer();
+		}
+	}
+
+	@Test public void rsvpRefreshReusesVisibleControlsAndNeverReenablesRevokedAuthority() throws Exception
+	{
+		FederationPanel panel = verified(new int[1]);
+		java.util.concurrent.atomic.AtomicBoolean authorized = new java.util.concurrent.atomic.AtomicBoolean(true);
+		java.util.List<String> submitted = new java.util.ArrayList<>();
+		String id = "acacacacacacacacacacacacacacacac";
+		Instant start = Instant.now().plusSeconds(3600);
+		String url = "https://discord.com/channels/293070715706671104/1573933979667538010/167890123456789011";
+		DiscordEventsClient.Event before = new DiscordEventsClient.Event("chapter", "Holy Chaos", id,
+			"Chapter event", "Notes", "scheduled", "World 465", start, start.plusSeconds(3600),
+			url, "", 0, 0, 0, "", 0);
+		DiscordEventsClient.Event after = new DiscordEventsClient.Event("chapter", "Holy Chaos", id,
+			"Chapter event", "Notes", "scheduled", "World 465", start, start.plusSeconds(3600),
+			url, "", 1, 0, 0, "going", 1);
+		JButton[] controls = new JButton[2];
+		try
+		{
+			panel.setChapterRsvpHandler((event, choice) -> submitted.add(choice), authorized::get);
+			panel.setChapterEventsScope("Holy Chaos");
+			SwingUtilities.invokeAndWait(() -> {});
+			SwingUtilities.invokeAndWait(() -> ((JToggleButton)named(panel, "holyEmpireEventsTab")).doClick());
+			panel.displayChapterEvents(List.of(before), "Holy Chaos", () -> true);
+			SwingUtilities.invokeAndWait(() -> {
+				controls[0] = (JButton)named(panel, "holyEmpireEventRsvpOpen:" + id);
+				controls[1] = (JButton)named(panel, "holyEmpireEventRsvp:going:" + id);
+				assertNotNull(controls[0]);
+				assertNotNull(controls[1]);
+				controls[0].doClick();
+				assertTrue(controls[1].isEnabled());
+				controls[1].doClick();
+				assertFalse(controls[1].isEnabled());
+			});
+			assertEquals(List.of("going"), submitted);
+			panel.displayChapterEvents(List.of(after), "Holy Chaos", () -> true);
+			SwingUtilities.invokeAndWait(() -> {
+				assertSame(controls[0], named(panel, "holyEmpireEventRsvpOpen:" + id));
+				assertSame(controls[1], named(panel, "holyEmpireEventRsvp:going:" + id));
+				assertTrue(controls[0].getText().contains("Going"));
+				assertTrue(controls[1].isEnabled());
+				assertEquals("Interested: 1", ((JLabel)named(panel, "holyEmpireEventInterested:" + id)).getText());
+			});
+			authorized.set(false);
+			panel.displayChapterEvents(List.of(after), "Holy Chaos", () -> true);
+			SwingUtilities.invokeAndWait(() -> {
+				assertSame(controls[1], named(panel, "holyEmpireEventRsvp:going:" + id));
+				assertFalse(controls[1].isEnabled());
+				assertEquals("Connect your Discord chapter account to RSVP", controls[1].getToolTipText());
+				controls[1].doClick();
+			});
+			assertEquals(List.of("going"), submitted);
+			authorized.set(true);
+			panel.displayChapterEvents(List.of(after), "Holy Chaos", () -> true);
+			SwingUtilities.invokeAndWait(() -> {
+				assertSame(controls[1], named(panel, "holyEmpireEventRsvp:going:" + id));
+				assertTrue(controls[1].isEnabled());
+			});
 		}
 		finally
 		{

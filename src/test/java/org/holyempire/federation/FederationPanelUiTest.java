@@ -22,6 +22,7 @@ import javax.swing.JTextField;
 import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
 import org.junit.Test;
+
 import static org.junit.Assert.*;
 
 public class FederationPanelUiTest
@@ -363,11 +364,17 @@ public class FederationPanelUiTest
 			assertEquals(2, countNamed(panel[0], "holyEmpireBanEntry"));
 			global.setText("Two");
 			assertEquals(1, countNamed(panel[0], "holyEmpireBanEntry"));
+			JLabel globalName = (JLabel)named(panel[0], "holyEmpireBanName:Example Two");
+			assertEquals("Example Two", globalName.getText());
+			assertEquals(12f, globalName.getFont().getSize2D(), 0.01f);
 			global.setText("");
 			((JButton)named(panel[0], "holyEmpireBanChapter:Holy Chaos")).doClick();
 			JTextField local = (JTextField)named(panel[0], "holyEmpireBanChapterSearch");
 			local.setText("One");
 			assertEquals(1, countNamed(panel[0], "holyEmpireBanEntry"));
+			JLabel localName = (JLabel)named(panel[0], "holyEmpireBanName:Example One");
+			assertEquals("Example One", localName.getText());
+			assertEquals(12f, localName.getFont().getSize2D(), 0.01f);
 			local.setText("Two");
 			assertEquals(0, countNamed(panel[0], "holyEmpireBanEntry"));
 			((JButton)named(panel[0], "holyEmpireBanChapterBack")).doClick();

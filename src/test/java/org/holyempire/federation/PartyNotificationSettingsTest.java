@@ -7,12 +7,12 @@ package org.holyempire.federation;
 
 import java.awt.BorderLayout;
 import java.util.concurrent.atomic.AtomicReference;
-import javax.swing.JLabel;
+import javax.swing.JButton;
 import javax.swing.JPanel;
-import javax.swing.JTextField;
 import net.runelite.client.config.ConfigItem;
 import net.runelite.client.config.ConfigSection;
 import org.junit.Test;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
@@ -42,21 +42,22 @@ public class PartyNotificationSettingsTest
 		assertEquals("partySettingsSection", infobox.section());
 		assertEquals("partySettingsSection", sound.section());
 		assertEquals("partySettingsSection", soundFile.section());
+		assertTrue(soundFile.hidden());
 	}
 
 	@Test
-	public void replacesSoundConfigRowWithFilepathPickerAndHandlesNullPath()
+	public void ownedSoundPickerHandlesNullPathAndClearsSavedSelection()
 	{
 		assertNull(FederationPlugin.readPartySoundBytes(null));
-
-		JPanel row = new JPanel(new BorderLayout());
-		row.add(new JLabel("Party notification sound file"), BorderLayout.CENTER);
-		row.add(new JTextField(), BorderLayout.SOUTH);
 		AtomicReference<String> saved = new AtomicReference<>();
-
-		assertTrue(EmpireHighlightOrderSettings.replaceSoundFilePlaceholder(row, "", null, saved::set));
-		assertEquals(
-			EmpireHighlightOrderSettings.SOUND_PICKER_NAME,
-			((BorderLayout) row.getLayout()).getLayoutComponent(BorderLayout.SOUTH).getName());
+		JPanel picker = EmpireHighlightOrderSettings.soundPicker("custom.wav", null, saved::set);
+		assertEquals(EmpireHighlightOrderSettings.SOUND_PICKER_NAME, picker.getName());
+		JPanel buttons = (JPanel)((BorderLayout)picker.getLayout()).getLayoutComponent(BorderLayout.SOUTH);
+		JButton browse = (JButton)buttons.getComponent(0);
+		JButton clear = (JButton)buttons.getComponent(1);
+		browse.doClick();
+		assertNull(saved.get());
+		clear.doClick();
+		assertEquals("", saved.get());
 	}
 }

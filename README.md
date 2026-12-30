@@ -18,7 +18,7 @@
 2. Search for **Holy Empire** and click **Install**.
 3. Open the **Holy Empire** icon in the RuneLite sidebar.
 
-Anyone is welcome to install it, including guests and prospective recruits. The plugin recognizes members through the Holy Empire chapter rosters; clan-specific views and actions become available when your RuneScape account appears on a recognized chapter roster. Recent roster changes may take time to synchronize.
+Anyone is welcome to install it, including guests and prospective recruits. The plugin recognizes members through the Holy Empire chapter rosters; clan-specific views and actions become available when your RuneScape account is in a recognized Holy Empire clan in-game and appears on a recognized chapter roster (or is temporarily approved through Discord onboarding). Leaving the clan returns the plugin to guest mode even if the roster has not yet synchronized. Recent roster changes may take time to synchronize.
 
 If you're not a member yet, the sidebar provides a **Join The Empire** button. You can also visit [the Holy Empire Discord](https://discord.gg/w465) or [the Holy Empire ClanFinder page](https://osrsclanfinder.com/clans/holy-empire).
 

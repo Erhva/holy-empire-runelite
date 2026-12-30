@@ -11,12 +11,14 @@ import java.awt.Component;
 import java.awt.Container;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import org.junit.Test;
+
 import static org.junit.Assert.*;
 
 /** Visible alt attribution is secondary to the canonical RSN and WOM rank. */
@@ -151,6 +153,39 @@ public class HolyEmpireAltOfRosterUiTest
                 assertNull(named(ref[0], "holyEmpireRosterRow:Unrelated"));
                 assertNull(named(ref[0], "holyEmpireRosterRow:Erhva"));
             });
+        }
+        finally
+        {
+            SwingUtilities.invokeAndWait(ref[0]::stopPrivateCacheTimer);
+        }
+    }
+
+    @Test public void linkedSearchCacheIsReplacedOnSyncAndClearedWhenAccessEnds() throws Exception
+    {
+        FederationPanel[] ref = new FederationPanel[1];
+        SwingUtilities.invokeAndWait(() -> ref[0] = new FederationPanel());
+        try
+        {
+            Map<String, List<String>> names = Map.of("erhva", List.of("Holy Chaos"),
+                "harohad", List.of("Holy Chaos"), "newmain", List.of("Holy Chaos"));
+            ref[0].update(names, Map.of("Holy Chaos", List.of(
+                new WomDirectoryClient.ChapterMember("Harohad", "bronze", true, "Erhva"))));
+            SwingUtilities.invokeAndWait(() -> {
+                ((JTextField)named(ref[0], "holyEmpireGlobalSearch")).setText("Erhva");
+                assertNotNull(named(ref[0], "holyEmpireGlobalRow:harohad"));
+            });
+            ref[0].update(names, Map.of("Holy Chaos", List.of(
+                new WomDirectoryClient.ChapterMember("Harohad", "bronze", true, "Newmain"))));
+            SwingUtilities.invokeAndWait(() -> {
+                assertNull(named(ref[0], "holyEmpireGlobalRow:harohad"));
+                ((JTextField)named(ref[0], "holyEmpireGlobalSearch")).setText("Newmain");
+                assertNotNull(named(ref[0], "holyEmpireGlobalRow:harohad"));
+            });
+            ref[0].showNotVerified();
+            java.lang.reflect.Field links = FederationPanel.class.getDeclaredField("rosterAltLinks");
+            links.setAccessible(true);
+            SwingUtilities.invokeAndWait(() -> {});
+            assertEquals(Map.of(), links.get(ref[0]));
         }
         finally
         {

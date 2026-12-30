@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import org.junit.Test;
+
 import static org.junit.Assert.*;
 
 public class WomDirectoryClientTest
@@ -93,4 +94,48 @@ public class WomDirectoryClientTest
 		WomDirectoryClient.mergeGroup(new JsonParser().parse(json).getAsJsonObject(), WomDirectoryClient.GROUPS[0], WomDirectoryClient.CLANS[0],
 			new HashMap<>(), new java.util.HashMap<>());
 	}
+
+	@Test public void normalizerMatchesLegacyBehavior()
+	{
+		assertEquals("", WomDirectoryClient.normalize(null));
+		char[] alphabet = {'A', 'Z', 'a', 'q', '0', '9', ' ', '_', '-', '\u00a0',
+			'\u200b', '\u00e9', '\u0130', '\t', '\n', '!', '\u0000', '\ud83d'};
+		for (char a : alphabet)
+			for (char b : alphabet)
+				for (char c : alphabet)
+					assertLegacyNormalization(new String(new char[]{a, b, c}));
+		for (int c = 0; c < 128; c++)
+			assertLegacyNormalization(" A_- " + (char)c + "\u00a0b- 9 ");
+		assertLegacyNormalization("  MY__SP00N--- ");
+		assertLegacyNormalization("__--\u00a0");
+	}
+
+	private static void assertLegacyNormalization(String source)
+	{
+		String plain = source.replace('\u00a0', ' ');
+		String expected = plain.matches("[A-Za-z0-9 _-]*")
+			? net.runelite.client.util.Text.toJagexName(plain).toLowerCase(java.util.Locale.ROOT).replaceAll(" +", " ")
+			: plain;
+		assertEquals(expected, WomDirectoryClient.normalize(source));
+	}
+
+	@org.junit.Test
+	public void longerNamesMatchLegacyNormalization()
+	{
+		java.util.Random random = new java.util.Random(20261229L);
+		String alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 _-\u00a0";
+		for (int i = 0; i < 2000; i++)
+		{
+			StringBuilder name = new StringBuilder();
+			int length = random.nextInt(41);
+			for (int j = 0; j < length; j++)
+				name.append(alphabet.charAt(random.nextInt(alphabet.length())));
+			if (i % 5 == 0)
+				name.insert(random.nextInt(name.length() + 1), '\u00e9');
+			assertLegacyNormalization(name.toString());
+		}
+		String canonical = "alpha player";
+		org.junit.Assert.assertSame(canonical, WomDirectoryClient.normalize(canonical));
+	}
+
 }

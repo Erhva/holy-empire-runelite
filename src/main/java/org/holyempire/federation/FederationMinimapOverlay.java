@@ -16,7 +16,7 @@ import javax.inject.Inject;
 import net.runelite.api.Client;
 import net.runelite.api.Perspective;
 import net.runelite.api.Player;
-import net.runelite.api.gameval.VarbitID;
+import net.runelite.api.WorldView;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.party.PartyService;
 import net.runelite.client.plugins.PluginManager;
@@ -52,31 +52,37 @@ public class FederationMinimapOverlay extends Overlay
 		if (PvpPolicy.suppressPlayerIndicators(client) || !config.showFederationDots())
 			return null;
 		Map<String, List<String>> lookup = plugin.members();
+		WorldView view = client.getTopLevelWorldView();
+		if (view == null)
+			return null;
 		Player local = client.getLocalPlayer();
+		String localName = local == null ? null : local.getName();
 		int localTeam = local == null ? 0 : local.getTeam();
-		boolean inPvp = client.getVarbitValue(VarbitID.INSIDE_WILDERNESS) == 1 ||
-						client.getVarbitValue(VarbitID.PVP_AREA_CLIENT) == 1;
 		boolean indicatorsRunning = EmpireHighlightPriority.playerIndicatorsRunning(pluginManager);
-		List<String> localChapters =
-			local == null ? Collections.emptyList()
-						  : lookup.getOrDefault(WomDirectoryClient.normalize(local.getName()),
-												Collections.emptyList());
-		for (Player player : client.getTopLevelWorldView().players())
+		// PvpPolicy above has already excluded every PvP area and world.
+		boolean partyHighlight = local != null && PartyIndicators.enabled(true, indicatorsRunning, indicators, false);
+		if (lookup.isEmpty() && !partyHighlight)
+			return null;
+		boolean nativeParty = indicatorsRunning && party.isInParty();
+		boolean allowSame = config.showSameChapterDots();
+		EmpireHighlightPriority priority = EmpireHighlightPriority.selected(config.empireHighlightPriority());
+		List<String> localChapters = lookup.getOrDefault(WomDirectoryClient.normalize(localName), Collections.emptyList());
+		for (Player player : view.players())
 		{
-			if (player == null || player == local || player.getName() == null)
+			if (player == null || player == local)
 				continue;
-			String name = WomDirectoryClient.normalize(player.getName());
-			List<String> playerClans = lookup.getOrDefault(name, Collections.emptyList());
+			String name = player.getName();
+			if (name == null)
+				continue;
+			List<String> playerClans = lookup.getOrDefault(WomDirectoryClient.normalize(name), Collections.emptyList());
 			boolean same = SameChapterVisibility.isSameChapter(localChapters, playerClans);
-			boolean empireEligible = !playerClans.isEmpty() &&
-				SameChapterVisibility.showDot(config.showFederationDots(), same, config.showSameChapterDots());
-			EmpireHighlightPriority priority = config.empireHighlightPriority();
-			boolean inParty = party.isInParty() && party.getMemberByDisplayName(player.getName()) != null;
-			boolean empireParty = local != null && PartyIndicators.enabled(
-				plugin.isEmpirePartyMember(local.getName(), player.getName()),
-				indicatorsRunning, indicators, inPvp);
-			int nativeCategory = indicatorsRunning ?
-				EmpireHighlightPriority.activeCategory(player, localTeam, inParty, indicators, inPvp) : 0;
+			boolean empireEligible = !playerClans.isEmpty() && (!same || allowSame);
+			boolean empireParty = partyHighlight && plugin.isEmpirePartyMember(localName, name);
+			if (!empireEligible && !empireParty)
+				continue;
+			int nativeCategory = indicatorsRunning && !empireParty
+				? EmpireHighlightPriority.activeCategory(player, localTeam,
+					nativeParty && party.getMemberByDisplayName(name) != null, indicators, false) : 0;
 			boolean empireDot = PartyIndicators.empireWins(
 				empireEligible, priority, nativeCategory, empireParty);
 			boolean partyDot = empireParty && !empireDot;

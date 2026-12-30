@@ -13,6 +13,7 @@ import java.util.Collections;
 import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
 import org.junit.Test;
+
 import static org.junit.Assert.*;
 
 /** Admin controls stay ordered and appear on every permitted navigation. */
@@ -156,6 +157,49 @@ public class HolyEmpireAdminSubtabOrderAndRecoveryTest
 						   find(p, "holyEmpireAdminAnnouncementsSubtab").isVisible());
 				assertTrue("Broadcasts return when authorization returns",
 						   find(p, "holyEmpireAdminBroadcastsSubtab").isVisible());
+			});
+		}
+		finally
+		{
+			p.stopPrivateCacheTimer();
+		}
+	}
+
+	@Test public void chapterOnlyControlsAndOwnerOnlyControlsRemainSeparated() throws Exception
+	{
+		FederationPanel[] holder = new FederationPanel[1];
+		SwingUtilities.invokeAndWait(() -> holder[0] = new FederationPanel());
+		FederationPanel p = holder[0];
+		try
+		{
+			p.update(Collections.singletonMap("tester", Collections.singletonList("Holy Empire")),
+				Collections.emptyMap());
+			p.setPointsEligible(true);
+			p.setChapterConfigEligible(true);
+			// Broadcast permission alone has never conferred owner privileges.
+			p.setBroadcastEligible(true);
+			SwingUtilities.invokeAndWait(() -> {});
+			SwingUtilities.invokeAndWait(() -> {
+				((JToggleButton)find(p, "holyEmpireAdminControlsTab")).doClick();
+				assertTrue(((JToggleButton)find(p, "holyEmpireAdminPointsSubtab")).isSelected());
+				assertTrue(find(p, "holyEmpireAdminChapterConfigSubtab").isVisible());
+				assertFalse(find(p, "holyEmpireAdminAttendanceSubtab").isVisible());
+				assertFalse(find(p, "holyEmpireAdminAnnouncementsSubtab").isVisible());
+				assertFalse(find(p, "holyEmpireAdminBroadcastsSubtab").isVisible());
+				((JToggleButton)find(p, "holyEmpireAdminChapterConfigSubtab")).doClick();
+			});
+			p.setPointsEligible(false);
+			p.setChapterConfigEligible(false);
+			p.setAdminEligible(true);
+			p.setBroadcastEligible(false);
+			SwingUtilities.invokeAndWait(() -> {});
+			SwingUtilities.invokeAndWait(() -> {
+				((JToggleButton)find(p, "holyEmpireEventsTab")).doClick();
+				((JToggleButton)find(p, "holyEmpireAdminControlsTab")).doClick();
+				assertTrue(((JToggleButton)find(p, "holyEmpireAdminAnnouncementsSubtab")).isSelected());
+				assertFalse(find(p, "holyEmpireAdminPointsSubtab").isVisible());
+				assertFalse(find(p, "holyEmpireAdminChapterConfigSubtab").isVisible());
+				assertFalse(find(p, "holyEmpireAdminBroadcastsSubtab").isVisible());
 			});
 		}
 		finally

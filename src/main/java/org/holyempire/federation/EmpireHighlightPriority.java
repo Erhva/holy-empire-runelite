@@ -173,16 +173,19 @@ public enum EmpireHighlightPriority
 	{
 		if (target == null || config == null)
 			return 0;
-		boolean friend = target.isFriend();
+		if (inParty && enabled(config.highlightPartyMembers(), inPvp))
+			return 6;
+		if (target.isFriend() && enabled(config.highlightFriends(), inPvp))
+			return 5;
 		boolean friendsChat = target.isFriendsChatMember();
+		if (friendsChat && enabled(config.highlightFriendsChat(), inPvp))
+			return 4;
+		if (localTeam > 0 && target.getTeam() == localTeam && enabled(config.highlightTeamMembers(), inPvp))
+			return 3;
 		boolean clan = target.isClanMember();
-		boolean team = localTeam > 0 && target.getTeam() == localTeam;
-		return highestCategory(inParty && enabled(config.highlightPartyMembers(), inPvp),
-			friend && enabled(config.highlightFriends(), inPvp),
-			friendsChat && enabled(config.highlightFriendsChat(), inPvp),
-			team && enabled(config.highlightTeamMembers(), inPvp),
-			clan && enabled(config.highlightClanMembers(), inPvp),
-			!friendsChat && !clan && enabled(config.highlightOthers(), inPvp));
+		if (clan && enabled(config.highlightClanMembers(), inPvp))
+			return 2;
+		return !friendsChat && !clan && enabled(config.highlightOthers(), inPvp) ? 1 : 0;
 	}
 
 	static EmpireHighlightPriority selected(EmpireHighlightPriority value)

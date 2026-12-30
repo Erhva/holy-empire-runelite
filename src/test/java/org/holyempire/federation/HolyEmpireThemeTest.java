@@ -23,6 +23,7 @@ import javax.swing.JTextField;
 import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
 import org.junit.Test;
+
 import static org.junit.Assert.*;
 
 /** Theme-only regressions. No new game input, data access or authorization. */
@@ -83,6 +84,57 @@ public class HolyEmpireThemeTest
 		}
 	}
 
+	@Test public void fixedPaletteBordersAreReusedAcrossButtonsAndHoverTransitions() throws Exception
+	{
+		SwingUtilities.invokeAndWait(() -> {
+			JButton normal = EmpireTheme.button("Normal", false);
+			JToggleButton tab = EmpireTheme.tab("Tab", false);
+			JButton restricted = EmpireTheme.button("Restricted", true);
+			javax.swing.border.Border initial = normal.getBorder();
+			javax.swing.border.Border restrictedInitial = restricted.getBorder();
+			assertSame(initial, tab.getBorder());
+			assertNotSame(initial, restrictedInitial);
+			assertEquals(new java.awt.Insets(7, 9, 7, 9), initial.getBorderInsets(normal));
+			hover(normal, true);
+			hover(restricted, true);
+			assertSame(normal.getBorder(), restricted.getBorder());
+			hover(normal, false);
+			hover(restricted, false);
+			assertSame(initial, normal.getBorder());
+			assertSame(restrictedInitial, restricted.getBorder());
+
+			EmpireTheme.accentBorder(normal, EmpireTheme.RSVP_GOING_EDGE);
+			EmpireTheme.accentBorder(tab, EmpireTheme.RSVP_GOING_EDGE);
+			javax.swing.border.Border accent = normal.getBorder();
+			assertSame(accent, tab.getBorder());
+			hover(normal, true);
+			hover(normal, false);
+			assertSame(accent, normal.getBorder());
+			assertEquals(new java.awt.Insets(8, 10, 8, 10), accent.getBorderInsets(normal));
+			EmpireTheme.accentBorder(normal, null);
+			assertSame(initial, normal.getBorder());
+
+			JButton link = new JButton();
+			JButton otherLink = new JButton();
+			for (JButton b : Arrays.asList(link, otherLink))
+			{
+				b.putClientProperty("holyEmpireLinkURL", "https://example.com");
+				EmpireTheme.configureSocialLink(b);
+				assertFalse(b.isFocusable());
+				assertEquals(new java.awt.Insets(4, 4, 4, 4), b.getBorder().getBorderInsets(b));
+			}
+			assertSame(link.getBorder(), otherLink.getBorder());
+			javax.swing.border.Border linkInitial = link.getBorder();
+			hover(link, true);
+			hover(otherLink, true);
+			assertSame(link.getBorder(), otherLink.getBorder());
+			assertEquals(EmpireTheme.HOVER, link.getBackground());
+			hover(link, false);
+			assertSame(linkInitial, link.getBorder());
+			assertEquals(EmpireTheme.STEEL, link.getBackground());
+		});
+	}
+
 	@Test public void lfgActivityOutlineAndHighlightRemainIndependentOnHover() throws Exception
 	{
 		SwingUtilities.invokeAndWait(() -> {
@@ -136,6 +188,22 @@ public class HolyEmpireThemeTest
 			SwingUtilities.invokeAndWait(() -> {
 				((JToggleButton)named(panel, "holyEmpireLookingForGroupTab")).doClick();
 				assertLfgActivity(panel, "gwd_graardor", false, false);
+				for (java.util.List<LfgClient.Activity> variants : LfgClient.RAID_ROWS)
+				{
+					Container row = named(panel, "holyEmpireLfgActivity:" + variants.get(0).id).getParent();
+					assertEquals(3, row.getComponentCount());
+					assertEquals(1, ((java.awt.GridLayout) row.getLayout()).getRows());
+					for (int i = 0; i < variants.size(); i++)
+						assertEquals("holyEmpireLfgActivity:" + variants.get(i).id, row.getComponent(i).getName());
+					for (int i = variants.size(); i < 3; i++)
+						assertTrue(row.getComponent(i) instanceof JLabel);
+				}
+				Container quests = named(panel, "holyEmpireLfgActivity:shield_of_arrav").getParent();
+				assertEquals(3, quests.getComponentCount());
+				assertEquals(0, ((java.awt.GridLayout) quests.getLayout()).getRows());
+				assertEquals("holyEmpireLfgActivity:shield_of_arrav", quests.getComponent(0).getName());
+				assertEquals("holyEmpireLfgActivity:heroes_quest", quests.getComponent(1).getName());
+				assertTrue(quests.getComponent(2) instanceof JLabel);
 			});
 			panel.setWatchedLfgActivities(new java.util.HashSet<>(Arrays.asList("gwd_graardor",
 				"tombs_of_amascut_entry")));

@@ -15,6 +15,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import net.runelite.client.ui.ColorScheme;
 import org.junit.Test;
+
 import static org.junit.Assert.*;
 
 public class EmpireHighlightOrderDialogTest
@@ -124,13 +125,13 @@ public class EmpireHighlightOrderDialogTest
 		assertEquals("7.  Others", label(legacy, 6));
 	}
 
-	@Test public void configValueRemainsButClippedDropdownIsHidden() throws Exception
+	@Test public void configValueRemainsAndNativeDropdownIsVisible() throws Exception
 	{
 		net.runelite.client.config.ConfigItem item =
 			FederationConfig.class.getMethod("empireHighlightPriority")
 				.getAnnotation(net.runelite.client.config.ConfigItem.class);
-		assertTrue(item.hidden());
+		assertFalse(item.hidden());
 		assertEquals("empireHighlightPriority", item.keyName());
-		assertEquals("Controlled by the ordered list directly below.", item.description());
+		assertTrue(item.description().contains("Player Indicators"));
 	}
 }

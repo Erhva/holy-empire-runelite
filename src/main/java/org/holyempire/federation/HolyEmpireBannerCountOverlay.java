@@ -14,6 +14,7 @@ import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.Player;
 import net.runelite.api.PlayerComposition;
+import net.runelite.api.WorldView;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.api.kit.KitType;
@@ -78,26 +79,29 @@ public class HolyEmpireBannerCountOverlay extends OverlayPanel
 	public Dimension render(Graphics2D graphics)
 	{
 		if (!config.showClanBannerCounts() || client.getGameState() != GameState.LOGGED_IN ||
-			PvpPolicy.suppressPlayerIndicators(client) ||
-			plugin.members().isEmpty())
+			PvpPolicy.suppressPlayerIndicators(client))
 			return null;
-		Player local = client.getLocalPlayer();
-		if (local == null || local.getWorldLocation() == null)
-			return null;
-		WorldPoint origin = local.getWorldLocation();
-		int radius = config.bannerCountRadius();
 		Map<String, List<String>> roster = plugin.members();
+		Player local = client.getLocalPlayer();
+		WorldPoint origin = local == null ? null : local.getWorldLocation();
+		WorldView world = client.getTopLevelWorldView();
+		if (origin == null || world == null || roster.isEmpty())
+			return null;
+		int radius = config.bannerCountRadius();
 		var counts = new Counts();
-		for (Player player : client.getTopLevelWorldView().players())
+		for (Player player : world.players())
 		{
-			if (player == null || player.getWorldLocation() == null ||
-				player.getWorldLocation().distanceTo(origin) > radius)
+			if (player == null)
 				continue;
 			PlayerComposition appearance = player.getPlayerComposition();
 			if (appearance == null)
 				continue;
 			int weapon = appearance.getEquipmentId(KitType.WEAPON);
-			counts.add(weapon, roster.containsKey(WomDirectoryClient.normalize(player.getName())));
+			if (style(weapon) == null)
+				continue;
+			WorldPoint location = player.getWorldLocation();
+			if (location != null && location.distanceTo(origin) <= radius)
+				counts.add(weapon, roster.containsKey(WomDirectoryClient.normalize(player.getName())));
 		}
 		getPanelComponent().getChildren().clear();
 		getPanelComponent().getChildren().add(

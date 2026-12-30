@@ -135,19 +135,21 @@ public class HolyEmpireAttendanceFinishUiTest
 					tooltip(copy));
 				Assert.assertFalse(callback.get());
 			});
+			java.util.concurrent.atomic.AtomicReference<Component> original = new java.util.concurrent.atomic.AtomicReference<>();
+			SwingUtilities.invokeAndWait(() -> original.set(find(p[0], "holyEmpireEventCopyAttendance:" + eventId)));
 			p[0].displayAttendanceHistoryNumbers(Collections.singletonMap(eventId, 27));
 			SwingUtilities.invokeAndWait(() -> {});
 			SwingUtilities.invokeAndWait(() -> {
 				JButton available = (JButton)find(p[0], "holyEmpireEventCopyAttendance:" + eventId);
 				JButton unavailable = (JButton)find(p[0], "holyEmpireEventCopyAttendance:" + emptyEventId);
-				Assert.assertNotNull(available);
+				Assert.assertSame("History report refresh preserves existing button", original.get(), available);
 				Assert.assertNotNull(unavailable);
 				Assert.assertTrue("Recorded event attendance remains copyable", available.isEnabled());
 				Assert.assertFalse("Unrecorded attendance is disabled", unavailable.isEnabled());
 				Assert.assertEquals("No event attendance recorded, check manual attendance records.",
 					tooltip(unavailable));
 				Assert.assertNotNull(find(p[0], "holyEmpireEventAttendanceNumber:" + eventId));
-				Assert.assertNull(find(p[0], "holyEmpireEventAttendanceNumber:" + emptyEventId));
+				Assert.assertFalse(find(p[0], "holyEmpireEventAttendanceNumber:" + emptyEventId).isVisible());
 				unavailable.doClick();
 				Assert.assertFalse("No report means no download", callback.get());
 				available.doClick();

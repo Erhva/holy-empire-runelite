@@ -19,6 +19,7 @@ import net.runelite.client.util.Filepath;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+
 import static org.junit.Assert.*;
 
 public class WomSnapshotCacheTest
@@ -82,6 +83,61 @@ public class WomSnapshotCacheTest
 		}, true);
 		assertFalse(refreshed.stale);
 		assertEquals("Vexillum forces one CDN refresh despite fresh local cache", 2, fetches.get());
+	}
+
+	@Test public void nativeMemberMissingFromFreshDiskCacheRefreshesImmediatelyAndRetriesPaced() throws Exception
+	{
+		Filepath path = Filepath.Unchecked.getRooted(folder.getRoot().toPath()).joinSegment("pending-member.json");
+		long now = 1_800_000_000_000L;
+		new WomSnapshotCache().get(now, path, this::fullSnapshot);
+		WomSnapshotCache cache = new WomSnapshotCache();
+		AtomicInteger requests = new AtomicInteger();
+		WomSnapshotCache.Fetcher fetch = () -> {
+			requests.incrementAndGet();
+			return fullSnapshot();
+		};
+		// A guest or a known member must not cause extra network traffic.
+		assertFalse(cache.get(now + 1000, path, fetch, false, "").snapshot.eligible("Harohad"));
+		assertTrue(cache.get(now + 1000, path, fetch, false, "test0").snapshot.eligible("test0"));
+		assertEquals(0, requests.get());
+		assertFalse(cache.get(now + 1000, path, fetch, false, "Harohad").snapshot.eligible("Harohad"));
+		assertEquals(1, requests.get());
+		cache.get(now + 2000, path, fetch, false, "Harohad");
+		cache.get(now + 3000, path, fetch, false, "newalt");
+		assertEquals("Missing-member refresh pacing is shared across account changes", 1, requests.get());
+		WomDirectoryClient.Snapshot original = fullSnapshot();
+		Map<String, List<String>> members = new HashMap<>(original.members);
+		Map<String, List<WomDirectoryClient.ChapterMember>> chapters = new HashMap<>(original.chapters);
+		members.put("harohad", List.of("Holy Chaos"));
+		var chaos = new java.util.ArrayList<>(chapters.get("Holy Chaos"));
+		chaos.add(new WomDirectoryClient.ChapterMember("Harohad", "bronze", true, "Erhva"));
+		chapters.put("Holy Chaos", chaos);
+		WomDirectoryClient.Snapshot updated = new WomDirectoryClient.Snapshot(members, chapters, 0,
+			Set.of(), false, ChapterDirectory.legacy());
+		long after = now + 1000 + WomSnapshotCache.MISSING_MEMBER_REFRESH_MS;
+		assertTrue(cache.get(after, path, () -> {
+			requests.incrementAndGet();
+			return updated;
+		}, false, "Harohad").snapshot.eligible("Harohad"));
+		cache.get(after + 1000, path, fetch, false, "Harohad");
+		assertEquals("Once synchronized, the usual cache TTL applies", 2, requests.get());
+	}
+
+	@Test public void missingMemberRefreshHonorsExistingFailureBackoff() throws Exception
+	{
+		Filepath path = Filepath.Unchecked.getRooted(folder.getRoot().toPath()).joinSegment("pending-failure.json");
+		long now = 1_800_000_000_000L;
+		new WomSnapshotCache().get(now, path, this::fullSnapshot);
+		WomSnapshotCache cache = new WomSnapshotCache();
+		AtomicInteger requests = new AtomicInteger();
+		WomSnapshotCache.Fetcher failing = () -> {
+			requests.incrementAndGet();
+			throw new IOException("CDN unavailable");
+		};
+		assertTrue(cache.get(now + 1000, path, failing, false, "Harohad").stale);
+		assertTrue(cache.get(now + 1000 + WomSnapshotCache.MISSING_MEMBER_REFRESH_MS,
+			path, failing, false, "Harohad").stale);
+		assertEquals("An unconfirmed member cannot bypass failure backoff", 1, requests.get());
 	}
 
 	@Test public void restartReusesFreshDiskCache() throws Exception
@@ -242,4 +298,36 @@ public class WomSnapshotCacheTest
 			new WomSnapshotCache().get(1_800_000_000_000L, path, this::fullSnapshot);
 		assertTrue(current.snapshot.eligible("test15"));
 	}
+
+	@Test public void boundedPluginReadChecksBothSizeLimits() throws Exception
+	{
+		Filepath file = Filepath.Unchecked.getRooted(folder.getRoot().toPath()).joinSegment("bounded.bin");
+		byte[] bytes = {1, 2, 3, 4};
+		file.write(bytes);
+		assertArrayEquals(bytes, AtomicPluginFile.readBounded(file, 4, 4));
+		assertNull(AtomicPluginFile.readBounded(file, 1, 3));
+		assertNull(AtomicPluginFile.readBounded(file, 5, 8));
+		file.write(new byte[]{9});
+		assertArrayEquals(new byte[]{9}, AtomicPluginFile.readBounded(file, 1, 4));
+		file.write(new byte[0]);
+		assertNull(AtomicPluginFile.readBounded(file, 1, 4));
+	}
+
+	@Test public void boundedPluginReadNeverFollowsSymlinks() throws Exception
+	{
+		Path target = folder.newFile("outside.bin").toPath();
+		java.nio.file.Files.write(target, new byte[]{1, 2, 3, 4});
+		Path inner = folder.newFolder("bounded-private").toPath();
+		java.nio.file.Files.createSymbolicLink(inner.resolve("link.bin"), target);
+		try
+		{
+			Filepath link = Filepath.Unchecked.getRooted(inner).joinSegment("link.bin");
+			assertNull(AtomicPluginFile.readBounded(link, 1, 4));
+		}
+		catch (IOException | SecurityException expected)
+		{
+			// Rejecting the symlink while resolving or opening it is also safe.
+		}
+	}
+
 }

@@ -72,11 +72,13 @@ public final class HolyEmpireHouseAdvertisementOverlay extends Overlay
 
 	static boolean isRosterHost(String widgetText, Map<String, List<String>> roster)
 	{
-		if (roster == null || roster.isEmpty())
-			return false;
-		String name = WomDirectoryClient.normalize(plainHostName(widgetText));
-		return !name.isEmpty() && name.length() <= 12 && roster.containsKey(name) &&
-			!roster.get(name).isEmpty();
+		return isNormalizedRosterHost(WomDirectoryClient.normalize(plainHostName(widgetText)), roster);
+	}
+
+	static boolean isNormalizedRosterHost(String name, Map<String, List<String>> roster)
+	{
+		List<String> chapters = roster == null ? null : roster.get(name);
+		return !name.isEmpty() && name.length() <= 12 && chapters != null && !chapters.isEmpty();
 	}
 
 	/** The native POH enter script identifies its corresponding host. */
@@ -245,15 +247,15 @@ public final class HolyEmpireHouseAdvertisementOverlay extends Overlay
 			{
 				if (widget == null)
 					continue;
-				boolean member = !widget.isHidden() && isRosterHost(widget.getText(), roster);
+				String name = widget.isHidden() ? "" : WomDirectoryClient.normalize(plainHostName(widget.getText()));
+				boolean member = isNormalizedRosterHost(name, roster);
 				colorNativeHostWidget(widget, member, originalNameColors);
 				if (!member)
 					continue;
 				Rectangle row = widget.getBounds();
 				if (row == null || row.height < 10 || !row.intersects(visible))
 					continue;
-				String name = plainHostName(widget.getText());
-				matchedHosts.add(WomDirectoryClient.normalize(name));
+				matchedHosts.add(name);
 
 				// Native RuneScape text already displays in Empire blue. Do
 				// not add custom lettering; it would duplicate or clip the name.

@@ -9,10 +9,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -24,6 +21,7 @@ import java.util.Set;
 import java.util.function.IntUnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import net.runelite.api.Client;
@@ -48,6 +46,9 @@ import static com.google.common.base.Strings.isNullOrEmpty;
 import static com.google.common.base.Strings.nullToEmpty;
 import static java.util.Collections.unmodifiableList;
 import static org.holyempire.federation.JsonFields.optionalString;
+import static org.holyempire.federation.JsonFields.requiredBoolean;
+import static org.holyempire.federation.JsonFields.requiredLong;
+import static org.holyempire.federation.JsonFields.requiredString;
 import static org.holyempire.federation.ValidationChecks.rejectIf;
 
 // Related package-private implementations share this compilation unit.
@@ -80,8 +81,17 @@ final class LfgClient
 		final boolean raid;
 
 		String raidBase() { return raidBase; }
-		String raidTitle() { return title.split(" · ", 2)[0]; }
-		String difficulty() { return title.contains(" · ") ? title.split(" · ", 2)[1] : ""; }
+		String raidTitle()
+		{
+			int separator = title.indexOf(" · ");
+			return separator < 0 ? title : title.substring(0, separator);
+		}
+
+		String difficulty()
+		{
+			int separator = title.indexOf(" · ");
+			return separator < 0 ? "" : title.substring(separator + 3);
+		}
 		String category() { return category; }
 		boolean isQuest() { return "Quests".equals(category); }
 		List<String> modes() { return modes; }
@@ -98,6 +108,23 @@ final class LfgClient
 	}
 
 	static final List<Activity> ACTIVITIES = loadActivities();
+	private static final Map<String, Activity> ACTIVITIES_BY_ID = ACTIVITIES.stream()
+		.collect(Collectors.toUnmodifiableMap(a -> a.id, a -> a));
+	static final List<List<Activity>> RAID_ROWS = raidRows();
+
+	private static List<List<Activity>> raidRows()
+	{
+		Map<String, List<Activity>> rows = new LinkedHashMap<>();
+		for (String raid : List.of("chambers_of_xeric", "theatre_of_blood", "tombs_of_amascut", "the_fractured_archive"))
+			rows.put(raid, new ArrayList<>());
+		for (Activity activity : ACTIVITIES)
+			if ("Raids".equals(activity.category()))
+				rows.computeIfAbsent(activity.raidBase(), key -> new ArrayList<>()).add(activity);
+		return rows.values().stream().filter(row -> !row.isEmpty()).map(row -> {
+			row.sort(java.util.Comparator.comparingInt(Activity::difficultyOrder));
+			return List.copyOf(row);
+		}).collect(Collectors.toUnmodifiableList());
+	}
 
 	/** Load the bundled display/activity catalogue; never read remote or user-configurable definitions. */
 	private static List<Activity> loadActivities()
@@ -136,12 +163,7 @@ final class LfgClient
 
 	static Activity activity(String id)
 	{
-		for (Activity candidate : ACTIVITIES)
-		{
-			if (candidate.id.equals(id))
-				return candidate;
-		}
-		return null;
+		return id == null ? null : ACTIVITIES_BY_ID.get(id);
 	}
 
 	static final class Member
@@ -195,7 +217,6 @@ final class LfgClient
 		final Integer combat;
 		final Integer primarySkill;
 		final boolean leader;
-
 
 	}
 
@@ -260,26 +281,25 @@ final class LfgClient
 		// is handled only by LFG and never authorizes private chapter events.
 		var envelope = new JsonObject();
 		envelope.add(key, form);
-		byte[] data = envelope.toString().getBytes(StandardCharsets.UTF_8);
+		byte[] data = JsonFields.utf8(envelope);
 		rejectIf(data.length > 4096, "Looking for Group request too large");
-		OkHttpClient bounded = BoundedHttp.client(http, 3, 4);
 		Request request = new Request.Builder().url(ENDPOINT)
 			.header("Accept", "application/json")
 			.post(BoundedHttp.jsonBody(data)).build();
-		try (Response response = bounded.newCall(request).execute())
+		try (Response response = BoundedHttp.execute(http, 3, 4, request))
 		{
 			if (response.code() != 200)
 			{
 				ResponseBody error=response.body();
 				if(error!=null)
 				{
-					try(InputStream stream=error.byteStream())
+					try
 					{
-						byte[] raw=stream.readNBytes(2049);
+						byte[] raw = BoundedHttp.readPrefix(error, 2048);
 						if(raw.length<=2048)
 						{
 							JsonObject detail=JsonFields.parseObject(raw);
-							String msg=detail.get("error").getAsString();
+							String msg=requiredString(detail, "error");
 							if(msg.length()<=240 && !msg.contains("\n"))
 								throw new IOException(msg);
 						}
@@ -289,14 +309,7 @@ final class LfgClient
 			}
 			byte[] bytes = BoundedHttp.read(response.body(), MAX_RESPONSE,
 				"LFG response unavailable", "LFG response too large");
-			try
-			{
-				return JsonFields.parseObject(bytes);
-			}
-			catch (RuntimeException malformed)
-			{
-				throw new IOException("Invalid LFG response", malformed);
-			}
+			return JsonFields.parseObjectChecked(bytes, "Invalid LFG response");
 		}
 	}
 
@@ -311,15 +324,14 @@ final class LfgClient
 							String chapterHint, String clientKey, Integer combatLevel,
 							Integer completions, String completionSource, Map<String,Integer> raidModes, String gang, OkHttpClient http) throws IOException
 	{
-		rejectIf(activity == null || !Arrays.asList("list", "join", "leave").contains(action), "Unknown Looking for Group action");
-		var form = new JsonObject();
-		form.addProperty("action", action);
+		boolean joining = "join".equals(action);
+		rejectIf(activity == null || !(joining || "list".equals(action) || "leave".equals(action)), "Unknown Looking for Group action");
+		var form = JsonFields.actionPayload(action);
 		form.addProperty("activity", activity.id);
 		addIdentity(form, rsn, clientKey);
-		if ("join".equals(action) && !isNullOrEmpty(gang))
-			form.addProperty("gang", gang);
-		if ("join".equals(action))
+		if (joining)
 		{
+			if (!isNullOrEmpty(gang)) form.addProperty("gang", gang);
 			rejectIf(levels == null || !levels.keySet().equals(
 					new HashSet<>(activity.skills)), "Your RuneScape skills are unavailable");
 			var attributes = new JsonObject();
@@ -354,8 +366,7 @@ final class LfgClient
 		throws IOException
 	{
 		rejectIf(!"heartbeat".equals(action) && !"leave_all".equals(action), "Unknown Looking for Group lifecycle action");
-		var form = new JsonObject();
-		form.addProperty("action", action);
+		var form = JsonFields.actionPayload(action);
 		addIdentity(form, rsn, clientKey);
 		JsonObject result = postEnvelope("lfg_request", form, http);
 		rejectIf(("heartbeat".equals(action) && !result.has("alive")) ||
@@ -366,23 +377,22 @@ final class LfgClient
 		throws IOException
 	{
 		rejectIf(BanRegistry.validName(rsn) == null ||
-			clientKey == null || !clientKey.matches("[0-9a-f]{64}"), "An eligible RuneScape session is required");
+			clientKey == null || !ValidationChecks.hex64(clientKey), "An eligible RuneScape session is required");
 		form.addProperty("rsn", rsn);
 		form.addProperty("client_key", clientKey);
 	}
 
 	private static Integer optionalInt(JsonObject member, String key, int min, int max) throws IOException
 	{
-		if (!member.has(key) || member.get(key).isJsonNull()) return null;
-		int value = member.get(key).getAsInt();
-		if (value < min || value > max) throw new IOException("Invalid LFG " + key);
+		Integer value = JsonFields.nullableInt(member, key);
+		if (value != null && (value < min || value > max)) throw new IOException("Invalid LFG " + key);
 		return value;
 	}
 
 	static Snapshot parse(Activity activity, JsonObject payload) throws IOException
 	{
 		rejectIf(activity == null || payload == null || !payload.has("activity") ||
-			!activity.id.equals(payload.get("activity").getAsString()) ||
+			!activity.id.equals(requiredString(payload, "activity")) ||
 			!payload.has("members") || !payload.get("members").isJsonArray(), "Unexpected LFG activity response");
 		JsonArray records = payload.getAsJsonArray("members");
 		rejectIf(records.size() > 250, "LFG list too large");
@@ -390,8 +400,8 @@ final class LfgClient
 		for (JsonElement record : records)
 		{
 			JsonObject member = record.getAsJsonObject();
-			String name = member.get("rsn").getAsString();
-			String chapter = member.get("chapter").getAsString();
+			String name = requiredString(member, "rsn");
+			String chapter = requiredString(member, "chapter");
 			rejectIf(BanRegistry.validName(name) == null ||
 				!chapter.matches("[A-Za-z0-9][A-Za-z0-9 -]{0,79}"), "Invalid LFG member");
 			JsonObject skills = member.getAsJsonObject("skills");
@@ -404,52 +414,47 @@ final class LfgClient
 				levels.put(skill, level);
 			}
 			Map<String,Integer> modes = new LinkedHashMap<>();
-			if (member.has("raid_modes") && member.get("raid_modes").isJsonObject())
+			JsonElement rawModes = member.get("raid_modes");
+			if (rawModes != null && rawModes.isJsonObject())
 			{
-				JsonObject modeObject=member.getAsJsonObject("raid_modes");
+				JsonObject modeObject = rawModes.getAsJsonObject();
 				for (String mode:activity.modes())
 				{
 					Integer count=optionalInt(modeObject,mode,0,10000000);
 					if(count!=null) modes.put(mode,count);
 				}
 			}
-			String contact=member.has("contact_id")?member.get("contact_id").getAsString():"";
-			if(!contact.matches("[0-9a-f]{32}")) contact="";
-			boolean mine = member.get("mine").getAsBoolean();
-			String memberGang = optionalString(member, "gang", "");
+			String contact=JsonFields.stringIfAbsent(member, "contact_id");
+			if(!ValidationChecks.hex32(contact)) contact="";
+			boolean mine = requiredBoolean(member, "mine");
+			String memberGang = optionalString(member, "gang");
 			result.add(new Member(name, chapter,
-				Collections.unmodifiableMap(levels), mine,
+				levels, mine,
 				activity.combat ? optionalInt(member, "combat_level", 3, 126) : null,
 				activity.raid ? optionalInt(member, "raid_completions", 0, 10000000) : null,
-				optionalString(member, "raid_count_source", ""), modes, contact, memberGang));
+				optionalString(member, "raid_count_source"), modes, contact, memberGang));
 		}
 		Snapshot snap=new Snapshot(activity,result);
-		if(payload.has("parties")&&payload.get("parties").isJsonArray())
+		JsonElement parties = payload.get("parties");
+		if (parties != null && parties.isJsonArray())
 		{
-			List<ActiveParty> activeParties=new ArrayList<>();
-			for (JsonElement el : payload.getAsJsonArray("parties"))
+			List<ActiveParty> activeParties = new ArrayList<>();
+			for (JsonElement el : parties.getAsJsonArray())
 			{
 				if(!el.isJsonObject())continue;
 				JsonObject po=el.getAsJsonObject();
-				String pid=optionalString(po, "id", "");
-				String leader=optionalString(po, "leader", "");
-				String act=po.has("activity")&&!po.get("activity").isJsonNull()?po.get("activity").getAsString():activity.id;
+				String pid=optionalString(po, "id");
+				String leader=optionalString(po, "leader");
+				String act=optionalString(po, "activity", activity.id);
 				boolean mine=JsonFields.flag(po, "mine");
 				boolean requested=JsonFields.flag(po, "requested");
 				List<PartyMemberSummary> pMembers=new ArrayList<>();
-				if(po.has("members")&&po.get("members").isJsonArray())
+				for (JsonElement mel : JsonFields.arrayOrEmpty(po, "members"))
 				{
-					for (JsonElement mel : po.getAsJsonArray("members"))
-					{
-						if(!mel.isJsonObject())continue;
-						JsonObject mo=mel.getAsJsonObject();
-						String mname=optionalString(mo, "name", "");
-						String mchap=optionalString(mo, "chapter", "Guest");
-						Integer mcb=mo.has("combat")&&!mo.get("combat").isJsonNull()?mo.get("combat").getAsInt():null;
-						Integer mps=mo.has("primary_skill")&&!mo.get("primary_skill").isJsonNull()?mo.get("primary_skill").getAsInt():null;
-						boolean mlead=JsonFields.flag(mo, "leader");
-						pMembers.add(new PartyMemberSummary(mname,mchap,mcb,mps,mlead));
-					}
+					if(!mel.isJsonObject())continue;
+					JsonObject mo=mel.getAsJsonObject();
+					pMembers.add(new PartyMemberSummary(optionalString(mo, "name"), optionalString(mo, "chapter", "Guest"),
+						JsonFields.nullableInt(mo, "combat"), JsonFields.nullableInt(mo, "primary_skill"), JsonFields.flag(mo, "leader")));
 				}
 				if(!pid.isEmpty()&&!pMembers.isEmpty())
 				{
@@ -461,8 +466,8 @@ final class LfgClient
 		if (payload.has("counts") && payload.has("joined"))
 		{
 			snap.counts=payload.getAsJsonObject("counts");
-			snap.joinedIds=new HashSet<>();
-			for(JsonElement id:payload.getAsJsonArray("joined"))if(activity(id.getAsString())!=null)snap.joinedIds.add(id.getAsString());
+			snap.joinedIds = JsonFields.stringSetIfAbsent(payload, "joined");
+			snap.joinedIds.removeIf(id -> activity(id) == null);
 		}
 		return snap;
 	}
@@ -482,7 +487,6 @@ final class LfgRaidCounts
 		final String source;
 		final Map<String, Integer> modes;
 
-
 		Count(int value, String source, Map<String, Integer> modes)
 		{
 			this.value = value;
@@ -493,6 +497,10 @@ final class LfgRaidCounts
 
 	private final Map<String, Count> collection = new HashMap<>();
 	private String account = "";
+	private String lastObservedText;
+	private static final Pattern BREAK_TAG = Pattern.compile("(?i)<br\\s*/?>");
+	private static final Pattern HTML_TAG = Pattern.compile("<[^>]+>");
+	private static final Pattern LINE_BREAK = Pattern.compile("\\R");
 	private static final Pattern TOTAL =
 		Pattern.compile("(?i)\\btotal\\s+(?:completions?|clears?|kill count)\\s*:\\s*([0-9,]+)");
 	private static final Pattern COUNT =
@@ -504,6 +512,7 @@ final class LfgRaidCounts
 		{
 			account = current;
 			collection.clear();
+			lastObservedText = null;
 		}
 		if (current.isEmpty())
 			return;
@@ -512,13 +521,22 @@ final class LfgRaidCounts
 			return;
 		var text = new StringBuilder();
 		append(header, text, 0);
+		String raw = text.toString();
+		if (raw.equals(lastObservedText))
+			return;
+		lastObservedText = raw;
+		String cleaned = clean(raw);
+		String[] lines = LINE_BREAK.split(cleaned);
+		String logTitle = title(lines);
 		for (LfgClient.Activity a : LfgClient.ACTIVITIES)
 		{
-			if (a.raid)
+			if (!a.raid || !a.raidTitle().equalsIgnoreCase(logTitle))
+				continue;
+			Count count = parseCounts(a, cleaned, lines);
+			if (count != null)
 			{
-				Count c = parse(a, title(text.toString()), text.toString());
-				if (c != null)
-					collection.put(a.raidBase(), c);
+				collection.put(a.raidBase(), count);
+				return; // Difficulties of one raid share the same completion totals.
 			}
 		}
 	}
@@ -540,14 +558,13 @@ final class LfgRaidCounts
 
 	private static String clean(String s)
 	{
-		return s.replaceAll("(?i)<br\\s*/?>", "\n")
-			.replaceAll("<[^>]+>", "")
+		return HTML_TAG.matcher(BREAK_TAG.matcher(s).replaceAll("\n")).replaceAll("")
 			.replace('\u00a0', ' ');
 	}
 
-	private static String title(String s)
+	private static String title(String[] lines)
 	{
-		for (String line : clean(s).split("\\R"))
+		for (String line : lines)
 		{
 			if (!line.trim().isEmpty())
 				return line.trim();
@@ -559,13 +576,18 @@ final class LfgRaidCounts
 	{
 		if (!activity.raid || !activity.raidTitle().equalsIgnoreCase(title.trim()))
 			return null;
-		String text = clean(raw);
+		String cleaned = clean(raw);
+		return parseCounts(activity, cleaned, LINE_BREAK.split(cleaned));
+	}
+
+	private static Count parseCounts(LfgClient.Activity activity, String text, String[] lines)
+	{
 		try
 		{
 			Matcher total = TOTAL.matcher(text);
 			Integer all = total.find() ? Integer.parseInt(total.group(1).replace(",", "")) : null;
 			Map<String, Integer> modes = new LinkedHashMap<>();
-			for (String line : text.split("\\R"))
+			for (String line : lines)
 			{
 				Matcher m = COUNT.matcher(line.trim());
 				if (!m.matches())
@@ -582,13 +604,7 @@ final class LfgRaidCounts
 			}
 			if (all != null && activity.modes().size() == 1 && modes.isEmpty())
 				modes.put("normal", all);
-			if (modes.isEmpty() && all == null)
-				return null;
-			long sum = 0;
-			for (int v : modes.values())
-				sum += v;
-			long result = all != null ? all : sum;
-			return result <= 10000000 ? new Count((int) result, "collection_log", modes) : null;
+			return boundedCount(all, "collection_log", modes);
 		}
 		catch (NumberFormatException e)
 		{
@@ -596,67 +612,53 @@ final class LfgRaidCounts
 		}
 	}
 
+	private static Count boundedCount(Integer explicit, String source, Map<String, Integer> modes)
+	{
+		if (explicit == null && modes.isEmpty())
+			return null;
+		long total = explicit == null ? 0 : explicit;
+		if (explicit == null)
+			for (int count : modes.values())
+				total += count;
+		return total <= 10000000 ? new Count((int) total, source, modes) : null;
+	}
+
 	Count cached(String current, String activity)
 	{
 		return account.equals(current) ? collection.get(activity) : null;
 	}
 
+	private static final Map<String, List<Map.Entry<String, HiscoreSkill>>> RAID_HISCORES = Map.of(
+		"chambers_of_xeric", List.of(Map.entry("normal", HiscoreSkill.CHAMBERS_OF_XERIC),
+			Map.entry("cm", HiscoreSkill.CHAMBERS_OF_XERIC_CHALLENGE_MODE)),
+		"theatre_of_blood", List.of(Map.entry("normal", HiscoreSkill.THEATRE_OF_BLOOD),
+			Map.entry("hard", HiscoreSkill.THEATRE_OF_BLOOD_HARD_MODE)),
+		"tombs_of_amascut", List.of(Map.entry("normal", HiscoreSkill.TOMBS_OF_AMASCUT),
+			Map.entry("expert", HiscoreSkill.TOMBS_OF_AMASCUT_EXPERT)),
+		"the_fractured_archive", List.of(Map.entry("normal", HiscoreSkill.THE_FRACTURED_ARCHIVE))
+	);
+
 	static Count hiscores(HiscoreClient client, String rsn, String activity)
 	{
-		HiscoreSkill[] modes;
-		switch (activity)
-		{
-			case "chambers_of_xeric":
-				modes = new HiscoreSkill[] {
-					HiscoreSkill.CHAMBERS_OF_XERIC,
-					HiscoreSkill.CHAMBERS_OF_XERIC_CHALLENGE_MODE
-				};
-				break;
-			case "theatre_of_blood":
-				modes = new HiscoreSkill[] {
-					HiscoreSkill.THEATRE_OF_BLOOD,
-					HiscoreSkill.THEATRE_OF_BLOOD_HARD_MODE
-				};
-				break;
-			case "tombs_of_amascut":
-				modes = new HiscoreSkill[] {
-					HiscoreSkill.TOMBS_OF_AMASCUT,
-					HiscoreSkill.TOMBS_OF_AMASCUT_EXPERT
-				};
-				break;
-			case "the_fractured_archive":
-				modes = new HiscoreSkill[] {
-					HiscoreSkill.THE_FRACTURED_ARCHIVE
-				};
-				break;
-			default:
-				return null;
-		}
+		var modes = RAID_HISCORES.get(activity);
+		if (modes == null)
+			return null;
 		try
 		{
 			HiscoreResult result = client.lookup(rsn);
 			if (result == null)
 				return null;
-			int total = 0;
-			int ranked = 0;
 			Map<String, Integer> counts = new LinkedHashMap<>();
-			for (HiscoreSkill mode : modes)
+			for (var mode : modes)
 			{
-				net.runelite.client.hiscore.Skill value = result.getSkill(mode);
-				if (value != null && value.getLevel() >= 0)
-				{
-					total += value.getLevel();
-					ranked++;
-					String id = mode == HiscoreSkill.CHAMBERS_OF_XERIC_CHALLENGE_MODE ? "cm"
-						: mode == HiscoreSkill.THEATRE_OF_BLOOD_HARD_MODE ? "hard"
-						: mode == HiscoreSkill.TOMBS_OF_AMASCUT_EXPERT ? "expert" : "normal";
-					counts.put(id, value.getLevel());
-				}
+				net.runelite.client.hiscore.Skill value = result.getSkill(mode.getValue());
+				int count = value == null ? -1 : value.getLevel();
+				if (count >= 0)
+					counts.put(mode.getKey(), count);
 			}
-			return ranked > 0 && total >= 0 && total <= 10000000
-				? new Count(total, "hiscores", counts) : null;
+			return boundedCount(null, "hiscores", counts);
 		}
-		catch (java.io.IOException | RuntimeException unavailable)
+		catch (IOException | RuntimeException unavailable)
 		{
 			return null;
 		}
@@ -672,6 +674,12 @@ final class LfgRaidCounts
 /** Client-side activity requirement checks for LFG listings. */
 final class LfgRequirements
 {
+	private static final int[] COMBAT_ACHIEVEMENT_TIERS = {
+		VarbitID.CA_TIER_STATUS_EASY, VarbitID.CA_TIER_STATUS_MEDIUM,
+		VarbitID.CA_TIER_STATUS_HARD, VarbitID.CA_TIER_STATUS_ELITE,
+		VarbitID.CA_TIER_STATUS_MASTER, VarbitID.CA_TIER_STATUS_GRANDMASTER
+	};
+
 	private LfgRequirements()
 	{
 	}
@@ -681,50 +689,51 @@ final class LfgRequirements
 		if (client == null || isNullOrEmpty(activityId))
 			return Collections.emptyList();
 		List<String> missing = new ArrayList<>();
-		Player local = client.getLocalPlayer();
-		int combatLevel = local == null ? 0 : local.getCombatLevel();
+		Quest accessQuest = null;
+		Skill gwdSkill = null;
 		switch (activityId)
 		{
 			case "zalcano":
-				requireQuestFinished(client, Quest.SONG_OF_THE_ELVES, "Song of the Elves completed", missing);
+				accessQuest = Quest.SONG_OF_THE_ELVES;
 				break;
 			case "wintertodt":
-				requireSkill(client, Skill.FIREMAKING, 50, "50 Firemaking", missing);
+				requireSkill(client, Skill.FIREMAKING, 50, missing);
 				break;
 			case "guardians_of_the_rift":
-				requireQuestFinished(client, Quest.TEMPLE_OF_THE_EYE, "Temple of the Eye completed", missing);
+				accessQuest = Quest.TEMPLE_OF_THE_EYE;
 				break;
 			case "volcanic_mine":
-				requireQuestFinished(client, Quest.BONE_VOYAGE, "Bone Voyage completed", missing);
-				requireSkill(client, Skill.MINING, 50, "50 Mining", missing);
+				requireQuestFinished(client, missing, Quest.BONE_VOYAGE);
+				requireSkill(client, Skill.MINING, 50, missing);
 				break;
 			case "tempoross":
-				requireSkill(client, Skill.FISHING, 35, "35 Fishing", missing);
+				requireSkill(client, Skill.FISHING, 35, missing);
 				break;
 			case "pest_control":
-				if (combatLevel < 40)
+				Player local = client.getLocalPlayer();
+				if (local == null || local.getCombatLevel() < 40)
 					missing.add("40 Combat Level");
 				break;
 			case "the_fractured_archive":
-				requireQuestFinished(client, Quest.WHILE_GUTHIX_SLEEPS, "While Guthix Sleeps completed", missing);
+				accessQuest = Quest.WHILE_GUTHIX_SLEEPS;
 				break;
 			case "theatre_of_blood":
 			case "theatre_of_blood_entry":
 			case "theatre_of_blood_hard":
 			case "nightmare":
-				requireQuestFinished(client, Quest.PRIEST_IN_PERIL, "Priest in Peril completed", missing);
+				accessQuest = Quest.PRIEST_IN_PERIL;
 				break;
 			case "tombs_of_amascut":
 			case "tombs_of_amascut_entry":
 			case "tombs_of_amascut_expert":
-				requireQuestFinished(client, Quest.BENEATH_CURSED_SANDS, "Beneath Cursed Sands completed", missing);
+				accessQuest = Quest.BENEATH_CURSED_SANDS;
 				break;
 			case "chambers_of_xeric":
 			case "chambers_of_xeric_cm":
-				requireQuestFinished(client, Quest.CLIENT_OF_KOUREND, "Client of Kourend completed", missing);
+				accessQuest = Quest.CLIENT_OF_KOUREND;
 				break;
 			case "yama":
-				requireQuestFinished(client, Quest.A_KINGDOM_DIVIDED, "A Kingdom Divided completed", missing);
+				accessQuest = Quest.A_KINGDOM_DIVIDED;
 				break;
 			case "callisto":
 			case "venenatis":
@@ -732,39 +741,40 @@ final class LfgRequirements
 					missing.add("Medium Wilderness Diary completed");
 				break;
 			case "nex":
-				requireQuestFinished(client, Quest.THE_FROZEN_DOOR, "The Frozen Door completed", missing);
+				accessQuest = Quest.THE_FROZEN_DOOR;
 				break;
 			case "hueycoatl":
-				requireQuestFinished(client, Quest.CHILDREN_OF_THE_SUN, "Children of the Sun completed", missing);
+				accessQuest = Quest.CHILDREN_OF_THE_SUN;
 				break;
 			case "gwd_kree_arra":
-				checkGwdCommon(client, missing, true);
-				requireSkill(client, Skill.RANGED, 70, "70 Ranged", missing);
+				gwdSkill = Skill.RANGED;
 				break;
 			case "gwd_zilyana":
-				checkGwdCommon(client, missing, false);
-				requireSkill(client, Skill.AGILITY, 70, "70 Agility", missing);
+				gwdSkill = Skill.AGILITY;
 				break;
 			case "gwd_graardor":
-				checkGwdCommon(client, missing, false);
-				requireSkill(client, Skill.STRENGTH, 70, "70 Strength", missing);
+				gwdSkill = Skill.STRENGTH;
 				break;
 			case "gwd_kril_tsutsaroth":
-				checkGwdCommon(client, missing, true);
-				requireSkill(client, Skill.HITPOINTS, 70, "70 Hitpoints", missing);
+				gwdSkill = Skill.HITPOINTS;
 				break;
 			case "heroes_quest":
-				requireQuestFinished(client, Quest.SHIELD_OF_ARRAV, "Shield of Arrav completed", missing);
-				requireQuestFinished(client, Quest.LOST_CITY, "Lost City completed", missing);
-				requireQuestFinished(client, Quest.MERLINS_CRYSTAL, "Merlin's Crystal completed", missing);
-				requireQuestFinished(client, Quest.DRAGON_SLAYER_I, "Dragon Slayer I completed", missing);
-				requireQuestStarted(client, Quest.HEROES_QUEST, "Heroes' Quest started", missing);
+				requireQuestFinished(client, missing, Quest.SHIELD_OF_ARRAV, Quest.LOST_CITY,
+					Quest.MERLINS_CRYSTAL, Quest.DRAGON_SLAYER_I);
+				requireQuestStarted(client, Quest.HEROES_QUEST, missing);
 				break;
 			case "shield_of_arrav":
-				requireQuestStarted(client, Quest.SHIELD_OF_ARRAV, "Shield of Arrav started", missing);
+				requireQuestStarted(client, Quest.SHIELD_OF_ARRAV, missing);
 				break;
 			default:
 				break;
+		}
+		if (accessQuest != null)
+			requireQuestFinished(client, missing, accessQuest);
+		if (gwdSkill != null)
+		{
+			checkGwdCommon(client, missing, gwdSkill == Skill.RANGED || gwdSkill == Skill.HITPOINTS);
+			requireSkill(client, gwdSkill, 70, missing);
 		}
 		return missing;
 	}
@@ -778,41 +788,38 @@ final class LfgRequirements
 
 	private static void checkGwdCommon(Client client, List<String> missing, boolean includeStrOrAgi)
 	{
-		boolean trollAccess = Quest.TROLL_STRONGHOLD.getState(client) == QuestState.FINISHED
+		boolean access = Quest.TROLL_STRONGHOLD.getState(client) == QuestState.FINISHED
 			|| client.getVarpValue(VarPlayerID.TROLL_QUEST) >= 30;
-		boolean easyCa = client.getVarbitValue(VarbitID.CA_TIER_STATUS_EASY) >= 1
-			|| client.getVarbitValue(VarbitID.CA_TIER_STATUS_MEDIUM) >= 1
-			|| client.getVarbitValue(VarbitID.CA_TIER_STATUS_HARD) >= 1
-			|| client.getVarbitValue(VarbitID.CA_TIER_STATUS_ELITE) >= 1
-			|| client.getVarbitValue(VarbitID.CA_TIER_STATUS_MASTER) >= 1
-			|| client.getVarbitValue(VarbitID.CA_TIER_STATUS_GRANDMASTER) >= 1;
-		if (!trollAccess && !easyCa)
+		if (!access)
+			for (int tier : COMBAT_ACHIEVEMENT_TIERS)
+				if (client.getVarbitValue(tier) >= 1)
+				{
+					access = true;
+					break;
+				}
+		if (!access)
 			missing.add("Troll Stronghold (Partial Completion) or Easy Combat Achievements");
-		if (includeStrOrAgi)
-		{
-			int str = client.getRealSkillLevel(Skill.STRENGTH);
-			int agi = client.getRealSkillLevel(Skill.AGILITY);
-			if (str < 60 && agi < 60)
-				missing.add("60 Strength or 60 Agility");
-		}
+		if (includeStrOrAgi && client.getRealSkillLevel(Skill.STRENGTH) < 60 && client.getRealSkillLevel(Skill.AGILITY) < 60)
+			missing.add("60 Strength or 60 Agility");
 	}
 
-	private static void requireQuestFinished(Client client, Quest quest, String label, List<String> missing)
+	private static void requireQuestFinished(Client client, List<String> missing, Quest... quests)
 	{
-		if (quest.getState(client) != QuestState.FINISHED)
-			missing.add(label);
+		for (Quest quest : quests)
+			if (quest.getState(client) != QuestState.FINISHED)
+				missing.add(quest.getName() + " completed");
 	}
 
-	private static void requireQuestStarted(Client client, Quest quest, String label, List<String> missing)
+	private static void requireQuestStarted(Client client, Quest quest, List<String> missing)
 	{
 		if (quest.getState(client) == QuestState.NOT_STARTED)
-			missing.add(label);
+			missing.add(quest.getName() + " started");
 	}
 
-	private static void requireSkill(Client client, Skill skill, int minLevel, String label, List<String> missing)
+	private static void requireSkill(Client client, Skill skill, int minLevel, List<String> missing)
 	{
 		if (client.getRealSkillLevel(skill) < minLevel)
-			missing.add(label);
+			missing.add(minLevel + " " + skill.getName());
 	}
 }
 
@@ -856,7 +863,6 @@ final class EmpirePartyClient
 		final String name, text;
 		final boolean mine;
 
-
 	}
 
 	@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
@@ -865,7 +871,6 @@ final class EmpirePartyClient
 		final long id;
 		final String contact, name, text;
 		final boolean mine;
-
 
 	}
 
@@ -886,11 +891,38 @@ final class EmpirePartyClient
 		{
 			this.code = code;
 			this.activity = nullToEmpty(activity);
-			this.members = Collections.unmodifiableList(members);
-			this.invites = Collections.unmodifiableList(invites);
-			this.joinRequests = Collections.unmodifiableList(joinRequests);
-			this.messages = Collections.unmodifiableList(messages);
+			this.members = unmodifiableList(members);
+			this.invites = unmodifiableList(invites);
+			this.joinRequests = unmodifiableList(joinRequests);
+			this.messages = unmodifiableList(messages);
 			this.signature = signature;
+		}
+
+		/** Chat and live values must not cause a full Swing layout rebuild. */
+		boolean sameLayout(Snapshot other)
+		{
+			return other != null && code.equals(other.code) && activity.equals(other.activity) &&
+				samePeople(members, other.members, true) && samePeople(invites, other.invites, false) &&
+				samePeople(joinRequests, other.joinRequests, false);
+		}
+
+		private static boolean samePeople(List<Person> first, List<Person> second, boolean activeMembers)
+		{
+			if (first.size() != second.size())
+				return false;
+			for (int i = 0; i < first.size(); i++)
+			{
+				Person a = first.get(i), b = second.get(i);
+				if (!a.id.equals(b.id) || !a.name.equals(b.name) || !a.chapter.equals(b.chapter) ||
+					!a.activity.equals(b.activity) || a.mine != b.mine || a.leader != b.leader ||
+					(!activeMembers && (a.memberCount != b.memberCount || a.combat != b.combat || !a.skills.equals(b.skills))) ||
+					!a.requirementWarning.equals(b.requirementWarning) ||
+					(a.state.size() == 0) != (b.state.size() == 0) ||
+					!JsonFields.objectOrEmpty(a.state, "skills").keySet().equals(
+						JsonFields.objectOrEmpty(b.state, "skills").keySet()))
+					return false;
+			}
+			return true;
 		}
 
 		boolean inParty() { return !code.isEmpty(); }
@@ -917,8 +949,7 @@ final class EmpirePartyClient
 						 JsonObject state, Map<String, Integer> skillsPayload, int combatLevel,
 						 String requirementWarning) throws IOException
 	{
-		var form = new JsonObject();
-		form.addProperty("action", action);
+		var form = JsonFields.actionPayload(action);
 		LfgClient.addIdentity(form, rsn, key);
 		switch (action)
 		{
@@ -928,11 +959,9 @@ final class EmpirePartyClient
 				form.addProperty("party", value);
 				if (combatLevel > 0) form.addProperty("combat", combatLevel);
 				addSkills(form, skillsPayload);
-				if (requirementWarning != null && !requirementWarning.trim().isEmpty())
-				{
-					String trimmed = requirementWarning.trim();
+				String trimmed = nullToEmpty(requirementWarning).trim();
+				if (!trimmed.isEmpty())
 					form.addProperty("requirement_warning", trimmed.length() > 300 ? trimmed.substring(0, 300) : trimmed);
-				}
 				break;
 			case "accept_request": case "decline_request":
 				form.addProperty("request", value);
@@ -953,6 +982,24 @@ final class EmpirePartyClient
 		return parse(LfgClient.postEnvelope("party_request", form, http));
 	}
 
+	private static List<Person> pendingPeople(JsonArray rows, boolean request) throws IOException
+	{
+		List<Person> people = new ArrayList<>();
+		for (JsonElement row : rows)
+		{
+			JsonObject person = row.getAsJsonObject();
+			String activity = optionalString(person, "activity");
+			int memberCount = request ? 0 : JsonFields.optionalInt(person, "member_count", 1);
+			int combat = request ? JsonFields.optionalInt(person, "combat", 0) : 0;
+			Map<String, Integer> skills = JsonFields.intMap(person, "skills");
+			String warning = request ? optionalString(person, "requirement_warning") : "";
+			if (warning.length() > 300) warning = warning.substring(0, 300);
+			people.add(new Person(id(person, "id"), name(person), false, false, "",
+				activity, memberCount, combat, skills, warning));
+		}
+		return people;
+	}
+
 	static Snapshot parse(JsonObject root) throws IOException
 	{
 		try
@@ -961,23 +1008,22 @@ final class EmpirePartyClient
 			String activity = "";
 			List<String> chat = new ArrayList<>();
 			List<ChatLine> chatLines = new ArrayList<>();
-			List<Person> members = new ArrayList<>(), invites = new ArrayList<>(), joinRequests = new ArrayList<>();
+			List<Person> members = new ArrayList<>();
 			List<Message> messages = new ArrayList<>();
 			JsonElement p = root.get("party");
 			if (p != null && !p.isJsonNull())
 			{
 				JsonObject party = p.getAsJsonObject();
-				code = party.get("code").getAsString();
+				code = requiredString(party, "code");
 				if (!code.matches("[1-9][0-9]{4}")) throw new IOException("Invalid party code");
-				if (party.has("activity") && !party.get("activity").isJsonNull())
-					activity = party.get("activity").getAsString();
+				activity = optionalString(party, "activity");
 				JsonArray rows = party.getAsJsonArray("members");
 				rejectIf(rows.size() > 12, "Invalid party size");
 				for (JsonElement row : rows)
 				{
 					JsonObject m = row.getAsJsonObject();
-					String chap = JsonFields.optionalString(m, "chapter", "Guest");
-					var person = new Person(id(m, "id"), name(m), m.get("mine").getAsBoolean(), m.get("leader").getAsBoolean(), chap, "", 0, 0, Collections.emptyMap(), "");
+					String chap = optionalString(m, "chapter", "Guest");
+					var person = new Person(id(m, "id"), name(m), requiredBoolean(m, "mine"), requiredBoolean(m, "leader"), chap, "", 0, 0, Collections.emptyMap(), "");
 					if (m.has("state")) person.state = m.getAsJsonObject("state");
 					members.add(person);
 				}
@@ -987,8 +1033,8 @@ final class EmpirePartyClient
 					{
 						JsonObject m = line.getAsJsonObject();
 						String senderName = name(m);
-						String text = m.get("text").getAsString();
-						long cid = m.has("id") ? m.get("id").getAsLong() : 0L;
+						String text = requiredString(m, "text");
+						long cid = m.has("id") ? requiredLong(m, "id") : 0L;
 						boolean mine = JsonFields.flag(m, "mine");
 						chat.add(senderName + ": " + text);
 						chatLines.add(new ChatLine(cid, senderName, text, mine));
@@ -998,42 +1044,15 @@ final class EmpirePartyClient
 			JsonArray invitationRows = root.getAsJsonArray("invites");
 			JsonArray messageRows = root.getAsJsonArray("messages");
 			rejectIf(invitationRows.size() > 30 || messageRows.size() > 50, "Party response too large");
-			for (JsonElement row : invitationRows)
-			{
-				JsonObject i = row.getAsJsonObject();
-				String act = JsonFields.optionalString(i, "activity", "");
-				int memberCount = JsonFields.optionalInt(i, "member_count", 1);
-				Map<String, Integer> invSkills = new LinkedHashMap<>();
-				if (i.has("skills") && i.get("skills").isJsonObject())
-				{
-					for (Map.Entry<String, JsonElement> e : i.getAsJsonObject("skills").entrySet())
-						invSkills.put(e.getKey(), e.getValue().getAsInt());
-				}
-				invites.add(new Person(id(i, "id"), name(i), false, false, "", act, memberCount, 0, invSkills, ""));
-			}
-			JsonArray reqRows = root.has("join_requests") && root.get("join_requests").isJsonArray()
-				? root.getAsJsonArray("join_requests") : new JsonArray();
-			for (JsonElement row : reqRows)
-			{
-				JsonObject r = row.getAsJsonObject();
-				String act = JsonFields.optionalString(r, "activity", "");
-				int cb = JsonFields.optionalInt(r, "combat", 0);
-				Map<String, Integer> reqSkills = new LinkedHashMap<>();
-				if (r.has("skills") && r.get("skills").isJsonObject())
-				{
-					for (Map.Entry<String, JsonElement> e : r.getAsJsonObject("skills").entrySet())
-						reqSkills.put(e.getKey(), e.getValue().getAsInt());
-				}
-				String reqWarn = JsonFields.optionalString(r, "requirement_warning", "");
-				if (reqWarn.length() > 300) reqWarn = reqWarn.substring(0, 300);
-				joinRequests.add(new Person(id(r, "id"), name(r), false, false, "", act, 0, cb, reqSkills, reqWarn));
-			}
+			List<Person> invites = pendingPeople(invitationRows, false);
+			JsonArray reqRows = JsonFields.arrayOrEmpty(root, "join_requests");
+			List<Person> joinRequests = pendingPeople(reqRows, true);
 			for (JsonElement row : messageRows)
 			{
 				JsonObject m = row.getAsJsonObject();
-				String text = m.get("text").getAsString();
+				String text = requiredString(m, "text");
 				rejectIf(text.length() > 600, "Invalid message");
-				messages.add(new Message(m.get("id").getAsLong(), id(m, "contact"), name(m), text, m.get("mine").getAsBoolean()));
+				messages.add(new Message(requiredLong(m, "id"), id(m, "contact"), name(m), text, requiredBoolean(m, "mine")));
 			}
 			var partySigObj = new JsonObject();
 			if (p != null && !p.isJsonNull()) partySigObj.add("party", p);
@@ -1043,7 +1062,7 @@ final class EmpirePartyClient
 			snap.chat = chat;
 			snap.chatLines = chatLines;
 			if (root.has("counts")) snap.counts = root.getAsJsonObject("counts");
-			if (root.has("joined")) for (JsonElement id : root.getAsJsonArray("joined")) snap.joined.add(id.getAsString());
+			if (root.has("joined")) snap.joined = JsonFields.stringSetIfAbsent(root, "joined");
 			return snap;
 		}
 		catch (RuntimeException e)
@@ -1055,13 +1074,13 @@ final class EmpirePartyClient
 	static String id(JsonObject o, String field) throws IOException
 	{
 		String value = o.get(field).getAsString();
-		if (!value.matches("[0-9a-f]{32}")) throw new IOException("Invalid party contact");
+		if (!ValidationChecks.hex32(value)) throw new IOException("Invalid party contact");
 		return value;
 	}
 
 	static String name(JsonObject o) throws IOException
 	{
-		String value = o.get("name").getAsString();
+		String value = requiredString(o, "name");
 		rejectIf(BanRegistry.validName(value) == null, "Invalid member name");
 		return value;
 	}
@@ -1121,7 +1140,6 @@ enum PartyPrayer
 	{
 		this(level, normalSprite, disabledSprite, 0, -1, 0);
 	}
-
 
 	int sprite(boolean usable)
 	{

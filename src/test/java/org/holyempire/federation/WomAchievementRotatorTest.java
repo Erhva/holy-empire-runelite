@@ -20,9 +20,10 @@ import java.util.Random;
 import java.util.Set;
 import javax.swing.JLabel;
 import javax.swing.JTextPane;
-import javax.swing.text.StyleConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.text.StyleConstants;
 import org.junit.Test;
+
 import static org.junit.Assert.*;
 
 /** UI carousel draws all 24h achievements fairly without network calls. */
@@ -372,4 +373,34 @@ public class WomAchievementRotatorTest
 			panel[0].stopPrivateCacheTimer();
 		}
 	}
+	@Test public void achievementLabelsKeepTheirStylesWithSingleItemRefresh() throws Exception
+	{
+		WomAchievementRotator rotator = new WomAchievementRotator(new Random(2));
+		List<WomAchievementsClient.Achievement> items = examples(3);
+		SwingUtilities.invokeAndWait(() -> {
+			rotator.setAchievements(items);
+			WomAchievementsClient.Achievement current = rotator.current();
+			rotator.setAchievements(List.of(current));
+			rotator.advance();
+			assertSame(current, rotator.current());
+			String[] names = {"Player", "Chapter", "Footer"};
+			java.awt.Color[] colors = {EmpireTheme.GOLD, EmpireTheme.BLUE, EmpireTheme.MUTED};
+			int[] sizes = {18, 16, 12};
+			int[] heights = {26, 23, 17};
+			for (int j = 0; j < names.length; j++)
+			{
+				JLabel label = (JLabel)find(rotator, "holyEmpireWomAchievement" + names[j]);
+				assertEquals(colors[j], label.getForeground());
+				assertEquals(sizes[j], label.getFont().getSize());
+				assertEquals(heights[j], label.getMaximumSize().height);
+				assertEquals(javax.swing.SwingConstants.CENTER, label.getHorizontalAlignment());
+			}
+			rotator.setAchievements(Collections.emptyList());
+			assertNull(rotator.current());
+			assertEquals("No recently tracked WOM achievements.",
+				((JTextPane)find(rotator, "holyEmpireWomAchievementDescription")).getText());
+			rotator.stopAnimation();
+		});
+	}
+
 }

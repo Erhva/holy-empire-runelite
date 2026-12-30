@@ -9,6 +9,7 @@ package org.holyempire.federation;
 
 import java.util.List;
 import org.junit.Test;
+
 import static org.junit.Assert.*;
 
 public class FederationBanResyncReminderTest
@@ -130,5 +131,29 @@ public class FederationBanResyncReminderTest
 		assertFalse(watch.observe(empty));
 		assertFalse(watch.observe(before));
 		assertFalse(watch.observe(before));
+	}
+
+	@Test public void compiledModerationPatternMatchesPreviousRulesAtBoundaries()
+	{
+		String[] fragments = {
+			"was banned from the clan", "has been unbanned from your clan",
+			"you have kicked a member", "you have expelled\nfrom the clan",
+			"added to clan list", "removed from\nban list",
+			"clan list unbanned", "ban list has been removed",
+			"was banned from the clanmate", "not a moderation message", "was kicked from clan",
+			"unbanned outside the clan", "you have banned somebody"
+		};
+		for (String before : new String[] {"", "a", "!", "Player ", "\n", "é"})
+			for (String text : fragments)
+				for (String after : new String[] {"", "x", ".", "\n", " another member", "9"})
+				{
+					String message = before + text + after;
+					String legacy = message.toLowerCase(java.util.Locale.ROOT).trim();
+					boolean expected = legacy.matches("(?s).*\\b(?:has been|was)\\s+(?:banned|unbanned|kicked|expelled)\\s+from\\s+(?:the |your )?clan\\b.*")
+						|| legacy.matches("(?s).*\\byou have\\s+(?:banned|unbanned|kicked|expelled)\\b.*\\b(?:clan|member)\\b.*")
+						|| legacy.matches("(?s).*\\b(?:added|removed)\\b.*\\b(?:clan|ban)\\s+list\\b.*")
+						|| legacy.matches("(?s).*\\b(?:clan|ban)\\s+list\\b.*\\b(?:added|removed|unbanned)\\b.*");
+					assertEquals(message, expected, BanResyncReminder.confirmedClanModeration(message));
+				}
 	}
 }

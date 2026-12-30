@@ -25,6 +25,7 @@ import org.junit.After;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+
 import static org.junit.Assert.*;
 
 /** Chapter images can change with CDN data without arbitrary URLs or repeated downloads. */
@@ -217,4 +218,37 @@ public class RemoteChapterImagesTest
 			assertTrue(expected.getMessage().contains("dimensions"));
 		}
 	}
+	@Test public void sharedArtworkIsFetchedOnlyOnceAcrossDirectoryRefresh() throws Exception
+	{
+		byte[] png = bundled("holy-empire");
+		String sha = digest(png);
+		startServer(png, "image/png", 200);
+		JsonArray records = ChapterDirectory.legacy().toJson();
+		records.get(0).getAsJsonObject().addProperty("icon_sha256", sha);
+		records.get(1).getAsJsonObject().addProperty("icon_sha256", sha);
+		ChapterDirectory shared = ChapterDirectory.parse(records, 16);
+		RemoteChapterImages images = new RemoteChapterImages(testHttp(), cache());
+		images.useDirectory(shared);
+		assertTrue(images.loadMissing());
+		Icon verified = images.iconForHash(sha);
+		assertNotNull(verified);
+		images.useDirectory(shared);
+		assertFalse(images.loadMissing());
+		assertSame(verified, images.iconForHash(sha));
+		assertEquals(1, requests.get());
+	}
+
+	@Test public void matchingDigestCannotPersistAnUndecodablePng() throws Exception
+	{
+		byte[] truncated = java.util.Arrays.copyOf(bundled("holy-empire"), 33);
+		String sha = digest(truncated);
+		startServer(truncated, "image/png", 200);
+		RemoteChapterImages images = new RemoteChapterImages(testHttp(), cache());
+		images.useDirectory(directoryWithDigest(sha));
+		assertFalse(images.loadMissing());
+		assertNull(images.iconForHash(sha));
+		assertFalse(cache().joinSegment(sha + ".png").isFile());
+		assertEquals(1, requests.get());
+	}
+
 }

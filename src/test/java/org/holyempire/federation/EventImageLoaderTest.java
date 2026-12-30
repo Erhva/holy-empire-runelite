@@ -12,15 +12,18 @@ import java.io.ByteArrayOutputStream;
 import java.time.Instant;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.imageio.ImageIO;
 import javax.swing.ImageIcon;
+import javax.swing.SwingUtilities;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Protocol;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
 import org.junit.Test;
+
 import static org.junit.Assert.*;
 
 /** Regression tests for RuneLite Plugin Hub network-origin restrictions. */
@@ -94,4 +97,98 @@ public class EventImageLoaderTest
 			loader.close();
 		}
 	}
+	@Test public void concurrentRequestsShareFetchAndFailedResultCache() throws Exception
+	{
+		AtomicInteger calls = new AtomicInteger();
+		CountDownLatch started = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		OkHttpClient http = new OkHttpClient.Builder().addInterceptor(chain -> {
+			calls.incrementAndGet();
+			started.countDown();
+			try
+			{
+				if (!release.await(5, TimeUnit.SECONDS))
+					throw new java.io.IOException("Timed out waiting for second subscriber");
+			}
+			catch (InterruptedException ex)
+			{
+				Thread.currentThread().interrupt();
+				throw new java.io.IOException(ex);
+			}
+			return new Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+				.code(503).message("Unavailable").body(ResponseBody.create(MediaType.parse("text/plain"), "")).build();
+		}).build();
+		EventImageLoader loader = new EventImageLoader(http, () -> null);
+		try
+		{
+			DiscordEventsClient.Event event = publicEvent();
+			CountDownLatch finished = new CountDownLatch(2);
+			AtomicInteger nullOnEdt = new AtomicInteger();
+			java.util.function.Consumer<ImageIcon> listener = icon -> {
+				if (icon == null && SwingUtilities.isEventDispatchThread()) nullOnEdt.incrementAndGet();
+				finished.countDown();
+			};
+			loader.load(event, listener);
+			assertTrue(started.await(5, TimeUnit.SECONDS));
+			loader.load(event, listener);
+			release.countDown();
+			assertTrue(finished.await(5, TimeUnit.SECONDS));
+			assertEquals(2, nullOnEdt.get());
+			assertEquals(1, calls.get());
+			CountDownLatch cached = new CountDownLatch(1);
+			loader.load(event, icon -> {
+				if (icon == null && SwingUtilities.isEventDispatchThread()) nullOnEdt.incrementAndGet();
+				cached.countDown();
+			});
+			assertTrue(cached.await(5, TimeUnit.SECONDS));
+			assertEquals(3, nullOnEdt.get());
+			assertEquals("Negative cache should avoid redundant fetch", 1, calls.get());
+		}
+		finally
+		{
+			release.countDown();
+			loader.close();
+		}
+	}
+
+	@Test public void rejectedWorkerStillNotifiesSubscriberOnEdt() throws Exception
+	{
+		AtomicInteger calls = new AtomicInteger();
+		OkHttpClient http = new OkHttpClient.Builder().addInterceptor(chain -> {
+			calls.incrementAndGet();
+			throw new java.io.IOException("Unexpected fetch");
+		}).build();
+		EventImageLoader loader = new EventImageLoader(http, () -> null);
+		loader.close();
+		CountDownLatch finished = new CountDownLatch(1);
+		loader.load(publicEvent(), icon -> {
+			if (icon == null && SwingUtilities.isEventDispatchThread()) finished.countDown();
+		});
+		assertTrue(finished.await(5, TimeUnit.SECONDS));
+		assertEquals(0, calls.get());
+	}
+
+	private static DiscordEventsClient.Event publicEvent()
+	{
+		return new DiscordEventsClient.Event("empire", "", EVENT, "Test", "", "scheduled", "",
+			Instant.now(), Instant.now().plusSeconds(1800),
+			"https://discord.com/events/123456789012345678/" + EVENT,
+			"https://roster.holyempireosrs.cc/v2/event-images/" + EVENT + "/" + HASH + ".png", 0, 0, 0, "");
+	}
+
+	@Test public void sharedMemoryDecoderEnforcesBothDimensionAndPixelLimits() throws Exception
+	{
+		BufferedImage source = new BufferedImage(3, 4, BufferedImage.TYPE_INT_ARGB);
+		source.setRGB(1, 2, 0xff123456);
+		ByteArrayOutputStream data = new ByteArrayOutputStream();
+		assertTrue(ImageIO.write(source, "png", data));
+		byte[] png = data.toByteArray();
+		assertNull(EmpireAssets.readBoundedImage(png, 3, 12));
+		assertNull(EmpireAssets.readBoundedImage(png, 4, 11));
+		BufferedImage decoded = EmpireAssets.readBoundedImage(png, 4, 12);
+		assertNotNull(decoded);
+		assertEquals(source.getRGB(1, 2), decoded.getRGB(1, 2));
+		assertNull(EmpireAssets.readBoundedImage(new byte[] {1, 2, 3}, 4, 12));
+	}
+
 }

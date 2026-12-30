@@ -8,6 +8,7 @@ package org.holyempire.federation;
 import com.google.gson.JsonObject;
 import java.nio.charset.StandardCharsets;
 import org.junit.Test;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
@@ -36,4 +37,25 @@ public class JsonFieldsTest
 		assertFalse(JsonFields.flag(json, "missing"));
 		assertThrows(RuntimeException.class, () -> JsonFields.parseObject("[]"));
 	}
+
+	@Test public void checkedObjectParsePreservesContextAndUnderlyingFailure() throws Exception
+	{
+		assertEquals(1, JsonFields.parseObjectChecked("{\"ok\":1}".getBytes(StandardCharsets.UTF_8),
+			"Bad response").get("ok").getAsInt());
+		java.io.IOException error = assertThrows(java.io.IOException.class,
+			() -> JsonFields.parseObjectChecked("[]".getBytes(StandardCharsets.UTF_8), "Bad response"));
+		assertEquals("Bad response", error.getMessage());
+		assertTrue(error.getCause() instanceof RuntimeException);
+	}
+
+	@Test public void boundedPrefixReadsOneExtraByteFromUnknownLengthBody() throws Exception
+	{
+		okio.Buffer source = new okio.Buffer().writeUtf8("abcdefgh");
+		try (okhttp3.ResponseBody body = okhttp3.ResponseBody.create(null, -1, source))
+		{
+			assertEquals("abcd", new String(BoundedHttp.readPrefix(body, 3), StandardCharsets.UTF_8));
+			assertEquals(4L, source.size());
+		}
+	}
+
 }

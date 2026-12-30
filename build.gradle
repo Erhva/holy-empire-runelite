@@ -17,6 +17,12 @@ tasks.withType(JavaCompile).configureEach {
  options.release = 11
 }
 
+// Release artifacts keep source names and stack-trace line numbers.
+// Set -PholyempireFullDebug for local-variable debugging in a development build.
+tasks.named('compileJava') {
+ options.debugOptions.debugLevel = providers.gradleProperty('holyempireFullDebug').isPresent() ? 'source,lines,vars' : 'source,lines'
+}
+
 
 
 tasks.named('test') {

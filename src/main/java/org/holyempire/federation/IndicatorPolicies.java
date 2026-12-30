@@ -10,7 +10,6 @@ import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.text.Normalizer;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -20,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.StringJoiner;
 import java.util.WeakHashMap;
 import java.util.function.Function;
 import java.util.regex.Matcher;
@@ -81,14 +81,50 @@ import static org.holyempire.federation.WomDirectoryClient.normalize;
 /** Deterministic per-chapter indicator colors; older blue settings remain the fallback. */
 final class ChapterIndicatorColors
 {
+	@RequiredArgsConstructor
+	private static final class Appearance
+	{
+		final Function<FederationConfig, Color> color;
+		final Function<FederationConfig, String> tag;
+	}
+
+	private static final Map<String, Appearance> APPEARANCES = Map.ofEntries(
+		appearance("Holy Empire", FederationConfig::dotColorHolyEmpire, FederationConfig::tagNameHolyEmpire),
+		appearance("World 465", FederationConfig::dotColorWorld465, FederationConfig::tagNameWorld465),
+		appearance("House of 465", FederationConfig::dotColorHouseOf465, FederationConfig::tagNameHouseOf465),
+		appearance("Holy Guard", FederationConfig::dotColorHolyGuard, FederationConfig::tagNameHolyGuard),
+		appearance("Holy Kingdom", FederationConfig::dotColorHolyKingdom, FederationConfig::tagNameHolyKingdom),
+		appearance("Sacred Order", FederationConfig::dotColorSacredOrder, FederationConfig::tagNameSacredOrder),
+		appearance("Holy Heart", FederationConfig::dotColorHolyHeart, FederationConfig::tagNameHolyHeart),
+		appearance("Six Shooters", FederationConfig::dotColorSixShooters, FederationConfig::tagNameSixShooters),
+		appearance("Cadia", FederationConfig::dotColorCadia, FederationConfig::tagNameCadia),
+		appearance("Holy Cow", FederationConfig::dotColorHolyCow, FederationConfig::tagNameHolyCow),
+		appearance("Holy Soul", FederationConfig::dotColorHolySoul, FederationConfig::tagNameHolySoul),
+		appearance("Holy Calf", FederationConfig::dotColorHolyCalf, FederationConfig::tagNameHolyCalf),
+		appearance("Holy Lights", FederationConfig::dotColorHolyLights, FederationConfig::tagNameHolyLights),
+		appearance("Holy Smokes", FederationConfig::dotColorHolySmokes, FederationConfig::tagNameHolySmokes),
+		appearance("Sacred Blade", FederationConfig::dotColorSacredBlade, FederationConfig::tagNameSacredBlade),
+		appearance("Ultramarines", FederationConfig::dotColorUltramarines, FederationConfig::tagNameUltramarines),
+		appearance("Holy Chaos", FederationConfig::dotColorHolyChaos, FederationConfig::tagNameHolyChaos),
+		appearance("Holy Mafia", FederationConfig::dotColorHolyMafia, FederationConfig::tagNameHolyMafia)
+	);
+
+	private static Map.Entry<String, Appearance> appearance(String chapter,
+		Function<FederationConfig, Color> color, Function<FederationConfig, String> tag)
+	{
+		return Map.entry(chapter, new Appearance(color, tag));
+	}
+
 	private ChapterIndicatorColors()
 	{
 	}
 
 	static String primaryChapter(List<String> clans)
 	{
-		if (clans == null)
+		if (clans == null || clans.isEmpty())
 			return null;
+		if (clans.size() == 1)
+			return isNullOrEmpty(clans.get(0)) ? null : clans.get(0);
 		for (ChapterCatalog.Chapter chapter : ChapterCatalog.ORDERED)
 		{
 			if (clans.contains(chapter.name))
@@ -107,49 +143,14 @@ final class ChapterIndicatorColors
 		if (!config.useChapterDotColors())
 			return config.memberColor();
 		String chapter = primaryChapter(clans);
-		if (chapter == null)
-			return config.memberColor();
-		switch (chapter)
-		{
-		case "Holy Empire":
-			return config.dotColorHolyEmpire();
-		case "World 465":
-			return config.dotColorWorld465();
-		case "House of 465":
-			return config.dotColorHouseOf465();
-		case "Holy Guard":
-			return config.dotColorHolyGuard();
-		case "Holy Kingdom":
-			return config.dotColorHolyKingdom();
-		case "Sacred Order":
-			return config.dotColorSacredOrder();
-		case "Holy Heart":
-			return config.dotColorHolyHeart();
-		case "Six Shooters":
-			return config.dotColorSixShooters();
-		case "Cadia":
-			return config.dotColorCadia();
-		case "Holy Cow":
-			return config.dotColorHolyCow();
-		case "Holy Soul":
-			return config.dotColorHolySoul();
-		case "Holy Calf":
-			return config.dotColorHolyCalf();
-		case "Holy Lights":
-			return config.dotColorHolyLights();
-		case "Holy Smokes":
-			return config.dotColorHolySmokes();
-		case "Sacred Blade":
-			return config.dotColorSacredBlade();
-		case "Ultramarines":
-			return config.dotColorUltramarines();
-		case "Holy Chaos":
-			return config.dotColorHolyChaos();
-		case "Holy Mafia":
-			return config.dotColorHolyMafia();
-		default:
-			return config.memberColor();
-		}
+		Appearance appearance = chapter == null ? null : APPEARANCES.get(chapter);
+		return appearance == null ? config.memberColor() : appearance.color.apply(config);
+	}
+
+	static String configuredTag(FederationConfig config, String chapter)
+	{
+		Appearance appearance = APPEARANCES.get(chapter);
+		return appearance == null ? chapter : ChapterTagNames.safe(appearance.tag.apply(config), chapter);
 	}
 
 	/** All enabled chapter indicators use the same configured color. */
@@ -177,84 +178,38 @@ final class ChapterIndicatorColors
  */
 final class ChapterTagNames
 {
+	private static final Pattern SPACES = Pattern.compile("\\s+");
+	private static final Pattern SAFE_TAG = Pattern.compile("[\\p{L}\\p{N}][\\p{L}\\p{N} ._'-]{0,23}");
+
 	private ChapterTagNames()
 	{
 	}
 
 	static String affiliation(FederationConfig config, List<String> chapters)
 	{
-		if (chapters == null || chapters.isEmpty())
+		if (chapters == null)
 			return "";
-		List<String> display = new ArrayList<>();
+		StringJoiner display = new StringJoiner(", ");
+		boolean customize = config != null && config.useChapterDotColors();
 		for (String chapter : chapters)
 		{
 			if (isNullOrEmpty(chapter))
 				continue;
-			display.add(config != null && config.useChapterDotColors() ? forChapter(config, chapter)
-																	   : chapter);
+			display.add(customize ? ChapterIndicatorColors.configuredTag(config, chapter) : chapter);
 		}
-		return String.join(", ", display);
+		return display.toString();
 	}
 
 	static String safe(String configured, String defaultName)
 	{
-		if (configured == null)
+		if (configured == null || configured.codePoints().anyMatch(Character::isISOControl))
 			return defaultName;
-		if (configured.codePoints().anyMatch(Character::isISOControl))
-			return defaultName;
-		String trimmed = configured.trim().replaceAll("\\s+", " ");
+		String trimmed = SPACES.matcher(configured.trim()).replaceAll(" ");
 		// Disallow markup/control delimiters and excessively long menu text.
 		// A blank/invalid setting falls back to the real chapter name.
-		return trimmed.length() >= 1 && trimmed.length() <= 24 &&
-				trimmed.matches("[\\p{L}\\p{N}][\\p{L}\\p{N} ._'-]{0,23}")
-			? trimmed
-			: defaultName;
+		return trimmed.length() <= 24 && SAFE_TAG.matcher(trimmed).matches() ? trimmed : defaultName;
 	}
 
-	private static String forChapter(FederationConfig config, String chapter)
-	{
-		switch (chapter)
-		{
-		case "Holy Empire":
-			return safe(config.tagNameHolyEmpire(), chapter);
-		case "World 465":
-			return safe(config.tagNameWorld465(), chapter);
-		case "House of 465":
-			return safe(config.tagNameHouseOf465(), chapter);
-		case "Holy Guard":
-			return safe(config.tagNameHolyGuard(), chapter);
-		case "Holy Kingdom":
-			return safe(config.tagNameHolyKingdom(), chapter);
-		case "Sacred Order":
-			return safe(config.tagNameSacredOrder(), chapter);
-		case "Holy Heart":
-			return safe(config.tagNameHolyHeart(), chapter);
-		case "Six Shooters":
-			return safe(config.tagNameSixShooters(), chapter);
-		case "Cadia":
-			return safe(config.tagNameCadia(), chapter);
-		case "Holy Cow":
-			return safe(config.tagNameHolyCow(), chapter);
-		case "Holy Soul":
-			return safe(config.tagNameHolySoul(), chapter);
-		case "Holy Calf":
-			return safe(config.tagNameHolyCalf(), chapter);
-		case "Holy Lights":
-			return safe(config.tagNameHolyLights(), chapter);
-		case "Holy Smokes":
-			return safe(config.tagNameHolySmokes(), chapter);
-		case "Sacred Blade":
-			return safe(config.tagNameSacredBlade(), chapter);
-		case "Ultramarines":
-			return safe(config.tagNameUltramarines(), chapter);
-		case "Holy Chaos":
-			return safe(config.tagNameHolyChaos(), chapter);
-		case "Holy Mafia":
-			return safe(config.tagNameHolyMafia(), chapter);
-		default:
-			return chapter;
-		}
-	}
 }
 
 /*
@@ -271,6 +226,8 @@ final class ChapterTagNames
  */
 final class ChatMenuTags
 {
+	private static final Set<String> CHAT_PLAYER_ACTIONS = Set.of("Add friend", "Remove friend",
+		"Add ignore", "Remove ignore", "Message", "Reply", "Report", "Kick", "Ban", "Lookup");
 	private static final Pattern OUR_CHAPTER_SUFFIX =
 		Pattern.compile(" <col=[0-9a-fA-F]{6}>\\[([^<>\\]\\r\\n]{1,128})\\]</col>$");
 
@@ -287,42 +244,14 @@ final class ChatMenuTags
 		if (group != InterfaceID.CHATBOX && group != InterfaceID.PM_CHAT &&
 			group != InterfaceID.CHATCHANNEL_CURRENT)
 			return false;
-		return java.util.Arrays.asList("Add friend", "Remove friend",
-			"Add ignore", "Remove ignore", "Message", "Reply",
-			"Report", "Kick", "Ban", "Lookup").contains(option);
+		return option != null && CHAT_PLAYER_ACTIONS.contains(option);
 	}
 
 	static boolean isChatPlayerMenu(MenuAction action, int packedWidget, String option)
 	{
-		if (action != MenuAction.CC_OP && action != MenuAction.CC_OP_LOW_PRIORITY)
-			return false;
-		int group = WidgetUtil.componentToInterface(packedWidget);
-		if (group != InterfaceID.CHATBOX && group != InterfaceID.PM_CHAT &&
-			group != InterfaceID.CHATCHANNEL_CURRENT)
-			return false;
-		if (option == null)
-			return false;
-		switch (option)
-		{
-		// Native social, moderation and messaging handlers can consume the
-		// menu target as the actual account name. Never add a chapter suffix
-		// or rank icon to these entries: it can corrupt "Add friend" and
-		// other original RuneScape actions.
-		case "Add friend":
-		case "Remove friend":
-		case "Add ignore":
-		case "Remove ignore":
-		case "Message":
-		case "Reply":
-		case "Report":
-		case "Kick":
-		case "Ban":
-			return false;
-		case "Lookup":
-			return true;
-		default:
-			return false;
-		}
+		// Social, messaging, and moderation actions can consume the target as
+		// the account name. Only Lookup can safely receive a decorated target.
+		return "Lookup".equals(option) && isChatPlayerIdentityAction(action, packedWidget, option);
 	}
 
 	/**
@@ -336,17 +265,17 @@ final class ChatMenuTags
 	{
 		if (target == null || target.length() > 280 || roster == null || roster.isEmpty())
 			return null;
-		String key = WomDirectoryClient.normalize(Text.removeTags(target));
+		String key = normalize(Text.removeTags(target));
 		if (member(key, roster))
 			return key;
 		Matcher matcher = OUR_CHAPTER_SUFFIX.matcher(target);
 		if (!matcher.find())
 			return null;
 		String bare = target.substring(0, matcher.start());
-		key = WomDirectoryClient.normalize(Text.removeTags(bare));
+		key = normalize(Text.removeTags(bare));
 		if (!member(key, roster))
 			return null;
-		String expected = String.join(", ", roster.get(key)).replaceAll("[<>\\r\\n]", "");
+		String expected = MenuTags.canonical(roster.get(key));
 		Set<String> aliases = knownLabels == null ? null : knownLabels.get(expected);
 		return expected.equals(matcher.group(1)) ||
 				aliases != null && aliases.contains(matcher.group(1))
@@ -375,7 +304,6 @@ final class DotPriority
 	{
 	}
 
-
 	static boolean allowFederationDot(boolean isFriend, boolean friendsChat, boolean clanMember,
 									  int localTeam, int playerTeam,
 									  EmpireHighlightPriority selected)
@@ -398,6 +326,8 @@ final class DotPriority
 /** Read-only interoperability with the optional Guest Indicators plugin. */
 final class GuestIndicatorsCompatibility
 {
+	private static final GuestIndicatorsCompatibility INACTIVE =
+		new GuestIndicatorsCompatibility(false, false, false, false, false);
 	private final boolean active;
 	private final boolean ownGuests;
 	private final boolean guestMembers;
@@ -415,23 +345,15 @@ final class GuestIndicatorsCompatibility
 	static GuestIndicatorsCompatibility read(PluginManager manager, ConfigManager configs,
 											PlayerIndicatorsConfig indicators)
 	{
-		boolean running = false;
-		if (manager != null)
-		{
-			for (Plugin candidate : manager.getPlugins())
-			{
-				if ("Guest Indicators".equals(candidate.getName()) && manager.isPluginActive(candidate))
-				{
-					running = true;
-					break;
-				}
-			}
-		}
-		return new GuestIndicatorsCompatibility(running,
-			indicators.playerNamePosition() != PlayerNameLocation.DISABLED,
-			enabled(configs, "drawClanChatGuestNames"),
-			enabled(configs, "drawGuestClanChatMemberNames"),
-			enabled(configs, "drawGuestClanChatGuestNames"));
+		if (manager == null || indicators == null || indicators.playerNamePosition() == PlayerNameLocation.DISABLED)
+			return INACTIVE;
+		for (Plugin candidate : manager.getPlugins())
+			if ("Guest Indicators".equals(candidate.getName()) && manager.isPluginActive(candidate))
+				return new GuestIndicatorsCompatibility(true, true,
+					enabled(configs, "drawClanChatGuestNames"),
+					enabled(configs, "drawGuestClanChatMemberNames"),
+					enabled(configs, "drawGuestClanChatGuestNames"));
+		return INACTIVE;
 	}
 
 	private static boolean enabled(ConfigManager configs, String key)
@@ -519,28 +441,28 @@ final class MenuNameColor
 		int arrow = target.lastIndexOf(" -> ");
 		int start = arrow < 0 ? 0 : arrow + 4;
 		Matcher tags = PREFIX_TAG.matcher(target);
-		tags.region(start, target.length());
 		int offset = start;
 		var icons = new StringBuilder();
-		while (tags.find() && tags.start() == offset)
+		while (tags.region(offset, target.length()).lookingAt())
 		{
-			if (tags.group().startsWith("<img="))
-				icons.append(tags.group());
+			if (target.startsWith("<img=", offset))
+				icons.append(target, offset, tags.end());
 			offset = tags.end();
 		}
 
 		int end = offset + playerName.length();
-		if (end > target.length() ||
-			!WomDirectoryClient.normalize(target.substring(offset, end)).equals(WomDirectoryClient.normalize(playerName)) ||
+		if (end > target.length())
+			return target;
+		String name = target.substring(offset, end);
+		if (!normalize(name).equals(normalize(playerName)) ||
 			(end < target.length() && target.charAt(end) != '<' && !Character.isWhitespace(target.charAt(end)) &&
 				target.charAt(end) != '\u00a0'))
 			return target;
 
-		String name = target.substring(offset, end);
 		String rest = target.substring(end);
 		if (rest.startsWith("</col>"))
 			rest = rest.substring(6);
-		String hex = String.format(Locale.ROOT, "%06x", color.getRGB() & 0xffffff);
+		String hex = MenuTags.colorHex(color);
 		return target.substring(0, start) + icons + "<col=" + hex + ">" + name + "</col>" + rest;
 	}
 }
@@ -572,7 +494,7 @@ final class MenuRankIcons
 			return false;
 		Matcher tags = LEADING_TAG.matcher(text);
 		int offset = 0;
-		while (tags.find() && tags.start() == offset)
+		while (tags.region(offset, text.length()).lookingAt())
 		{
 			int index = parseIndex(tags.group(1));
 			if (index >= 0 && (owned == null || !owned.contains(index)))
@@ -602,36 +524,25 @@ final class MenuRankIcons
 			return null;
 		Matcher tags = LEADING_TAG.matcher(text);
 		int offset = 0;
+		boolean nativeRank = false;
 		var prefix = new StringBuilder();
-		while (tags.find() && tags.start() == offset)
+		while (tags.region(offset, text.length()).lookingAt())
 		{
-			// Keep other plugins' icons and formatting in their original order.
-			if (owned == null || !owned.contains(parseIndex(tags.group(1))))
-				prefix.append(tags.group());
+			int index = parseIndex(tags.group(1));
+			if (owned == null || !owned.contains(index))
+			{
+				prefix.append(text, offset, tags.end());
+				nativeRank |= index >= 0;
+			}
 			offset = tags.end();
 		}
-		String cleaned = prefix.append(text.substring(offset)).toString();
+		String cleaned = offset == 0 ? text : prefix.append(text, offset, text.length()).toString();
 		// Also clean up tags produced by earlier developer versions that embedded
 		// our icon within [Chapter]; the icon now belongs before the player name.
 		Matcher old = OLD_INSIDE_BRACKET.matcher(cleaned);
-		if (old.find())
-		{
-			int prior;
-			try
-			{
-				prior = Integer.parseInt(old.group(2));
-			}
-			catch (NumberFormatException e)
-			{
-				prior = -1;
-			}
-			if (owned != null && owned.contains(prior))
-			{
-				cleaned =
-					cleaned.substring(0, old.start()) + old.group(1) + cleaned.substring(old.end());
-			}
-		}
-		return enabled && iconIndex >= 0 && !hasNativeRankIcon(cleaned, owned)
+		if (owned != null && old.find() && owned.contains(parseIndex(old.group(2))))
+			cleaned = cleaned.substring(0, old.start()) + old.group(1) + cleaned.substring(old.end());
+		return enabled && iconIndex >= 0 && !nativeRank
 			? "<img=" + iconIndex + ">" + cleaned : cleaned;
 	}
 }
@@ -646,6 +557,20 @@ final class MenuRankIcons
 /** Render selected blue CC tags after Player Indicators preserves player-name styling. */
 final class MenuTags
 {
+	private static final Pattern SUFFIX =
+		Pattern.compile(" <col=[0-9a-fA-F]{6}>\\[(?:<img=[0-9]+> ?)?([^<>\\r\\n]{1,240})\\]</col>$");
+	private static final Pattern UNSAFE = Pattern.compile("[<>\\r\\n]");
+
+	static String canonical(List<String> clans)
+	{
+		return UNSAFE.matcher(String.join(", ", clans)).replaceAll("");
+	}
+
+	static String colorHex(Color color)
+	{
+		return Integer.toHexString(0x1000000 | (color.getRGB() & 0xffffff)).substring(1);
+	}
+
 	private MenuTags()
 	{
 	}
@@ -666,28 +591,25 @@ final class MenuTags
 	{
 		if (target == null || clans == null || clans.isEmpty())
 			return target;
-		String canonical = String.join(", ", clans).replaceAll("[<>\\r\\n]", "");
+		String canonical = canonical(clans);
 		String display = isNullOrEmpty(displayName) ? canonical : displayName;
 		if (canonical.isEmpty())
 			return target;
 		// Remove only a suffix known to have been produced by Holy Empire.
 		// Leave other plugins' colored brackets alone.
 		String clean = target;
-		Matcher suffix =
-			Pattern
-				.compile(
-					" <col=[0-9a-fA-F]{6}>\\[(?:<img=[0-9]+> ?)?([^<>\\r\\n]{1,240})\\]</col>$")
-				.matcher(target);
-		if (suffix.find() &&
-			(canonical.equals(suffix.group(1)) || display.equals(suffix.group(1)) ||
-			 knownNames != null && knownNames.contains(suffix.group(1))))
+		Matcher suffix = SUFFIX.matcher(target);
+		if (suffix.find())
 		{
-			clean = target.substring(0, suffix.start());
+			String previous = suffix.group(1);
+			if (canonical.equals(previous) || display.equals(previous) || knownNames != null && knownNames.contains(previous))
+				clean = target.substring(0, suffix.start());
 		}
-		clean = clean.replaceFirst(" \\[HE: " + Pattern.quote(canonical) + "\\]$", "");
+		if (clean.contains(" [HE: "))
+			clean = clean.replaceFirst(" \\[HE: " + Pattern.quote(canonical) + "\\]$", "");
 		if (!enabled || color == null)
 			return clean;
-		String hex = String.format(Locale.ROOT, "%06x", color.getRGB() & 0xffffff);
+		String hex = colorHex(color);
 		return clean + " <col=" + hex + ">[" + display + "]</col>";
 	}
 
@@ -798,14 +720,13 @@ final class NativeRankImages
 						 Function<ClanTitle, BufferedImage> iconReader)
 	{
 		Map<String, BufferedImage> images = new HashMap<>();
-		if (names == null || graphics == null || graphics.getKeys() == null)
+		int[] ids = names == null || graphics == null ? null : graphics.getKeys();
+		if (ids == null)
 			return new Snapshot(images, false);
-		Set<Integer> graphicIds = new HashSet<>();
 		Map<Integer, BufferedImage> byId = new HashMap<>();
-		boolean complete = graphics.getKeys().length > 0;
-		for (int id : graphics.getKeys())
+		boolean complete = ids.length > 0;
+		for (int id : ids)
 		{
-			graphicIds.add(id);
 			String name = names.getStringValue(id);
 			try
 			{
@@ -827,17 +748,16 @@ final class NativeRankImages
 		// Special native ranks may be named by ClanSettings rather than the
 		// title-name enum. Only use their validated IDs from the graphic enum.
 		for (ClanTitle title : specialTitles)
-		{
-			if (graphicIds.contains(title.getId()))
-				add(images, title.getName(), byId.get(title.getId()));
-		}
+			add(images, title.getName(), byId.get(title.getId()));
 		return new Snapshot(images, complete && !images.isEmpty());
 	}
 
 	private static void add(Map<String, BufferedImage> images, String name, BufferedImage image)
 	{
+		if (image == null)
+			return;
 		String key = key(name);
-		if (image != null && !key.isEmpty() && !"null".equals(key) && !"unranked".equals(key))
+		if (!key.isEmpty() && !"null".equals(key) && !"unranked".equals(key))
 			images.putIfAbsent(key, image);
 	}
 }
@@ -869,18 +789,19 @@ final class PartyIndicators
 	static PartyIndicators from(String account, EmpirePartyClient.Snapshot snapshot, long now)
 	{
 		String local = normalize(account);
-		if (local.isEmpty() || snapshot == null || !snapshot.inParty() ||
-			snapshot.members.stream().noneMatch(member -> member.mine &&
-				local.equals(normalize(member.name))))
+		if (local.isEmpty() || snapshot == null || !snapshot.inParty())
 			return EMPTY;
 		Set<String> names = new HashSet<>();
+		boolean own = false;
 		for (EmpirePartyClient.Person member : snapshot.members)
 		{
 			String name = normalize(member.name);
-			if (!name.isEmpty() && !member.mine && !local.equals(name))
+			if (member.mine)
+				own |= local.equals(name);
+			else if (!name.isEmpty() && !local.equals(name))
 				names.add(name);
 		}
-		return new PartyIndicators(local, names, now + EXPIRY_MS);
+		return own ? new PartyIndicators(local, names, now + EXPIRY_MS) : EMPTY;
 	}
 
 	boolean contains(String local, String player, long now)
@@ -1015,7 +936,6 @@ final class PlayerWarnings
 	{
 	}
 
-
 	static String append(String target, boolean banned, boolean enemy, Color enemyColor)
 	{
 		if (target == null)
@@ -1026,7 +946,7 @@ final class PlayerWarnings
 		if (enemy && !result.contains("[ENEMY CLAN]"))
 		{
 			Color color = enemyColor == null ? DEFAULT_ENEMY_COLOR : enemyColor;
-			String hex = String.format("%06x", color.getRGB() & 0xffffff);
+			String hex = MenuTags.colorHex(color);
 			result += " <col=" + hex + ">[ENEMY CLAN]</col>";
 		}
 		return result;
@@ -1085,6 +1005,7 @@ final class PvpPolicy
 final class RankDisplay
 {
 	static final Color GOLD = new Color(255, 215, 0);
+	private static final Color DEFAULT_RANK_COLOR = new Color(173, 188, 208);
 
 	private RankDisplay()
 	{
@@ -1092,7 +1013,7 @@ final class RankDisplay
 
 	static boolean isEmperor(String playerName)
 	{
-		return "not needed".equals(WomDirectoryClient.normalize(playerName));
+		return "not needed".equals(normalize(playerName));
 	}
 
 	static String title(ChapterMember member)
@@ -1108,7 +1029,7 @@ final class RankDisplay
 
 	static Color titleColor(ChapterMember member)
 	{
-		return isEmperor(member.name) ? GOLD : new Color(173, 188, 208);
+		return isEmperor(member.name) ? GOLD : DEFAULT_RANK_COLOR;
 	}
 }
 
@@ -1135,12 +1056,12 @@ final class SameChapterVisibility
 		{
 			if (chapter == null)
 				continue;
+			if (targetChapters.contains(chapter))
+				return true;
+			String key = normalize(chapter);
 			for (String target : targetChapters)
-			{
-				if (WomDirectoryClient.normalize(chapter).equals(
-						WomDirectoryClient.normalize(target)))
+				if (key.equals(normalize(target)))
 					return true;
-			}
 		}
 		return false;
 	}
@@ -1165,7 +1086,7 @@ final class SameChapterVisibility
 
 	static boolean showDot(boolean enabled, boolean sameChapter, boolean allowSame)
 	{
-		return enabled && (!sameChapter || allowSame);
+		return showOverhead(enabled, sameChapter, allowSame);
 	}
 }
 
@@ -1191,14 +1112,15 @@ final class HouseAdvertisementSorter
 		final boolean member;
 		final Widget nameWidget;
 
-
 	}
 
 	/** Stable partition: preserve the original ordering within each group. */
 	static <T> List<T> empireFirst(List<T> rows, java.util.function.Predicate<T> isMember)
 	{
-		List<T> result = new ArrayList<>(rows);
-		result.sort(Comparator.comparing(value -> !isMember.test(value)));
+		List<T> result = new ArrayList<>(rows.size()), others = new ArrayList<>();
+		for (T row : rows)
+			(isMember.test(row) ? result : others).add(row);
+		result.addAll(others);
 		return result;
 	}
 
@@ -1238,24 +1160,21 @@ final class HouseAdvertisementSorter
 		if (nameWidgets == null || arrowWidgets == null)
 			return;
 		List<Row> rows = new ArrayList<>();
-		Set<String> namesSeen = new HashSet<>();
-		Set<Integer> ysSeen = new HashSet<>();
+		Map<String, Row> byName = new HashMap<>();
+		Map<Integer, Row> byY = new HashMap<>();
 		for (Widget widget : nameWidgets)
 		{
 			if (widget == null || widget.isHidden() || widget.getOpacity() == 255)
 				continue;
-			String name = WomDirectoryClient.normalize(
+			String name = normalize(
 				HolyEmpireHouseAdvertisementOverlay.plainHostName(widget.getText()));
 			if (name.isEmpty())
 				continue;
 			int y = widget.getRelativeY();
-			if (!namesSeen.add(name) || !ysSeen.add(y))
-			{
+			Row row = new Row(name, y, HolyEmpireHouseAdvertisementOverlay.isNormalizedRosterHost(name, roster), widget);
+			if (byName.putIfAbsent(name, row) != null || byY.putIfAbsent(y, row) != null)
 				return; // Ambiguous list; do not modify native click targets.
-			}
-			rows.add(new Row(
-				name, y, HolyEmpireHouseAdvertisementOverlay.isRosterHost(widget.getText(), roster),
-				widget));
+			rows.add(row);
 		}
 		if (rows.size() < 2 || rows.size() > 75)
 			return;
@@ -1264,18 +1183,9 @@ final class HouseAdvertisementSorter
 		if (order.equals(rows))
 			return;
 
-		Map<Integer, Row> byY = new HashMap<>();
-		Map<String, Row> byName = new HashMap<>();
-		Map<Row, Integer> originalIndex = new HashMap<>();
 		Map<Row, Integer> targetIndex = new HashMap<>();
 		for (int i = 0; i < rows.size(); i++)
-		{
-			Row row = rows.get(i);
-			byY.put(row.y, row);
-			byName.put(row.name, row);
-			originalIndex.put(row, i);
 			targetIndex.put(order.get(i), i);
-		}
 
 		// Validate native Enter House click targets before touching ANY
 		// coordinates. Reordering only the names would mislead the player.
@@ -1312,10 +1222,10 @@ final class HouseAdvertisementSorter
 					newOriginalYs.put(cell, targetIndex.get(source) * cell.getHeight());
 			}
 		}
-		for (Row row : rows)
+		for (int oldIndex = 0; oldIndex < rows.size(); oldIndex++)
 		{
+			Row row = rows.get(oldIndex);
 			Widget arrow = buttonsByRow.get(row);
-			int oldIndex = originalIndex.get(row);
 			int newIndex = targetIndex.get(row);
 			int height = arrow.getHeight();
 			if (height < 1)
@@ -1325,23 +1235,17 @@ final class HouseAdvertisementSorter
 			int targetY = newIndex * height + (2 * newIndex + 1) * padding;
 			newOriginalYs.put(arrow, targetY);
 		}
-		if (!newOriginalYs.keySet().containsAll(
-				new java.util.HashSet<>(Arrays.asList(nameWidgets))))
-		{
-			// Hidden/padded native widgets can be unrelated to rows. Require
-			// every actual visible host row to have a planned position.
-			for (Row row : rows)
-			{
-				if (!newOriginalYs.containsKey(row.nameWidget))
-					return;
-			}
-		}
+		// Validate every visible host row, not unrelated hidden padding widgets.
+		for (Row row : rows)
+			if (!newOriginalYs.containsKey(row.nameWidget))
+				return;
 		for (Map.Entry<Widget, Integer> move : newOriginalYs.entrySet())
 		{
 			Widget widget = move.getKey();
-			if (widget.getOriginalY() != move.getValue())
+			int originalY = widget.getOriginalY();
+			if (originalY != move.getValue())
 			{
-				savedOriginalY.putIfAbsent(widget, widget.getOriginalY());
+				savedOriginalY.putIfAbsent(widget, originalY);
 				widget.setOriginalY(move.getValue());
 				widget.revalidate();
 			}

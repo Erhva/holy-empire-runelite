@@ -8,16 +8,12 @@ package org.holyempire.federation;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.LinkOption;
-import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.Formatter;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -25,6 +21,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.StringJoiner;
 import java.util.UUID;
 import java.util.stream.Stream;
 import lombok.AccessLevel;
@@ -36,8 +33,22 @@ import okhttp3.Response;
 import org.holyempire.federation.AttendanceTracker.Report;
 import org.holyempire.federation.ChapterEventsClient.MemberSession;
 
+import static java.util.Collections.emptyList;
+import static java.util.Collections.emptyMap;
+import static java.util.Collections.unmodifiableList;
+import static org.holyempire.federation.ChapterEventsClient.requireOrigin;
+import static org.holyempire.federation.JsonFields.requiredBoolean;
+import static org.holyempire.federation.JsonFields.requiredInt;
+import static org.holyempire.federation.JsonFields.requiredLong;
 import static org.holyempire.federation.JsonFields.requiredString;
+import static org.holyempire.federation.JsonFields.stringIfAbsent;
+import static org.holyempire.federation.ValidationChecks.attendanceId;
+import static org.holyempire.federation.ValidationChecks.canonicalUuid;
+import static org.holyempire.federation.ValidationChecks.manualAttendanceId;
+import static org.holyempire.federation.ValidationChecks.normalizedRsn;
 import static org.holyempire.federation.ValidationChecks.rejectIf;
+import static org.holyempire.federation.ValidationChecks.scheduledEventId;
+import static org.holyempire.federation.WomDirectoryClient.normalize;
 
 // Related package-private implementations share this compilation unit.
 // Each type retains its original class name and class-file identity.
@@ -70,7 +81,7 @@ final class AttendanceArchiveClient
 	{
 		if (report == null || capturedAt < report.startedAt)
 			throw new IllegalArgumentException("Invalid attendance checkpoint");
-		long ended = report.running ? Math.max(report.startedAt, capturedAt) : report.endedAt;
+		long ended = report.running ? capturedAt : report.endedAt;
 		return encodeAt(report, ended);
 	}
 
@@ -88,23 +99,23 @@ final class AttendanceArchiveClient
 		result.addProperty("ended_at", endedAt / 1000);
 		result.addProperty("range_tiles", AttendanceTracker.RADIUS_TILES);
 		result.addProperty("minimum_minutes", report.minimumMinutes);
-		var entries = new JsonArray();
+		var entries = new JsonArray(report.entries.size());
 		for (AttendanceTracker.Entry row : report.entries)
 		{
 			var data = new JsonObject();
 			data.addProperty("rsn", row.name);
 			data.addProperty("chapter", row.chapter);
-			var memberships = new JsonArray();
+			var memberships = new JsonArray(row.chapters.size());
 			for (String chapter : row.chapters)
 				memberships.add(chapter);
 			data.add("chapters", memberships);
 			data.addProperty("ticks", row.ticks);
 			data.addProperty("first_seen", row.firstSeen / 1000);
 			data.addProperty("last_seen", row.lastSeen / 1000);
-			var spans = new JsonArray();
+			var spans = new JsonArray(row.spans.size());
 			for (long[] range : row.spans)
 			{
-				var span = new JsonArray();
+				var span = new JsonArray(2);
 				span.add(range[0]);
 				span.add(range[1]);
 				spans.add(span);
@@ -116,16 +127,12 @@ final class AttendanceArchiveClient
 		return result;
 	}
 
+	@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 	static final class Confirmation
 	{
 		final String uuid;
 		final int number;
 
-		Confirmation(String uuid, int number)
-		{
-			this.uuid = uuid;
-			this.number = number;
-		}
 	}
 
 	static String save(Report report,
@@ -146,27 +153,25 @@ final class AttendanceArchiveClient
 											  MemberSession session,
 											  OkHttpClient http) throws IOException
 	{
-		rejectIf(body == null || session == null || !session.valid(session.chapter), "Verified Discord officer required to archive attendance");
+		rejectIf(body == null || !MemberSession.current(session), "Verified Discord officer required to archive attendance");
 		final String expectedId;
 		try
 		{
-			expectedId = body.get("report_id").getAsString();
-			if (!java.util.UUID.fromString(expectedId).toString().equals(expectedId))
+			expectedId = requiredString(body, "report_id");
+			if (!canonicalUuid(expectedId))
 				throw new IllegalArgumentException("UUID required");
 		}
 		catch (RuntimeException error)
 		{
 			throw new IOException("Invalid local attendance report identifier", error);
 		}
-		String origin = ChapterEventsClient.origin();
-		rejectIf(!ChapterEventsClient.acceptedChapterOrigin(origin), "A trusted Holy Empire attendance server is required");
-		byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
+		String origin = requireOrigin("A trusted Holy Empire attendance server is required");
+		byte[] bytes = JsonFields.utf8(body);
 		rejectIf(bytes.length > MAX_REQUEST, "Attendance report exceeds server limit");
-		OkHttpClient bounded = BoundedHttp.client(http, 5, 10);
 		Request request =
 			BoundedHttp.authorizedJsonPost(origin + PATH, session.token,
 			BoundedHttp.utf8JsonBody(bytes));
-		try (Response response = bounded.newCall(request).execute())
+		try (Response response = BoundedHttp.execute(http, 5, 10, request))
 		{
 			BoundedHttp.requireOk(response, "Attendance archive returned HTTP ", "");
 			byte[] raw = BoundedHttp.read(response.body(), 4096,
@@ -174,10 +179,10 @@ final class AttendanceArchiveClient
 			try
 			{
 				JsonObject reply = JsonFields.parseObject(raw);
-				rejectIf(!reply.get("saved").getAsBoolean() ||
-					!expectedId.equals(reply.get("report_id").getAsString()), "Attendance archive confirmation did not match");
-				int number = reply.get("number").getAsInt();
-				rejectIf(number < 1 || number > Integer.MAX_VALUE, "Invalid short attendance report number");
+				rejectIf(!requiredBoolean(reply, "saved") ||
+					!expectedId.equals(requiredString(reply, "report_id")), "Attendance archive confirmation did not match");
+				int number = requiredInt(reply, "number");
+				rejectIf(number < 1, "Invalid short attendance report number");
 				return new Confirmation(expectedId, number);
 			}
 			catch (RuntimeException error)
@@ -203,6 +208,7 @@ final class AttendanceCumulative
 {
 	private AttendanceCumulative() {}
 
+	@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 	static final class Member
 	{
 		final String name;
@@ -210,22 +216,14 @@ final class AttendanceCumulative
 		final long ticks;
 		final long lastSeenSeconds;
 
-		Member(String name, String chapter, long ticks, long lastSeenSeconds)
-		{
-			this.name=name;
-			this.chapter=chapter;
-			this.ticks=ticks;
-			this.lastSeenSeconds=lastSeenSeconds;
-		}
-
 		long seconds()
 		{
-			return ticks * AttendanceTracker.GAME_TICK_MILLIS / 1000L;
+			return AttendanceTracker.seconds(ticks);
 		}
 
 		boolean meets(int minutes)
 		{
-			return ticks >= (long)minutes * 100L;
+			return AttendanceTracker.meetsMinimum(ticks, minutes);
 		}
 	}
 
@@ -250,7 +248,7 @@ final class AttendanceCumulative
 	{
 		if (report == null || !report.has("event_id") || number <= 0)
 			throw new IllegalArgumentException("Invalid stored event report");
-		String event=report.get("event_id").getAsString();
+		String event=requiredString(report, "event_id");
 		JsonArray entries=report.getAsJsonArray("attendees");
 		if (entries == null || entries.size() > 2000)
 			throw new IllegalArgumentException("Invalid event member list");
@@ -258,18 +256,17 @@ final class AttendanceCumulative
 		for (JsonElement entry : entries)
 		{
 			JsonObject row=entry.getAsJsonObject();
-			String name=WomDirectoryClient.normalize(row.get("rsn").getAsString());
-			String chapter=row.get("chapter").getAsString();
-			long ticks=row.get("ticks").getAsLong();
-			long lastSeen=row.get("last_seen").getAsLong();
-			if (!name.matches("[a-z0-9 _-]{1,12}") ||
+			String name=normalize(requiredString(row, "rsn"));
+			String chapter=requiredString(row, "chapter");
+			long ticks=requiredLong(row, "ticks");
+			long lastSeen=requiredLong(row, "last_seen");
+			if (!normalizedRsn(name) ||
 				chapter.length() > 64 || chapter.isEmpty() ||
-				ticks < 1 || ticks > 144000 || lastSeen <= 0 ||
+				ticks < 1 || ticks > AttendanceTracker.MAX_TICKS || lastSeen <= 0 ||
 				seen.putIfAbsent(name,new Member(name,chapter,ticks,lastSeen)) != null)
 				throw new IllegalArgumentException("Invalid stored attendance member");
 		}
-		int sessions=report.has("source_sessions")
-			? report.get("source_sessions").getAsInt() : 1;
+		int sessions=JsonFields.intIfAbsent(report, "source_sessions", 1);
 		if (sessions < 1)
 			throw new IllegalArgumentException("Invalid source session count");
 		return new Previous(event,number,sessions,seen);
@@ -278,15 +275,14 @@ final class AttendanceCumulative
 	static List<Member> forDisplay(Previous previous, AttendanceTracker.Report local)
 	{
 		if (local == null)
-			return Collections.emptyList();
+			return emptyList();
 		Map<String, Member> totals=new LinkedHashMap<>();
 		if (previous != null && previous.eventId.equals(local.eventId) &&
 			!"manual".equals(local.scope))
 			totals.putAll(previous.members);
 		for (AttendanceTracker.Entry current : local.entries)
 		{
-			String key=WomDirectoryClient.normalize(current.name);
-			Member prior=totals.get(key);
+			Member prior=totals.get(current.name);
 			long ticks=current.ticks;
 			if (prior != null)
 			{
@@ -295,11 +291,11 @@ final class AttendanceCumulative
 				// otherwise conservatively avoid double-counting. The
 				// server performs exact interval union on archive.
 				if (current.firstSeen / 1000L > prior.lastSeenSeconds)
-					ticks=Math.min(144000L,prior.ticks+current.ticks);
+					ticks=Math.min(AttendanceTracker.MAX_TICKS, prior.ticks + current.ticks);
 				else
 					ticks=Math.max(prior.ticks,current.ticks);
 			}
-			totals.put(key,new Member(current.name,current.chapter,ticks,
+			totals.put(current.name,new Member(current.name,current.chapter,ticks,
 				Math.max(prior == null ? 0 : prior.lastSeenSeconds,
 					current.lastSeen / 1000L)));
 		}
@@ -335,7 +331,6 @@ final class AttendanceEventStatusClient
 		final String url;
 		final long startsAt;
 
-
 		boolean trackerActive()
 		{
 			return activeCount > 0;
@@ -346,27 +341,27 @@ final class AttendanceEventStatusClient
 	{
 	}
 
-	static Map<String, State> fetch(List<String> ids, ChapterEventsClient.MemberSession member,
+	static Map<String, State> fetch(List<String> ids, MemberSession member,
 									OkHttpClient client) throws IOException
 	{
-		rejectIf(member == null || !member.valid(member.chapter), "Verified Discord session required");
-		String origin = ChapterEventsClient.origin();
-		rejectIf(!ChapterEventsClient.acceptedChapterOrigin(origin), "Trusted Holy Empire event service required");
+		rejectIf(!MemberSession.current(member), "Verified Discord session required");
+		String origin = requireOrigin("Trusted Holy Empire event service required");
 		rejectIf(ids == null || ids.size() > 80, "Invalid event status request");
-		var events = new JsonArray();
+		var events = new JsonArray(ids.size());
+		Set<String> requested = new HashSet<>();
 		for (String id : ids)
 		{
-			if (id == null || !id.matches("(?:[0-9]{15,22}|[0-9a-f]{32})"))
+			if (id == null || !scheduledEventId(id))
 				throw new IOException("Invalid event ID");
 			events.add(id);
+			requested.add(id);
 		}
 		var request = new JsonObject();
 		request.add("events", events);
-		OkHttpClient bounded = BoundedHttp.client(client, 5, 10);
 		Request post =
 			BoundedHttp.authorizedJsonPost(origin + "/v1/attendance/states", member.token,
-			BoundedHttp.jsonBody(request.toString().getBytes(StandardCharsets.UTF_8)));
-		try (Response response = bounded.newCall(post).execute())
+			BoundedHttp.jsonBody(JsonFields.utf8(request)));
+		try (Response response = BoundedHttp.execute(client, 5, 10, post))
 		{
 			BoundedHttp.requireOk(response, "Event status HTTP ", "");
 			byte[] raw = BoundedHttp.read(response.body(), 16000,
@@ -380,23 +375,23 @@ final class AttendanceEventStatusClient
 				for (Map.Entry<String, JsonElement> item : result.entrySet())
 				{
 					String id = item.getKey();
-					if (!id.matches("(?:[0-9]{15,22}|[0-9a-f]{32})") || !ids.contains(id))
+					if (!scheduledEventId(id) || !requested.contains(id))
 						throw new IOException("Unexpected event status");
 					JsonObject event = item.getValue().getAsJsonObject();
-					String status = event.get("status").getAsString();
-					int count = event.get("active_count").getAsInt();
-					long scheduled = event.get("scheduled_end_at").getAsLong();
-					long ended = event.get("ended_at").getAsLong();
+					String status = requiredString(event, "status");
+					int count = requiredInt(event, "active_count");
+					long scheduled = requiredLong(event, "scheduled_end_at");
+					long ended = requiredLong(event, "ended_at");
 					rejectIf(!("ongoing".equals(status) || "ended".equals(status) ||
 						  "pending".equals(status) || "idle".equals(status)) ||
 						count < 0 || count > 2000 || scheduled < 0 || ended < 0, "Invalid event state");
-					String scope = event.has("scope") ? event.get("scope").getAsString() : "";
-					String chapter = event.has("chapter") ? event.get("chapter").getAsString() : "";
-					String title = event.has("name") ? event.get("name").getAsString() : "";
+					String scope = stringIfAbsent(event, "scope");
+					String chapter = stringIfAbsent(event, "chapter");
+					String title = stringIfAbsent(event, "name");
 					String location =
-						event.has("location") ? event.get("location").getAsString() : "";
-					String url = event.has("url") ? event.get("url").getAsString() : "";
-					long starts = event.has("starts_at") ? event.get("starts_at").getAsLong() : 0L;
+						stringIfAbsent(event, "location");
+					String url = stringIfAbsent(event, "url");
+					long starts = event.has("starts_at") ? requiredLong(event, "starts_at") : 0L;
 					rejectIf(title.length() > 100 || chapter.length() > 80 || location.length() > 120 ||
 						url.length() > 220 || starts < 0 ||
 						!(scope.isEmpty() || "chapter".equals(scope) || "empire".equals(scope)), "Invalid event metadata");
@@ -404,10 +399,6 @@ final class AttendanceEventStatusClient
 										  location, url, starts));
 				}
 				return map;
-			}
-			catch (IOException error)
-			{
-				throw error;
 			}
 			catch (RuntimeException error)
 			{
@@ -450,7 +441,6 @@ final class AttendanceRecoveryStore
 		final boolean wasRunning;
 		final long checkpointAt;
 
-
 	}
 
 	AttendanceRecoveryStore(Filepath pluginDirectory) throws IOException
@@ -463,64 +453,33 @@ final class AttendanceRecoveryStore
 
 	private static JsonObject readDocument(Filepath file) throws IOException
 	{
-		try (FileChannel channel =
-				 file.openFileChannel(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS))
-		{
-			long length = channel.size();
-			rejectIf(length < 1 || length > MAX_BYTES, "Attendance journal exceeds safe limit");
-			ByteBuffer buffer = ByteBuffer.allocate((int)length);
-			while (buffer.hasRemaining())
-				rejectIf(channel.read(buffer) < 0, "Truncated attendance journal");
-			return new JsonParser()
-				.parse(new String(buffer.array(), StandardCharsets.UTF_8))
-				.getAsJsonObject();
-		}
-	}
-
-	private static String safeId(String id) throws IOException
-	{
-		try
-		{
-			UUID parsed = UUID.fromString(id);
-			if (!parsed.toString().equals(id))
-				throw new IllegalArgumentException();
-			return id;
-		}
-		catch (RuntimeException error)
-		{
-			throw new IOException("Invalid attendance journal ID", error);
-		}
+		byte[] bytes = AtomicPluginFile.readBounded(file, 1, MAX_BYTES);
+		rejectIf(bytes == null, "Invalid or truncated attendance journal");
+		return JsonFields.parseObject(bytes);
 	}
 
 	private Filepath file(String id) throws IOException
 	{
-		return directory.joinSegment(PREFIX + safeId(id) + SUFFIX);
+		rejectIf(!canonicalUuid(id), "Invalid attendance journal ID");
+		return directory.joinSegment(PREFIX + id + SUFFIX);
 	}
 
 	synchronized void checkpoint(AttendanceTracker.Report report, long capturedAt)
 		throws IOException
 	{
 		rejectIf(report == null || capturedAt < report.startedAt || capturedAt <= 0, "Invalid attendance checkpoint");
-		JsonObject data = AttendanceArchiveClient.encodeCheckpoint(report, capturedAt);
-		var envelope = new JsonObject();
-		envelope.addProperty("version", VERSION);
-		envelope.addProperty("checkpoint_at", capturedAt);
-		envelope.addProperty("was_running", report.running);
-		envelope.add("payload", data);
-		byte[] bytes = envelope.toString().getBytes(StandardCharsets.UTF_8);
-		rejectIf(bytes.length > MAX_BYTES, "Attendance journal exceeds the archive limit");
 		Filepath target = file(report.reportId);
 		if (target.isFile() && target.size() <= MAX_BYTES)
 		{
 			try
 			{
 				JsonObject old = readDocument(target);
-				if (old.get("version").getAsInt() == VERSION &&
+				if (requiredInt(old, "version") == VERSION &&
 					report.reportId.equals(
-						old.getAsJsonObject("payload").get("report_id").getAsString()))
+						requiredString(old.getAsJsonObject("payload"), "report_id")))
 				{
-					boolean priorFinished = !old.get("was_running").getAsBoolean();
-					long previous = old.get("checkpoint_at").getAsLong();
+					boolean priorFinished = !requiredBoolean(old, "was_running");
+					long previous = requiredLong(old, "checkpoint_at");
 					if ((priorFinished && report.running) ||
 						(previous > capturedAt && (report.running || priorFinished)))
 						return;
@@ -532,12 +491,20 @@ final class AttendanceRecoveryStore
 				// evidence from this same live report only.
 			}
 		}
+		JsonObject data = AttendanceArchiveClient.encodeCheckpoint(report, capturedAt);
+		var envelope = new JsonObject();
+		envelope.addProperty("version", VERSION);
+		envelope.addProperty("checkpoint_at", capturedAt);
+		envelope.addProperty("was_running", report.running);
+		envelope.add("payload", data);
+		byte[] bytes = JsonFields.utf8(envelope);
+		rejectIf(bytes.length > MAX_BYTES, "Attendance journal exceeds the archive limit");
 		AtomicPluginFile.write(directory, target, bytes, ".attendance-", true);
 	}
 
 	synchronized List<Pending> pendingFor(String account) throws IOException
 	{
-		String normalized = WomDirectoryClient.normalize(account);
+		String normalized = normalize(account);
 		List<Pending> output = new ArrayList<>();
 		try (Stream<Filepath> entries = directory.walk(1))
 		{
@@ -548,23 +515,23 @@ final class AttendanceRecoveryStore
 				try
 				{
 					String filename = item.getFileName();
-					if (!filename.matches("report-[0-9a-f-]{36}\\.json"))
+					if (!filename.startsWith(PREFIX) || !filename.endsWith(SUFFIX))
 						continue;
-					String id =
-						filename.substring(PREFIX.length(), filename.length() - SUFFIX.length());
-					safeId(id);
+					String id = filename.substring(PREFIX.length(), filename.length() - SUFFIX.length());
+					if (!canonicalUuid(id))
+						continue;
 					JsonObject envelope = readDocument(item);
-					if (envelope.get("version").getAsInt() != VERSION)
+					if (requiredInt(envelope, "version") != VERSION)
 						continue;
 					JsonObject payload = envelope.getAsJsonObject("payload");
-					if (payload == null || !id.equals(payload.get("report_id").getAsString()) ||
+					if (payload == null || !id.equals(requiredString(payload, "report_id")) ||
 						!normalized.equals(
-							WomDirectoryClient.normalize(payload.get("host").getAsString())) ||
-						payload.get("schema_version").getAsInt() != 2)
+							normalize(requiredString(payload, "host"))) ||
+						requiredInt(payload, "schema_version") != 2)
 						continue;
 					output.add(new Pending(id, normalized, payload,
-										   envelope.get("was_running").getAsBoolean(),
-										   envelope.get("checkpoint_at").getAsLong()));
+										   requiredBoolean(envelope, "was_running"),
+										   requiredLong(envelope, "checkpoint_at")));
 				}
 				catch (RuntimeException | IOException ignored)
 				{
@@ -651,19 +618,17 @@ final class AttendanceReportClient
 	static Saved fetch(String eventId, MemberSession member, OkHttpClient http)
 		throws IOException
 	{
-		rejectIf(member == null || !member.valid(member.chapter), "Discord authorization is refreshing. Try again shortly.");
+		rejectIf(!MemberSession.current(member), "Discord authorization is refreshing. Try again shortly.");
 		if (eventId == null ||
-			!eventId.matches("(?:[0-9a-f]{32}|[0-9]{15,22}|manual:[0-9a-f-]{36})"))
+			!attendanceId(eventId))
 			throw new IOException("Invalid attendance event reference");
-		String origin = ChapterEventsClient.origin();
-		rejectIf(!ChapterEventsClient.acceptedChapterOrigin(origin), "Trusted attendance archive required");
+		String origin = requireOrigin("Trusted attendance archive required");
 		var body = new JsonObject();
 		body.addProperty("event_id", eventId);
-		OkHttpClient bounded = BoundedHttp.client(http, 5, 12);
 		Request request =
 			BoundedHttp.authorizedJsonPost(origin + PATH, member.token,
-			BoundedHttp.jsonBody(body.toString().getBytes(StandardCharsets.UTF_8)));
-		try (Response response = bounded.newCall(request).execute())
+			BoundedHttp.jsonBody(JsonFields.utf8(body)));
+		try (Response response = BoundedHttp.execute(http, 5, 12, request))
 		{
 			byte[] raw = BoundedHttp.read(response.body(), MAX_BYTES,
 				"Attendance report unavailable", "Attendance report too large");
@@ -676,15 +641,11 @@ final class AttendanceReportClient
 													: "Archive HTTP " + response.code();
 					throw new IOException(error.length() > 160 ? error.substring(0, 160) : error);
 				}
-				int number = doc.get("number").getAsInt();
+				int number = requiredInt(doc, "number");
 				rejectIf(number < 1, "Invalid report number");
 				JsonObject report = doc.getAsJsonObject("report");
 				rejectIf(report == null || !eventId.equals(requiredString(report, "event_id")), "Attendance event did not match");
 				return new Saved(number, formatStored(report, number), report);
-			}
-			catch (IOException error)
-			{
-				throw error;
 			}
 			catch (RuntimeException error)
 			{
@@ -703,8 +664,8 @@ final class AttendanceReportClient
 			{
 				JsonObject entry = item.getAsJsonObject();
 				String id = requiredString(entry, "event_id");
-				int num = entry.get("number").getAsInt();
-				if (!id.matches("(?:[0-9]{15,22}|[0-9a-f]{32})") || num < 1 ||
+				int num = requiredInt(entry, "number");
+				if (!scheduledEventId(id) || num < 1 ||
 					result.putIfAbsent(id, num) != null)
 					throw new IOException("Invalid attendance history number");
 			}
@@ -727,8 +688,8 @@ final class AttendanceReportClient
 
 	static String manualHistoryRequest(String account) throws IOException
 	{
-		String rsn = WomDirectoryClient.normalize(account);
-		if (rsn == null || !rsn.matches("[a-z0-9 _-]{1,12}"))
+		String rsn = normalize(account);
+		if (!normalizedRsn(rsn))
 			throw new IOException("RuneScape account required for manual attendance history");
 		var body = new JsonObject();
 		body.addProperty("scope", "manual");
@@ -755,9 +716,9 @@ final class AttendanceReportClient
 				String id = requiredString(entry, "event_id");
 				String title = requiredString(entry, "title");
 				String host = requiredString(entry, "host");
-				int num = entry.get("number").getAsInt();
-				long ended = entry.get("ended_at").getAsLong();
-				if (!id.matches("manual:[0-9a-f-]{36}") || num < 1 || ended <= 0 ||
+				int num = requiredInt(entry, "number");
+				long ended = requiredLong(entry, "ended_at");
+				if (!manualAttendanceId(id) || num < 1 || ended <= 0 ||
 					ended > 253402300799L || title.length() > 100 || host.length() > 80 ||
 					!seen.add(id))
 					throw new IOException("Invalid manual attendance history");
@@ -774,13 +735,11 @@ final class AttendanceReportClient
 	private static JsonArray requestIndex(MemberSession member,
 		OkHttpClient http, String requestJson) throws IOException
 	{
-		rejectIf(member == null || !member.valid(member.chapter), "Discord verification is refreshing");
-		String origin = ChapterEventsClient.origin();
-		rejectIf(!ChapterEventsClient.acceptedChapterOrigin(origin), "Trusted attendance history required");
-		OkHttpClient bounded = BoundedHttp.client(http, 5, 10);
+		rejectIf(!MemberSession.current(member), "Discord verification is refreshing");
+		String origin = requireOrigin("Trusted attendance history required");
 		Request request = BoundedHttp.authorizedJsonPost(origin + "/v1/attendance/index", member.token,
 			BoundedHttp.jsonBody(requestJson.getBytes(StandardCharsets.UTF_8)));
-		try (Response response = bounded.newCall(request).execute())
+		try (Response response = BoundedHttp.execute(http, 5, 10, request))
 		{
 			byte[] raw = BoundedHttp.read(response.body(), 128000,
 				"Attendance index unavailable", "Attendance index too large");
@@ -792,10 +751,6 @@ final class AttendanceReportClient
 				rejectIf(items == null || items.size() > 100, "Invalid attendance index");
 				return items;
 			}
-			catch (IOException error)
-			{
-				throw error;
-			}
 			catch (RuntimeException error)
 			{
 				throw new IOException("Invalid private attendance index", error);
@@ -805,6 +760,7 @@ final class AttendanceReportClient
 
 	private static final int DEFAULT_MINIMUM_MINUTES = 10;
 	private static final int NAME_COLUMN_WIDTH = 14;
+	private static final Comparator<AttendanceLine> BY_NAME = Comparator.comparing(row -> row.name, String.CASE_INSENSITIVE_ORDER);
 	private static final String SECTION_RULE = "================================";
 	private static final String CHAPTER_RULE = "------------------------------";
 
@@ -815,45 +771,27 @@ final class AttendanceReportClient
 		final String chapter;
 		final long ticks;
 
-
 	}
 
-	private static boolean meetsMinimum(long ticks, int minimumMinutes)
+	private static void appendSection(Formatter text, List<AttendanceLine> rows,
+		int minimumMinutes, String title)
 	{
-		return ticks * AttendanceTracker.GAME_TICK_MILLIS >=
-			(long) minimumMinutes * 60_000L;
-	}
-
-	private static void appendSection(StringBuilder text, List<AttendanceLine> rows,
-		int minimumMinutes, boolean present)
-	{
-		text.append(present ? "PRESENT MEMBERS" : "BELOW MINIMUM");
-		text.append(" (").append(String.format(Locale.ROOT,
-			"%02d:%02d", minimumMinutes, 0)).append(" Minimum)\n");
-		text.append(SECTION_RULE).append("\n");
+		text.format("%s (%02d:00 Minimum)\n%s\n", title, minimumMinutes, SECTION_RULE);
 		Map<String, List<AttendanceLine>> groups =
 			new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 		for (AttendanceLine row : rows)
-		{
-			if (meetsMinimum(row.ticks, minimumMinutes) == present)
-				groups.computeIfAbsent(row.chapter, key -> new ArrayList<>()).add(row);
-		}
+			groups.computeIfAbsent(row.chapter, key -> new ArrayList<>()).add(row);
 		for (Map.Entry<String, List<AttendanceLine>> group : groups.entrySet())
 		{
 			List<AttendanceLine> members = group.getValue();
-			members.sort(java.util.Comparator.comparing(row -> row.name,
-				String.CASE_INSENSITIVE_ORDER));
-			text.append("\n").append(group.getKey()).append(" (")
-				.append(members.size()).append(")\n");
-			text.append(CHAPTER_RULE).append("\n");
-			text.append(String.format(Locale.ROOT,
-				"%-" + NAME_COLUMN_WIDTH + "s| Time\n", "Name"));
+			members.sort(BY_NAME);
+			text.format("\n%s (%d)\n%s\n%-" + NAME_COLUMN_WIDTH + "s| Time\n",
+				group.getKey(), members.size(), CHAPTER_RULE, "Name");
 			for (AttendanceLine row : members)
 			{
-				long seconds = row.ticks * AttendanceTracker.GAME_TICK_MILLIS / 1000L;
-				text.append(String.format(Locale.ROOT,
-					"%-" + NAME_COLUMN_WIDTH + "s| %02d:%02d\n",
-					row.name, seconds / 60, seconds % 60));
+				long seconds = AttendanceTracker.seconds(row.ticks);
+				text.format("%-" + NAME_COLUMN_WIDTH + "s| %02d:%02d\n",
+					row.name, seconds / 60, seconds % 60);
 			}
 		}
 	}
@@ -869,19 +807,19 @@ final class AttendanceReportClient
 		if (takers == null)
 			return host;
 		rejectIf(takers.size() < 1 || takers.size() > 100, "Invalid consolidated attendance takers");
-		List<String> names = new ArrayList<>();
+		StringJoiner names = new StringJoiner(" | ");
 		Set<String> seen = new HashSet<>();
 		for (JsonElement taker : takers)
 		{
 			String name = taker.getAsString();
-			String normalized = WomDirectoryClient.normalize(name);
-			if (!name.matches("[A-Za-z0-9 _-]{1,12}") ||
-				!normalized.matches("[a-z0-9 _-]{1,12}") ||
+			String normalized = normalize(name);
+			if (!ValidationChecks.displayRsn(name) ||
+				!normalizedRsn(normalized) ||
 				!seen.add(normalized))
 				throw new IOException("Invalid consolidated attendance taker");
 			names.add(name);
 		}
-		return String.join(" | ", names);
+		return names.toString();
 	}
 
 	private static String formatReport(String title, String host,
@@ -889,18 +827,18 @@ final class AttendanceReportClient
 	{
 		if (minimumMinutes < 0 || minimumMinutes > 120)
 			throw new IllegalArgumentException("Attendance minimum must be 0-120 minutes");
-		int present = 0;
+		List<AttendanceLine> present = new ArrayList<>(), below = new ArrayList<>();
 		for (AttendanceLine row : rows)
-			if (meetsMinimum(row.ticks, minimumMinutes)) present++;
-		var text = new StringBuilder(title).append("\n")
-			.append("Taken by: ").append(host).append("\n")
-			.append("Total: ").append(rows.size()).append(" | Present: ")
-			.append(present).append(" | Below: ").append(rows.size() - present)
-			.append("\n\n");
-		appendSection(text, rows, minimumMinutes, true);
-		text.append("\n");
-		appendSection(text, rows, minimumMinutes, false);
-		return text.toString();
+			(AttendanceTracker.meetsMinimum(row.ticks, minimumMinutes) ? present : below).add(row);
+		try (Formatter text = new Formatter(Locale.ROOT))
+		{
+			text.format("%s\nTaken by: %s\nTotal: %d | Present: %d | Below: %d\n\n",
+				title, host, rows.size(), present.size(), below.size());
+			appendSection(text, present, minimumMinutes, "PRESENT MEMBERS");
+			text.format("\n");
+			appendSection(text, below, minimumMinutes, "BELOW MINIMUM");
+			return text.toString();
+		}
 	}
 
 	static String formatStored(JsonObject report, int number) throws IOException
@@ -908,18 +846,18 @@ final class AttendanceReportClient
 		try
 		{
 			String title = requiredString(report, "title");
-			String host = requiredString(report, "host");
+			requiredString(report, "host");
 			JsonArray attendees = report.getAsJsonArray("attendees");
 			rejectIf(attendees == null || attendees.size() > 2000 || title.length() > 100, "Invalid attendance report");
-			List<AttendanceLine> rows = new ArrayList<>();
+			List<AttendanceLine> rows = new ArrayList<>(attendees.size());
 			for (JsonElement element : attendees)
 			{
 				JsonObject row = element.getAsJsonObject();
 				String chapter = requiredString(row, "chapter");
 				String name = requiredString(row, "rsn");
-				long ticks = row.get("ticks").getAsLong();
-				if (!name.matches("[a-z0-9 _-]{1,12}") || chapter.length() > 80 ||
-					ticks < 0 || ticks > 144000)
+				long ticks = requiredLong(row, "ticks");
+				if (!normalizedRsn(name) || chapter.length() > 80 ||
+					ticks < 0 || ticks > AttendanceTracker.MAX_TICKS)
 					throw new IOException("Invalid attendance entry");
 				rows.add(new AttendanceLine(name, chapter, ticks));
 			}
@@ -933,10 +871,6 @@ final class AttendanceReportClient
 				rejectIf(minutes < 0 || minutes > 120, "Invalid attendance minimum");
 			}
 			return formatReport(title, reportTakers(report), rows, minutes);
-		}
-		catch (IOException problem)
-		{
-			throw problem;
 		}
 		catch (RuntimeException problem)
 		{
@@ -954,7 +888,7 @@ final class AttendanceReportClient
 	{
 		if (report == null)
 			return "";
-		List<AttendanceLine> rows = new ArrayList<>();
+		List<AttendanceLine> rows = new ArrayList<>(report.entries.size());
 		for (AttendanceTracker.Entry entry : report.entries)
 			rows.add(new AttendanceLine(entry.name, entry.chapter, entry.ticks));
 		return formatReport(report.title, report.host, rows, minimumMinutes);
@@ -995,34 +929,30 @@ final class AttendanceSessionClient
 		final String observer;
 		final boolean ownSession;
 
-
 	}
 
 	static Result send(String action, String eventId, String scope, String chapter,
-					   ChapterEventsClient.MemberSession member, OkHttpClient http)
+					   MemberSession member, OkHttpClient http)
 		throws IOException
 	{
-		if (member == null || !member.valid(member.chapter))
+		if (!MemberSession.current(member))
 			throw new Rejected(403, "Discord verification is being refreshed. "
 										+ "Try again after the automatic session update.");
 		if (!("start".equals(action) || "check".equals(action) || "heartbeat".equals(action) ||
 			  "finish".equals(action)) ||
 			!("chapter".equals(scope) || "empire".equals(scope)) || chapter == null ||
 			chapter.length() > 80 || eventId == null ||
-			!eventId.matches("(?:[0-9a-f]{32}|[0-9]{15,22})"))
+			!scheduledEventId(eventId))
 			throw new IOException("Invalid event attendance session request");
-		String origin = ChapterEventsClient.origin();
-		rejectIf(!ChapterEventsClient.acceptedChapterOrigin(origin), "Trusted Holy Empire event service required");
-		var payload = new JsonObject();
-		payload.addProperty("action", action);
+		String origin = requireOrigin("Trusted Holy Empire event service required");
+		var payload = JsonFields.actionPayload(action);
 		payload.addProperty("event_id", eventId);
 		payload.addProperty("scope", scope);
 		payload.addProperty("chapter", chapter);
-		byte[] bytes = payload.toString().getBytes(StandardCharsets.UTF_8);
-		OkHttpClient bounded = BoundedHttp.client(http, 5, 10);
+		byte[] bytes = JsonFields.utf8(payload);
 		Request request = BoundedHttp.authorizedJsonPost(origin + PATH, member.token,
 			BoundedHttp.jsonBody(bytes));
-		try (Response response = bounded.newCall(request).execute())
+		try (Response response = BoundedHttp.execute(http, 5, 10, request))
 		{
 			byte[] raw = BoundedHttp.read(response.body(), 4096,
 				"Invalid event attendance response", "Event attendance response too large");
@@ -1033,24 +963,20 @@ final class AttendanceSessionClient
 				{
 					String explanation =
 						result.has("error")
-							? result.get("error").getAsString()
+							? requiredString(result, "error")
 							: "Event attendance service returned HTTP " + response.code();
 					if (explanation.length() > 240)
 						explanation = explanation.substring(0, 240);
 					throw new Rejected(response.code(), explanation);
 				}
-				String status = result.get("status").getAsString();
+				String status = requiredString(result, "status");
 				String observer =
-					result.has("observer") ? result.get("observer").getAsString() : "";
+					stringIfAbsent(result, "observer");
 				boolean own = JsonFields.flag(result, "own_session");
 				rejectIf(!("started".equals(status) || "active".equals(status) ||
 					  "finished".equals(status) || "idle".equals(status)) ||
 					observer.length() > 64, "Invalid attendance server confirmation");
 				return new Result(status, observer, own);
-			}
-			catch (Rejected rejected)
-			{
-				throw rejected;
 			}
 			catch (RuntimeException error)
 			{
@@ -1077,9 +1003,10 @@ final class AttendanceTracker
 	static final long GAME_TICK_MILLIS = 600L;
 	private static final int MAX_ATTENDEES = 2000;
 	private static final int MAX_ROSTER_MEMBERS = 12000;
-	private static final long MAX_TICKS = 144000L; // 24 hours
+	static final long MAX_TICKS = 144000L; // 24 hours
 	private final Map<String, Row> attendees = new LinkedHashMap<>();
-	private Map<String, List<String>> membership = Collections.emptyMap();
+	private List<Row> orderedRows = emptyList();
+	private Map<String, List<String>> membership = emptyMap();
 	private String host = "";
 	private String title = "";
 	private String eventId = "";
@@ -1092,6 +1019,16 @@ final class AttendanceTracker
 	private int minimumMinutes = 10;
 	private boolean running;
 	private boolean paused;
+
+	static long seconds(long ticks)
+	{
+		return ticks * GAME_TICK_MILLIS / 1000L;
+	}
+
+	static boolean meetsMinimum(long ticks, int minutes)
+	{
+		return ticks >= (long) minutes * (60_000L / GAME_TICK_MILLIS);
+	}
 
 	static final class Entry
 	{
@@ -1107,11 +1044,11 @@ final class AttendanceTracker
 		{
 			name = row.name;
 			chapter = row.chapter;
-			chapters = Collections.unmodifiableList(new ArrayList<>(row.chapters));
-			List<long[]> samples = new ArrayList<>();
+			chapters = row.chapters;
+			List<long[]> samples = new ArrayList<>(row.spans.size());
 			for (long[] range : row.spans)
 				samples.add(range.clone());
-			spans = Collections.unmodifiableList(samples);
+			spans = unmodifiableList(samples);
 			ticks = row.ticks;
 			firstSeen = row.firstSeen;
 			lastSeen = row.lastSeen;
@@ -1119,7 +1056,7 @@ final class AttendanceTracker
 
 		long seconds()
 		{
-			return ticks * GAME_TICK_MILLIS / 1000L;
+			return AttendanceTracker.seconds(ticks);
 		}
 	}
 
@@ -1151,12 +1088,10 @@ final class AttendanceTracker
 			running = session.running;
 			paused = session.running && session.paused;
 			minimumMinutes = session.minimumMinutes;
-			List<Entry> sorted = new ArrayList<>();
-			for (Row row : session.attendees.values())
+			List<Entry> sorted = new ArrayList<>(session.attendees.size());
+			for (Row row : session.orderedRows())
 				sorted.add(new Entry(row));
-			sorted.sort(Comparator.comparing((Entry e) -> e.chapter)
-							.thenComparing(e -> e.name, String.CASE_INSENSITIVE_ORDER));
-			entries = Collections.unmodifiableList(sorted);
+			entries = unmodifiableList(sorted);
 		}
 
 		int members()
@@ -1178,10 +1113,21 @@ final class AttendanceTracker
 		Row(String name, List<String> all, long firstSeen)
 		{
 			this.name = name;
-			chapters = new ArrayList<>(all);
+			chapters = all;
 			chapter = all.get(0);
 			this.firstSeen = firstSeen;
 		}
+	}
+
+	private List<Row> orderedRows()
+	{
+		if (orderedRows.size() != attendees.size())
+		{
+			orderedRows = new ArrayList<>(attendees.values());
+			orderedRows.sort(Comparator.comparing((Row row) -> row.chapter)
+				.thenComparing(row -> row.name, String.CASE_INSENSITIVE_ORDER));
+		}
+		return orderedRows;
 	}
 
 	synchronized boolean active()
@@ -1226,11 +1172,11 @@ final class AttendanceTracker
 			throw new IllegalArgumentException("Attendance minimum must be 0–120 minutes");
 		if (running)
 			throw new IllegalStateException("An attendance session is already running");
-		String account = WomDirectoryClient.normalize(host);
+		String account = normalize(host);
 		if (account.isEmpty() || verifiedRoster == null || !verifiedRoster.containsKey(account) ||
 			!("manual".equals(scope) || "empire".equals(scope) || "chapter".equals(scope)) ||
 			eventId == null ||
-			!eventId.matches("(?:manual:[0-9a-f-]{36}|[0-9a-f]{32}|[0-9]{15,22})") ||
+			!attendanceId(eventId) ||
 			title == null || title.trim().isEmpty() || title.length() > 100 ||
 			(chapter == null || chapter.length() > 48) || now <= 0)
 		{
@@ -1240,23 +1186,27 @@ final class AttendanceTracker
 		Map<String, List<String>> verified = new LinkedHashMap<>();
 		for (Map.Entry<String, List<String>> member : verifiedRoster.entrySet())
 		{
-			String name = WomDirectoryClient.normalize(member.getKey());
-			if (!name.matches("[a-z0-9 _-]{1,12}") || member.getValue() == null ||
-				member.getValue().isEmpty())
+			String name = normalize(member.getKey());
+			List<String> all = member.getValue();
+			if (!normalizedRsn(name) || all == null || all.isEmpty())
+				continue;
+			// Freeze the chapter order once; attendee rows can share these private snapshots.
+			if (all.size() == 1)
 			{
+				String only = all.get(0);
+				if (!"".equals(only))
+					verified.put(name, Collections.singletonList(only));
 				continue;
 			}
-			// Preserve WOM chapter order for multi-chapter members; a member
-			// appears only once in the Empire-wide total.
-			Set<String> chapters = new LinkedHashSet<>(member.getValue());
+			Set<String> chapters = new LinkedHashSet<>(all);
 			chapters.remove("");
 			if (!chapters.isEmpty())
-				verified.put(name, new ArrayList<>(chapters));
+				verified.put(name, unmodifiableList(new ArrayList<>(chapters)));
 		}
 		if (verified.size() > MAX_ROSTER_MEMBERS || !verified.containsKey(account))
 			throw new IllegalArgumentException("Complete verified WOM roster unavailable");
 		this.eventId = eventId;
-		this.reportId = java.util.UUID.randomUUID().toString();
+		this.reportId = UUID.randomUUID().toString();
 		this.scope = scope;
 		this.chapter = chapter;
 		this.title = title.trim();
@@ -1266,6 +1216,7 @@ final class AttendanceTracker
 		this.endedAt = 0;
 		this.observedTicks = 0;
 		this.attendees.clear();
+		this.orderedRows = emptyList();
 		this.membership = verified;
 		this.running = true;
 		this.paused = false;
@@ -1277,36 +1228,26 @@ final class AttendanceTracker
 		if (!running || paused || nearbyNames == null || observedTicks >= MAX_TICKS)
 			return;
 		observedTicks++;
-		Set<String> countedThisTick = new LinkedHashSet<>();
+		long bucket = Math.round((double)now / GAME_TICK_MILLIS);
 		for (String raw : nearbyNames)
 		{
-			String name = WomDirectoryClient.normalize(raw);
-			if (!countedThisTick.add(name))
-				continue;
-			List<String> chapters = membership.get(name);
-			if (chapters == null ||
-				attendees.size() >= MAX_ATTENDEES && !attendees.containsKey(name))
-				continue;
+			String name = normalize(raw);
 			Row row = attendees.get(name);
 			if (row == null)
 			{
+				List<String> chapters = membership.get(name);
+				if (chapters == null || attendees.size() >= MAX_ATTENDEES)
+					continue;
 				row = new Row(name, chapters, now);
 				attendees.put(name, row);
 			}
-			// Compact consecutive 600ms wall-clock observation buckets.
-			// These allow overlapping observers to merge without counting
-			// the same member's tick twice.
-			long bucket = Math.round((double)now / GAME_TICK_MILLIS);
-			if (!row.spans.isEmpty())
-			{
-				long[] last = row.spans.get(row.spans.size() - 1);
-				if (bucket <= last[1])
-					continue;
-				if (bucket == last[1] + 1)
-					last[1] = bucket;
-				else
-					row.spans.add(new long[] {bucket, bucket});
-			}
+			// One normalized member can only count each wall-clock bucket once.
+			// Consecutive buckets share a span; overlapping observers can merge them.
+			long[] last = row.spans.isEmpty() ? null : row.spans.get(row.spans.size() - 1);
+			if (last != null && bucket <= last[1])
+				continue;
+			if (last != null && bucket == last[1] + 1)
+				last[1] = bucket;
 			else
 				row.spans.add(new long[] {bucket, bucket});
 			row.ticks++;
@@ -1330,7 +1271,7 @@ final class AttendanceTracker
 		endedAt = Math.max(now, startedAt);
 		running = false;
 		paused = false;
-		membership = Collections.emptyMap();
+		membership = emptyMap();
 		return new Report(this);
 	}
 
@@ -1347,6 +1288,7 @@ final class AttendanceTracker
 		reportId = "";
 		paused = false;
 		attendees.clear();
-		membership = Collections.emptyMap();
+		orderedRows = emptyList();
+		membership = emptyMap();
 	}
 }

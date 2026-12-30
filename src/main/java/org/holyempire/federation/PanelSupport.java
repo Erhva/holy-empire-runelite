@@ -10,7 +10,6 @@ import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
-import java.awt.Container;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -21,6 +20,7 @@ import java.awt.Graphics;
 import java.awt.GraphicsConfiguration;
 import java.awt.GraphicsEnvironment;
 import java.awt.GridLayout;
+import java.awt.Image;
 import java.awt.Insets;
 import java.awt.Point;
 import java.awt.Rectangle;
@@ -30,6 +30,7 @@ import java.awt.Window;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -44,10 +45,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
 import java.util.Random;
-import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import javax.imageio.ImageIO;
+import javax.imageio.stream.MemoryCacheImageInputStream;
 import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -67,15 +68,19 @@ import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.border.Border;
-import javax.swing.text.JTextComponent;
 import javax.swing.text.SimpleAttributeSet;
 import javax.swing.text.StyleConstants;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.util.Filepath;
 
 import static com.google.common.base.Strings.isNullOrEmpty;
+import static java.lang.Math.max;
 import static java.lang.System.nanoTime;
+import static javax.swing.BorderFactory.createCompoundBorder;
+import static javax.swing.BorderFactory.createEmptyBorder;
 
 // Related package-private implementations share this compilation unit.
 // Each type retains its original class name and class-file identity.
@@ -112,18 +117,9 @@ final class EmpireAssets
 				if (png == null)
 					return MISSING;
 				if (key.startsWith("/chapter-icons/"))
-				{
-					var square = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
-					Graphics2D graphics = square.createGraphics();
-					double ratio =
-						Math.min(1.0, Math.min(32.0 / png.getWidth(), 32.0 / png.getHeight()));
-					int width = Math.max(1, (int)Math.round(png.getWidth() * ratio));
-					int height = Math.max(1, (int)Math.round(png.getHeight() * ratio));
-					graphics.drawImage(png, (32 - width) / 2, (32 - height) / 2, width, height,
-									   null);
-					graphics.dispose();
-					png = square;
-				}
+					png = chapterSquare(png);
+				else if (key.startsWith("/social-icons/"))
+					png = resize(png, 22, true);
 				return new ImageIcon(png);
 			}
 			catch (IOException e)
@@ -131,6 +127,68 @@ final class EmpireAssets
 				return MISSING;
 			}
 		});
+	}
+
+	private static BufferedImage resize(Image source, int size, boolean smooth)
+	{
+		var image = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = image.createGraphics();
+		try
+		{
+			if (smooth)
+				g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+			g.drawImage(source, 0, 0, size, size, null);
+			return image;
+		}
+		finally
+		{
+			g.dispose();
+		}
+	}
+
+	static BufferedImage chapterSquare(BufferedImage png)
+	{
+		var square = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D graphics = square.createGraphics();
+		try
+		{
+			double scale = Math.min(1.0, Math.min(32.0 / png.getWidth(), 32.0 / png.getHeight()));
+			int width = max(1, (int)Math.round(png.getWidth() * scale));
+			int height = max(1, (int)Math.round(png.getHeight() * scale));
+			graphics.drawImage(png, (32 - width) / 2, (32 - height) / 2, width, height, null);
+			return square;
+		}
+		finally
+		{
+			graphics.dispose();
+		}
+	}
+
+	/** Untrusted images are decoded only in memory after checking dimensions. */
+	static BufferedImage readBoundedImage(byte[] bytes, int maxDimension, int maxPixels) throws IOException
+	{
+		try (var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes)))
+		{
+			var readers = ImageIO.getImageReaders(input);
+			if (!readers.hasNext())
+				return null;
+			var reader = readers.next();
+			try
+			{
+				reader.setInput(input, true, true);
+				int width = reader.getWidth(0);
+				int height = reader.getHeight(0);
+				if (width < 1 || height < 1 || width > maxDimension || height > maxDimension ||
+					(long)width * height > maxPixels)
+					return null;
+				BufferedImage image = reader.read(0);
+				return image != null && image.getWidth() == width && image.getHeight() == height ? image : null;
+			}
+			finally
+			{
+				reader.dispose();
+			}
+		}
 	}
 
 	static void useRemoteChapterImages(RemoteChapterImages images)
@@ -155,28 +213,41 @@ final class EmpireAssets
 		return fallback == MISSING ? load("/chapter-icons/holy-empire.png") : fallback;
 	}
 
+	private static Icon iconOrNull(String path)
+	{
+		Icon icon = load(path);
+		return icon == MISSING ? null : icon;
+	}
+
 	/** Bundled icon artwork; neither sidebar rendering nor loading needs a network request. */
 	static Icon socialIcon(String name)
 	{
-		if (!"discord".equals(name) && !"clanfinder".equals(name))
-			return null;
-		Icon source = load("/social-icons/" + name + ".png");
-		if (source == MISSING || !(source instanceof ImageIcon))
-			return null;
-		var scaled = new BufferedImage(22, 22, BufferedImage.TYPE_INT_ARGB);
-		Graphics2D graphic = scaled.createGraphics();
-		graphic.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
-								 RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-		graphic.drawImage(((ImageIcon)source).getImage(), 0, 0, 22, 22, null);
-		graphic.dispose();
-		return new ImageIcon(scaled);
+		return "discord".equals(name) || "clanfinder".equals(name)
+			? iconOrNull("/social-icons/" + name + ".png") : null;
+	}
+
+	/** Both LFG-specific assets retain their bundled dimensions. */
+	static Icon activityIcon(String name)
+	{
+		return "guest-party".equals(name) || "volcanic-mine".equals(name)
+			? iconOrNull("/activity-icons/" + name + ".png") : null;
+	}
+
+	static Icon watchBell(boolean watching)
+	{
+		return load(watching ? "/activity-icons/bell-watch.png" : "/activity-icons/bell-silent.png");
+	}
+
+	/** Fixed 32-pixel notification artwork, decoded once with the other bundled icons. */
+	static BufferedImage partyNoticeIcon(boolean invitation)
+	{
+		return (BufferedImage) ((ImageIcon) load(invitation ? "/party-icons/invite.png" : "/party-icons/chat.png")).getImage();
 	}
 
 	/** The approved crown has separate native-resolution sprites, not a scaled letter badge. */
 	static Icon emperorIcon()
 	{
-		Icon icon = load("/rank-icons/emperor-not-needed.png");
-		return icon == MISSING ? null : icon;
+		return iconOrNull("/rank-icons/emperor-not-needed.png");
 	}
 
 	/** Client-thread snapshot; sidebar readers never call game APIs on the EDT. */
@@ -202,17 +273,7 @@ final class EmpireAssets
 				return null;
 			if (emperor)
 				return (BufferedImage)((ImageIcon)icon).getImage();
-			var image = new BufferedImage(13, 13, BufferedImage.TYPE_INT_ARGB);
-			Graphics2D g = image.createGraphics();
-			try
-			{
-				g.drawImage(((ImageIcon)icon).getImage(), 0, 0, 13, 13, null);
-			}
-			finally
-			{
-				g.dispose();
-			}
-			return image;
+			return resize(((ImageIcon)icon).getImage(), 13, false);
 		});
 	}
 
@@ -229,8 +290,7 @@ final class EmpireAssets
 		String slug = rawRank.toLowerCase(Locale.ROOT).trim().replaceAll("[^a-z0-9]+", "-");
 		if (slug.isEmpty() || slug.equals("unranked"))
 			return null;
-		Icon icon = load("/rank-icons/" + slug + ".png");
-		return icon == MISSING ? null : icon;
+		return iconOrNull("/rank-icons/" + slug + ".png");
 	}
 }
 
@@ -253,10 +313,10 @@ final class EmpireDialogs
 	{
 		int left = display.x + insets.left;
 		int top = display.y + insets.top;
-		int width = Math.max(1, display.width - insets.left - insets.right);
-		int height = Math.max(1, display.height - insets.top - insets.bottom);
-		return new Point(left + Math.max(0, (width - size.width) / 2),
-						 top + Math.max(0, (height - size.height) / 2));
+		int width = max(1, display.width - insets.left - insets.right);
+		int height = max(1, display.height - insets.top - insets.bottom);
+		return new Point(left + max(0, (width - size.width) / 2),
+						 top + max(0, (height - size.height) / 2));
 	}
 
 	private static Point location(Component parent, Dimension size)
@@ -264,7 +324,7 @@ final class EmpireDialogs
 		GraphicsConfiguration config = parent == null ? null : parent.getGraphicsConfiguration();
 		if (config == null)
 		{
-			java.awt.Window owner =
+			Window owner =
 				parent == null ? null : SwingUtilities.getWindowAncestor(parent);
 			if (owner != null)
 				config = owner.getGraphicsConfiguration();
@@ -386,6 +446,46 @@ final class EmpireTheme
 	static final Color LFG_LISTED_HOVER = new Color(43, 114, 65);
 	static final Color LFG_WATCH_EDGE = new Color(234, 70, 70);
 
+	private static final Border NORMAL_BORDER = paddedBorder(GOLD_EDGE, 6, 8);
+	private static final Border RESTRICTED_BORDER = paddedBorder(CRIMSON_EDGE, 6, 8);
+	private static final Border HOVER_BORDER = paddedBorder(GOLD, 6, 8);
+	private static final Border LINK_BORDER = paddedBorder(GOLD_EDGE, 3, 3);
+	private static final Border LINK_HOVER_BORDER = paddedBorder(GOLD, 3, 3);
+	private static final Map<Color, Border> ACCENT_BORDERS = Map.of(
+		RSVP_GOING_EDGE, paddedBorder(RSVP_GOING_EDGE, 2, 6, 8),
+		RSVP_DECLINED_EDGE, paddedBorder(RSVP_DECLINED_EDGE, 2, 6, 8),
+		LFG_WATCH_EDGE, paddedBorder(LFG_WATCH_EDGE, 2, 6, 8));
+
+	private static final MouseAdapter BUTTON_HOVER = new MouseAdapter()
+	{
+		private void hover(MouseEvent event, boolean active)
+		{
+			AbstractButton button = (AbstractButton)event.getSource();
+			button.putClientProperty("holyEmpireHover", active);
+			if (button.getClientProperty("holyEmpireLinkURL") != null)
+			{
+				button.setBackground(active ? HOVER : STEEL);
+				button.setBorder(active ? LINK_HOVER_BORDER : LINK_BORDER);
+			}
+			else
+			{
+				button.setBorder(buttonBorder(active, "restricted".equals(button.getClientProperty("holyEmpireThemeRole")),
+					(Color)button.getClientProperty("holyEmpireAccentEdge")));
+			}
+			button.repaint();
+		}
+
+		@Override public void mouseEntered(MouseEvent event)
+		{
+			hover(event, true);
+		}
+
+		@Override public void mouseExited(MouseEvent event)
+		{
+			hover(event, false);
+		}
+	};
+
 	private EmpireTheme()
 	{
 	}
@@ -397,9 +497,7 @@ final class EmpireTheme
 		field.setCaretColor(BLUE);
 		field.setSelectionColor(SELECTED);
 		field.setSelectedTextColor(TEXT);
-		field.setBorder(
-			BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(GOLD_EDGE),
-											   BorderFactory.createEmptyBorder(4, 7, 4, 7)));
+		field.setBorder(paddedBorder(GOLD_EDGE, 4, 7));
 	}
 
 	/** A low-height framed ceremonial title, shared by all header screens. */
@@ -409,9 +507,9 @@ final class EmpireTheme
 		panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
 		panel.setOpaque(true);
 		panel.setBackground(STEEL);
-		panel.setBorder(BorderFactory.createCompoundBorder(
+		panel.setBorder(createCompoundBorder(
 			BorderFactory.createMatteBorder(1, 1, 2, 1, restricted ? CRIMSON_EDGE : GOLD_EDGE),
-			BorderFactory.createEmptyBorder(6, 4, 6, 4)));
+			createEmptyBorder(6, 4, 6, 4)));
 		title.setForeground(RankDisplay.GOLD);
 		title.setFont(title.getFont().deriveFont(Font.BOLD, BANNER_TITLE_FONT_SIZE_PT));
 		title.setHorizontalAlignment(SwingConstants.CENTER);
@@ -432,12 +530,12 @@ final class EmpireTheme
 	{
 		row.setOpaque(true);
 		row.setBackground(emperor ? new Color(57, 51, 38) : PANEL);
-		row.setBorder(BorderFactory.createCompoundBorder(
+		row.setBorder(createCompoundBorder(
 			BorderFactory.createMatteBorder(0, emperor ? 3 : 2, 1, 0,
 											emperor		 ? GOLD
 											: restricted ? CRIMSON_EDGE
 														 : GOLD_EDGE),
-			BorderFactory.createEmptyBorder(5, 7, 5, 6)));
+			createEmptyBorder(5, 7, 5, 6)));
 		row.putClientProperty("holyEmpireThemeRole", emperor	  ? "emperor"
 													 : restricted ? "restrictedRow"
 																  : "rosterRow");
@@ -506,7 +604,7 @@ final class EmpireTheme
 			if (button.isSelected())
 			{
 				g.setColor(BLUE);
-				g.fillRect(3, button.getHeight() - 2, Math.max(0, button.getWidth() - 3), 2);
+				g.fillRect(3, button.getHeight() - 2, max(0, button.getWidth() - 3), 2);
 			}
 		}
 		finally
@@ -523,51 +621,60 @@ final class EmpireTheme
 		button.repaint();
 	}
 
-	private static Border buttonBorder(boolean hover, boolean restricted)
+	static Border paddedBorder(Color color, int vertical, int horizontal)
 	{
-		return buttonBorder(hover, restricted, null);
+		return paddedBorder(color, 1, vertical, horizontal);
+	}
+
+	static Border paddedBorder(Color color, int weight, int vertical, int horizontal)
+	{
+		return paddedBorder(color, weight, vertical, horizontal, vertical, horizontal);
+	}
+
+	static Border paddedBorder(Color color, int top, int left, int bottom, int right)
+	{
+		return paddedBorder(color, 1, top, left, bottom, right);
+	}
+
+	static Border paddedBorder(Color color, int weight, int top, int left, int bottom, int right)
+	{
+		return createCompoundBorder(BorderFactory.createLineBorder(color, weight),
+			createEmptyBorder(top, left, bottom, right));
 	}
 
 	private static Border buttonBorder(boolean hover, boolean restricted, Color accent)
 	{
-		return BorderFactory.createCompoundBorder(
-			BorderFactory.createLineBorder(accent != null ? accent
-										   : hover		  ? GOLD
-										   : restricted	  ? CRIMSON_EDGE
-														  : GOLD_EDGE,
-										   accent == null ? 1 : 2),
-			BorderFactory.createEmptyBorder(6, 8, 6, 8));
+		if (accent == null)
+			return hover ? HOVER_BORDER : restricted ? RESTRICTED_BORDER : NORMAL_BORDER;
+		Border cached = ACCENT_BORDERS.get(accent);
+		return cached == null ? paddedBorder(accent, 2, 6, 8) : cached;
+	}
+
+	private static void configureInteraction(AbstractButton button)
+	{
+		button.setContentAreaFilled(false);
+		button.setOpaque(false);
+		button.setFocusPainted(false);
+		button.setRolloverEnabled(true);
+		button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+		button.putClientProperty("holyEmpireHover", Boolean.FALSE);
+		button.addMouseListener(BUTTON_HOVER);
 	}
 
 	private static void configure(AbstractButton button, boolean restricted)
 	{
 		button.setForeground(TEXT);
 		button.setFont(button.getFont().deriveFont(Font.BOLD));
-		button.setContentAreaFilled(false);
-		button.setOpaque(false);
-		button.setFocusPainted(false);
-		button.setRolloverEnabled(true);
-		button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 		button.putClientProperty("holyEmpireThemeRole", restricted ? "restricted" : "imperial");
-		button.putClientProperty("holyEmpireHover", Boolean.FALSE);
-		button.setBorder(buttonBorder(false, restricted));
-		button.addMouseListener(new MouseAdapter() {
-			private void hover(boolean active)
-			{
-				button.putClientProperty("holyEmpireHover", active);
-				button.setBorder(buttonBorder(
-					active, restricted, (Color)button.getClientProperty("holyEmpireAccentEdge")));
-				button.repaint();
-			}
-			@Override public void mouseEntered(MouseEvent e)
-			{
-				hover(true);
-			}
-			@Override public void mouseExited(MouseEvent e)
-			{
-				hover(false);
-			}
-		});
+		button.setBorder(buttonBorder(false, restricted, null));
+		configureInteraction(button);
+	}
+
+	static void configureSocialLink(AbstractButton button)
+	{
+		button.setFocusable(false);
+		button.setBorder(LINK_BORDER);
+		configureInteraction(button);
 	}
 }
 
@@ -579,15 +686,11 @@ final class EmpireTheme
  */
 
 /** Vector-drawn arrow icons avoid missing glyphs in RuneLite's custom font. */
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 final class MoveArrow implements Icon
 {
 	private static final int SIZE = 14;
 	private final boolean up;
-
-	private MoveArrow(boolean up)
-	{
-		this.up = up;
-	}
 
 	static JButton button(boolean up)
 	{
@@ -761,7 +864,7 @@ final class UiText
 }
 
 /**
- * Seven-row reorderable editor for Holy Empire's named settings row.
+ * Seven-row reorderable editor in Holy Empire's own settings dialog.
  * Highlight position is still saved through the regular RuneLite ConfigManager.
  */
 final class EmpireHighlightOrderDialog
@@ -780,8 +883,8 @@ final class EmpireHighlightOrderDialog
 		// Match RuneLite's stock settings panel, rather than styling
 		// the other controls to resemble an Empire-specific card.
 		content.setBackground(ColorScheme.DARK_GRAY_COLOR);
-		content.setBorder(compact ? BorderFactory.createEmptyBorder(2, 0, 2, 0)
-								  : BorderFactory.createEmptyBorder(8, 10, 8, 10));
+		content.setBorder(compact ? createEmptyBorder(2, 0, 2, 0)
+								  : createEmptyBorder(8, 10, 8, 10));
 
 		var description = new JLabel(compact ? "Top = highest priority"
 												: "Higher rows take priority over lower rows.");
@@ -820,9 +923,9 @@ final class EmpireHighlightOrderDialog
 				// ordinary white labels and subtle gray separators.
 				// Only Holy Empire is emphasized, using RuneLite's accent.
 				row.setBackground(ColorScheme.DARK_GRAY_COLOR);
-				row.setBorder(BorderFactory.createCompoundBorder(
+				row.setBorder(createCompoundBorder(
 					BorderFactory.createMatteBorder(0, 0, 1, 0, ColorScheme.MEDIUM_GRAY_COLOR),
-					BorderFactory.createEmptyBorder(compact ? 3 : 6, compact ? 4 : 9,
+					createEmptyBorder(compact ? 3 : 6, compact ? 4 : 9,
 													compact ? 3 : 6, compact ? 4 : 9)));
 				row.setPreferredSize(new Dimension(compact ? 213 : 355, compact ? 30 : 39));
 				var name = new JLabel((i + 1) + ".  " + order[i]);
@@ -872,133 +975,35 @@ final class EmpireHighlightOrderDialog
 	}
 }
 
-/**
- * RuneLite ConfigPanel only has predefined field types, so the plugin replaces
- * exclusively its own clearly labelled dummy String row with a seven-row
- * embedded Swing editor. We do not reflect into or alter RuneLite classes.
- *
- * A low-frequency EDT timer handles opening the settings, section expansion,
- * and RuneLite's rebuilds after profile changes. It never inspects other
- * plugins' config keys, cookies, game data or UI contents.
- */
+/** Plugin-owned preferences, without inspecting or replacing RuneLite config components. */
 final class EmpireHighlightOrderSettings
 {
-	static final String EDITOR_NAME = "holyEmpireHighlightOrderEditor";
 	static final String SOUND_PICKER_NAME = "holyEmpirePartySoundPicker";
-	private static final String CONFIG_PANEL = "net.runelite.client.plugins.config.ConfigPanel";
-	private final ConfigManager manager;
-	private final Filepath customPartySoundPath;
-	private final Map<JPanel, Component> originals = new WeakHashMap<>();
-	private Timer timer;
-	private volatile boolean running;
 
-
-	EmpireHighlightOrderSettings(ConfigManager manager,
-		Filepath customPartySoundPath)
+	private EmpireHighlightOrderSettings()
 	{
-		this.manager = manager;
-		this.customPartySoundPath = customPartySoundPath;
 	}
 
-	void start()
+	static void show(Component parent, ConfigManager manager, Filepath customPartySoundPath)
 	{
-		running = true;
-		SwingUtilities.invokeLater(() -> {
-			if (!running)
-				return;
-			timer = new Timer(700, e -> update());
-			timer.setInitialDelay(0);
-			timer.start();
-		});
+		FederationConfig config = manager.getConfig(FederationConfig.class);
+		JPanel content = new JPanel(new BorderLayout(0, 12));
+		content.add(EmpireHighlightOrderDialog.editor(config.empireHighlightPriority(),
+			value -> manager.setConfiguration("holyEmpireFederation", "empireHighlightPriority", value),
+			false), BorderLayout.CENTER);
+		JPanel sound = new JPanel(new BorderLayout(0, 4));
+		sound.setBorder(BorderFactory.createTitledBorder("Party notification sound"));
+		sound.add(soundPicker(config.partyMessageSoundFile(), customPartySoundPath,
+			value -> manager.setConfiguration("holyEmpireFederation", "partyMessageSoundFile", value)),
+			BorderLayout.CENTER);
+		content.add(sound, BorderLayout.SOUTH);
+		EmpireDialogs.showMessageDialog(parent, content, "Holy Empire Settings", JOptionPane.PLAIN_MESSAGE);
 	}
 
-	void stop()
-	{
-		running = false;
-		SwingUtilities.invokeLater(() -> {
-			if (timer != null)
-			{
-				timer.stop();
-				timer = null;
-			}
-			// When the plugin is disabled, restore the stock config rows.
-			for (Map.Entry<JPanel, Component> entry : originals.entrySet())
-			{
-				JPanel row = entry.getKey();
-				if (row != null && row.getLayout() instanceof BorderLayout)
-				{
-					Component current =
-						((BorderLayout)row.getLayout()).getLayoutComponent(BorderLayout.SOUTH);
-					if (current instanceof JComponent && (EDITOR_NAME.equals(current.getName()) || SOUND_PICKER_NAME.equals(current.getName())))
-					{
-						row.remove(current);
-						row.add(entry.getValue(), BorderLayout.SOUTH);
-						row.revalidate();
-						row.repaint();
-					}
-				}
-			}
-			originals.clear();
-		});
-	}
-
-	private void update()
-	{
-		if (!running)
-			return;
-		for (Window window : Window.getWindows())
-		{
-			if (!window.isShowing())
-				continue;
-			Container panel = findConfigPanel(window);
-			if (panel == null || !panel.isShowing() || !containsLabel(panel, "Empire Indicators"))
-				continue;
-			JPanel row = findPlaceholderRow(panel);
-			if (row != null)
-				attach(row);
-			JPanel soundRow = findNamedTextRow(panel, "Party notification sound file");
-			if (soundRow != null)
-				attachSoundPicker(soundRow);
-		}
-	}
-
-	private void attach(JPanel row)
-	{
-		EmpireHighlightPriority current = EmpireHighlightPriority.selected(
-			manager.getConfig(FederationConfig.class).empireHighlightPriority());
-		Component previous = ((BorderLayout)row.getLayout()).getLayoutComponent(BorderLayout.SOUTH);
-		if (replacePlaceholder(row, current,
-							   value
-							   -> manager.setConfiguration("holyEmpireFederation",
-														   "empireHighlightPriority", value)))
-		{
-			originals.put(row, previous);
-		}
-	}
-
-	private void attachSoundPicker(JPanel row)
-	{
-		String current = manager.getConfig(FederationConfig.class).partyMessageSoundFile();
-		Component previous = ((BorderLayout)row.getLayout()).getLayoutComponent(BorderLayout.SOUTH);
-		if (replaceSoundFilePlaceholder(row, current, customPartySoundPath,
-			value -> manager.setConfiguration("holyEmpireFederation", "partyMessageSoundFile", value)))
-		{
-			originals.put(row, previous);
-		}
-	}
-
-	static boolean replaceSoundFilePlaceholder(JPanel row, String currentName,
+	static JPanel soundPicker(String currentName,
 		Filepath destinationPath,
 		Consumer<String> save)
 	{
-		if (row == null || !(row.getLayout() instanceof BorderLayout) || save == null)
-			return false;
-		BorderLayout layout = (BorderLayout)row.getLayout();
-		Component title = layout.getLayoutComponent(BorderLayout.CENTER);
-		Component south = layout.getLayoutComponent(BorderLayout.SOUTH);
-		if (!(title instanceof JLabel) || !"Party notification sound file".equals(((JLabel)title).getText())
-			|| !(south instanceof JTextComponent))
-			return false;
 		var picker = new JPanel(new BorderLayout(4, 4));
 		picker.setName(SOUND_PICKER_NAME);
 		picker.setOpaque(false);
@@ -1031,7 +1036,7 @@ final class EmpireHighlightOrderSettings
 					.setAcceptsFiles()
 					.setDialogTitle("Select Party Notification Sound (.wav)")
 					.addExtensionFilter("WAV Audio Files (*.wav)", "wav");
-			java.util.List<Filepath> chosen = chooser.showDialog(picker);
+			List<Filepath> chosen = chooser.showDialog(picker);
 			if (chosen == null || chosen.isEmpty())
 				return;
 			Filepath selected = chosen.get(0);
@@ -1071,102 +1076,15 @@ final class EmpireHighlightOrderSettings
 			save.accept("");
 			syncLabel.run();
 		});
-		var btnRow = new JPanel(new java.awt.GridLayout(1, 2, 4, 0));
+		var btnRow = new JPanel(new GridLayout(1, 2, 4, 0));
 		btnRow.setOpaque(false);
 		btnRow.add(browseBtn);
 		btnRow.add(clearBtn);
 		picker.add(fileLabel, BorderLayout.NORTH);
 		picker.add(btnRow, BorderLayout.SOUTH);
-		row.remove(south);
-		row.add(picker, BorderLayout.SOUTH);
-		row.revalidate();
-		row.repaint();
-		return true;
+		return picker;
 	}
 
-	static JPanel findNamedTextRow(Component node, String labelText)
-	{
-		if (node instanceof JPanel)
-		{
-			JPanel row = (JPanel)node;
-			if (row.getLayout() instanceof BorderLayout)
-			{
-				BorderLayout layout = (BorderLayout)row.getLayout();
-				Component center = layout.getLayoutComponent(BorderLayout.CENTER);
-				Component south = layout.getLayoutComponent(BorderLayout.SOUTH);
-				if (center instanceof JLabel && labelText.equals(((JLabel)center).getText())
-					&& south instanceof JTextComponent)
-					return row;
-			}
-		}
-		if (node instanceof Container)
-		{
-			for (Component child : ((Container)node).getComponents())
-			{
-				JPanel found = findNamedTextRow(child, labelText);
-				if (found != null)
-					return found;
-			}
-		}
-		return null;
-	}
-
-	/** Exposed to tests, works on one native ConfigItem row only. */
-	static boolean replacePlaceholder(JPanel row, EmpireHighlightPriority current,
-									  Consumer<EmpireHighlightPriority> save)
-	{
-		if (row == null || !(row.getLayout() instanceof BorderLayout) || save == null)
-			return false;
-		BorderLayout layout = (BorderLayout)row.getLayout();
-		Component title = layout.getLayoutComponent(BorderLayout.CENTER);
-		Component south = layout.getLayoutComponent(BorderLayout.SOUTH);
-		if (!(title instanceof JLabel) || !"Highlight Order".equals(((JLabel)title).getText()) ||
-			!(south instanceof JTextComponent))
-			return false;
-
-		JPanel editor = EmpireHighlightOrderDialog.editor(current, save, true);
-		row.remove(south);
-		row.add(editor, BorderLayout.SOUTH);
-		row.revalidate();
-		row.repaint();
-		return true;
-	}
-
-	static Container findConfigPanel(Component node)
-	{
-		if (node.getClass().getName().equals(CONFIG_PANEL) && node instanceof Container)
-			return (Container)node;
-		if (node instanceof Container)
-		{
-			for (Component child : ((Container)node).getComponents())
-			{
-				Container found = findConfigPanel(child);
-				if (found != null)
-					return found;
-			}
-		}
-		return null;
-	}
-
-	static JPanel findPlaceholderRow(Component node)
-	{
-		return findNamedTextRow(node, "Highlight Order");
-	}
-
-	static boolean containsLabel(Component node, String name)
-	{
-		if (node instanceof JLabel && name.equals(((JLabel)node).getText()))
-			return true;
-		if (node instanceof Container)
-		{
-			for (Component child : ((Container)node).getComponents())
-			{
-				if (containsLabel(child, name))
-					return true;
-			}
-		}
-		return false;
-	}
 }
 
 /** Non-intrusive emergency marquee above all Holy Empire content pages. */
@@ -1197,7 +1115,7 @@ final class EmpireEmergencyTicker extends JComponent
 				return;
 			}
 			// Seamlessly wrap the repeating text, never reset from a blank screen.
-			int cycle = Math.max(1, getFontMetrics(getFont()).stringWidth(warning) + 32);
+			int cycle = max(1, getFontMetrics(getFont()).stringWidth(warning) + 32);
 			offset = (offset + 2) % cycle;
 			repaint();
 		});
@@ -1257,7 +1175,7 @@ final class EmpireEmergencyTicker extends JComponent
 			g.setColor(getForeground());
 			FontMetrics metrics = g.getFontMetrics();
 			int baseline = (getHeight() - metrics.getHeight()) / 2 + metrics.getAscent();
-			int cycle = Math.max(1, metrics.stringWidth(warning) + 32);
+			int cycle = max(1, metrics.stringWidth(warning) + 32);
 			// The message copies share one periodic coordinate system. When
 			// offset wraps, the pixels move just as they did on every frame.
 			for (int x = -(offset % cycle); x < getWidth(); x += cycle)
@@ -1323,20 +1241,13 @@ final class WomAchievementRotator extends JPanel
 		setOpaque(true);
 		setBackground(EmpireTheme.PANEL);
 		setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
-		setBorder(BorderFactory.createCompoundBorder(
-			BorderFactory.createLineBorder(EmpireTheme.GOLD_EDGE),
-			BorderFactory.createEmptyBorder(7, 9, 6, 9)));
+		setBorder(EmpireTheme.paddedBorder(EmpireTheme.GOLD_EDGE, 7, 9, 6, 9));
 		setAlignmentX(Component.LEFT_ALIGNMENT);
 		setPreferredSize(new Dimension(240, 128));
 		setMinimumSize(new Dimension(160, 128));
 		setMaximumSize(new Dimension(Integer.MAX_VALUE, 128));
 
-		player.setName("holyEmpireWomAchievementPlayer");
-		player.setHorizontalAlignment(SwingConstants.CENTER);
-		player.setForeground(EmpireTheme.GOLD);
-		player.setFont(player.getFont().deriveFont(Font.BOLD, 18f));
-		player.setAlignmentX(Component.CENTER_ALIGNMENT);
-		player.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
+		configureLabel(player, "Player", EmpireTheme.GOLD, Font.BOLD, 18f, 26);
 
 		description.setName("holyEmpireWomAchievementDescription");
 		description.setFont(description.getFont().deriveFont(Font.BOLD, 18f));
@@ -1345,25 +1256,14 @@ final class WomAchievementRotator extends JPanel
 		description.setEditable(false);
 		description.setFocusable(false);
 		description.setAlignmentX(Component.CENTER_ALIGNMENT);
-		description.setBorder(BorderFactory.createEmptyBorder(0, 1, 0, 1));
+		description.setBorder(createEmptyBorder(0, 1, 0, 1));
 		description.setMaximumSize(new Dimension(Integer.MAX_VALUE, 50));
 		// JTextArea cannot center its lines; JTextPane uses proper
 		// paragraph alignment even for wrapped achievement descriptions.
 		centerAchievementDescription();
 
-		chapter.setName("holyEmpireWomAchievementChapter");
-		chapter.setForeground(EmpireTheme.BLUE);
-		chapter.setFont(chapter.getFont().deriveFont(Font.BOLD, 16f));
-		chapter.setHorizontalAlignment(SwingConstants.CENTER);
-		chapter.setAlignmentX(Component.CENTER_ALIGNMENT);
-		chapter.setMaximumSize(new Dimension(Integer.MAX_VALUE, 23));
-
-		footer.setName("holyEmpireWomAchievementFooter");
-		footer.setForeground(EmpireTheme.MUTED);
-		footer.setFont(footer.getFont().deriveFont(Font.ITALIC, 12f));
-		footer.setHorizontalAlignment(SwingConstants.CENTER);
-		footer.setAlignmentX(Component.CENTER_ALIGNMENT);
-		footer.setMaximumSize(new Dimension(Integer.MAX_VALUE, 17));
+		configureLabel(chapter, "Chapter", EmpireTheme.BLUE, Font.BOLD, 16f, 23);
+		configureLabel(footer, "Footer", EmpireTheme.MUTED, Font.ITALIC, 12f, 17);
 
 		add(player);
 		add(Box.createVerticalStrut(2));
@@ -1378,6 +1278,16 @@ final class WomAchievementRotator extends JPanel
 		timer.setRepeats(true);
 		phaseStartNanos = nanoTime();
 		showEmpty("Loading collective WOM achievements...");
+	}
+
+	private static void configureLabel(JLabel label, String suffix, Color color, int style, float size, int height)
+	{
+		label.setName("holyEmpireWomAchievement" + suffix);
+		label.setForeground(color);
+		label.setFont(label.getFont().deriveFont(style, size));
+		label.setHorizontalAlignment(SwingConstants.CENTER);
+		label.setAlignmentX(Component.CENTER_ALIGNMENT);
+		label.setMaximumSize(new Dimension(Integer.MAX_VALUE, height));
 	}
 
 	/**
@@ -1420,12 +1330,7 @@ final class WomAchievementRotator extends JPanel
 		{
 			// A modified feed starts a fresh permutation, but need not flash
 			// the user or restart the currently displayed achievement.
-			List<Integer> bag = new ArrayList<>();
-			for (int i = 0; i < achievements.size(); i++)
-				if (i != currentIndex)
-					bag.add(i);
-			Collections.shuffle(bag, random);
-			shuffled.addAll(bag);
+			refillShuffle(true);
 			showCurrent();
 		}
 		else
@@ -1475,17 +1380,21 @@ final class WomAchievementRotator extends JPanel
 			return;
 		}
 		if (shuffled.isEmpty())
-		{
-			List<Integer> order = new ArrayList<>();
-			for (int i = 0; i < achievements.size(); i++)
-				order.add(i);
-			Collections.shuffle(order, random);
-			if (order.size() > 1 && order.get(0) == currentIndex)
-				Collections.swap(order, 0, 1);
-			shuffled.addAll(order);
-		}
+			refillShuffle(false);
 		currentIndex = shuffled.removeFirst();
 		showCurrent();
+	}
+
+	private void refillShuffle(boolean excludeCurrent)
+	{
+		List<Integer> order = new ArrayList<>();
+		for (int i = 0; i < achievements.size(); i++)
+			if (!excludeCurrent || i != currentIndex)
+				order.add(i);
+		Collections.shuffle(order, random);
+		if (order.size() > 1 && order.get(0) == currentIndex)
+			Collections.swap(order, 0, 1);
+		shuffled.addAll(order);
 	}
 
 	private void centerAchievementDescription()
@@ -1508,9 +1417,7 @@ final class WomAchievementRotator extends JPanel
 		if (entry == null)
 			return;
 		player.setText(entry.player);
-		description.setText(entry.description);
-		centerAchievementDescription();
-		description.setCaretPosition(0);
+		showDescription(entry.description);
 		chapter.setText(entry.chapter);
 		// The date filters the source feed, but never appears in this card.
 		String accessible = entry.player + " achieved " + entry.description + " — " + entry.chapter;
@@ -1521,11 +1428,16 @@ final class WomAchievementRotator extends JPanel
 	private void showEmpty(String message)
 	{
 		player.setText("Holy Empire Achievements");
-		description.setText(message);
-		centerAchievementDescription();
-		description.setCaretPosition(0);
+		showDescription(message);
 		chapter.setText("");
 		setToolTipText(message);
+	}
+
+	private void showDescription(String text)
+	{
+		description.setText(text);
+		centerAchievementDescription();
+		description.setCaretPosition(0);
 	}
 
 	void tick(long now)
@@ -1535,19 +1447,18 @@ final class WomAchievementRotator extends JPanel
 		{
 			lastAgeAuditMillis = wallMillis;
 			long cutoff = wallMillis / 1000 - 86400;
-			List<WomAchievementsClient.Achievement> eligible = new ArrayList<>();
 			for (WomAchievementsClient.Achievement item : achievements)
-				if (item.createdAt >= cutoff)
-					eligible.add(item);
-			if (eligible.size() != achievements.size())
 			{
-				setAchievements(eligible);
-				return;
+				if (item.createdAt < cutoff)
+				{
+					setAchievements(new ArrayList<>(achievements));
+					return;
+				}
 			}
 		}
 		if (achievements.size() < 2)
 			return;
-		long elapsed = Math.max(0, (now - phaseStartNanos) / 1_000_000L);
+		long elapsed = max(0, (now - phaseStartNanos) / 1_000_000L);
 		switch (phase)
 		{
 		case HOLD:
@@ -1558,22 +1469,15 @@ final class WomAchievementRotator extends JPanel
 			}
 			break;
 		case FADE_OUT:
-			opacity = Math.max(0f, 1f - (float)elapsed / FADE_MILLIS);
-			if (elapsed >= FADE_MILLIS)
-			{
-				advance();
-				phase = Phase.FADE_IN;
-				opacity = 0f;
-				phaseStartNanos = now;
-			}
-			repaint();
-			break;
 		case FADE_IN:
-			opacity = Math.min(1f, (float)elapsed / FADE_MILLIS);
+			boolean outgoing = phase == Phase.FADE_OUT;
+			float progress = Math.min(1f, (float)elapsed / FADE_MILLIS);
+			opacity = outgoing ? 1f - progress : progress;
 			if (elapsed >= FADE_MILLIS)
 			{
-				phase = Phase.HOLD;
-				opacity = 1f;
+				if (outgoing)
+					advance();
+				phase = outgoing ? Phase.FADE_IN : Phase.HOLD;
 				phaseStartNanos = now;
 			}
 			repaint();
@@ -1603,7 +1507,7 @@ final class WomAchievementRotator extends JPanel
 		super.addNotify();
 		if (unmountedAtNanos != 0)
 		{
-			phaseStartNanos += Math.max(0, nanoTime() - unmountedAtNanos);
+			phaseStartNanos += max(0, nanoTime() - unmountedAtNanos);
 			unmountedAtNanos = 0;
 		}
 		adjustTimer();
@@ -1640,7 +1544,7 @@ final class WomAchievementRotator extends JPanel
 		Graphics2D fade = (Graphics2D)graphics.create();
 		try
 		{
-			fade.clipRect(0, 0, getWidth(), Math.max(0, footer.getY()));
+			fade.clipRect(0, 0, getWidth(), max(0, footer.getY()));
 			fade.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, opacity));
 			super.paintChildren(fade);
 		}

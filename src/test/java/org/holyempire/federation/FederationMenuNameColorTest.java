@@ -8,6 +8,7 @@ package org.holyempire.federation;
 
 import java.awt.Color;
 import org.junit.Test;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 
@@ -59,5 +60,19 @@ public class FederationMenuNameColorTest
 		assertEquals("<col=4488ff>House\u00a0Needed</col>",
 			MenuNameColor.apply("<col=ffffff>House\u00a0Needed", "House Needed", EMPIRE));
 	}
-}
 
+	@org.junit.Test
+	public void onlyContiguousLeadingTagsAreRankAndColorPrefixes()
+	{
+		String text = "<col=00aa00>Player</col> (level-126) <img=71>";
+		org.junit.Assert.assertEquals("<col=ff0000>Player</col> (level-126) <img=71>",
+			MenuNameColor.apply(text, "Player", java.awt.Color.RED));
+		java.util.Set<Integer> owned = java.util.Set.of(90);
+		org.junit.Assert.assertFalse(MenuRankIcons.hasNativeRankIcon("Player <img=71>", owned));
+		org.junit.Assert.assertEquals("<img=90>Player <img=71>",
+			MenuRankIcons.apply("Player <img=71>", 90, owned, true));
+		org.junit.Assert.assertEquals("<col=ff0000>Player <img=71>",
+			MenuRankIcons.apply("<col=ff0000><img=90>Player <img=71>", 90, owned, false));
+	}
+
+}

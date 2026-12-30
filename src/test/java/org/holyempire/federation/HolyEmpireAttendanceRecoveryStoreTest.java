@@ -150,4 +150,22 @@ public class HolyEmpireAttendanceRecoveryStoreTest
 		Assert.assertEquals(1, outbox.pendingFor("other").size());
 		Assert.assertTrue(outbox.pendingFor("erhva").isEmpty());
 	}
+	@Test public void delayedRunningCheckpointCannotReplaceNewerRunningEvidence() throws Exception
+	{
+		Path path = temp.newFolder("attendance-recovery").toPath();
+		long now = 1_800_000_000_000L;
+		AttendanceRecoveryStore outbox = store(path);
+		AttendanceTracker tracker = tracker(now, "erhva");
+		AttendanceTracker.Report older = tracker.report();
+		tracker.observe(Set.of("erhva", "alice"), now + 2200);
+		outbox.checkpoint(tracker.report(), now + 2500);
+		Path journal = path.resolve("report-" + older.reportId + ".json");
+		byte[] original = Files.readAllBytes(journal);
+		outbox.checkpoint(older, now + 1800);
+		Assert.assertArrayEquals(original, Files.readAllBytes(journal));
+		AttendanceRecoveryStore.Pending pending = outbox.pendingFor("erhva").get(0);
+		Assert.assertTrue(pending.wasRunning);
+		Assert.assertEquals(3, pending.payload.getAsJsonArray("attendees").get(0).getAsJsonObject().get("ticks").getAsInt());
+	}
+
 }

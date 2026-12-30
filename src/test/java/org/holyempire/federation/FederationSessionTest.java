@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.Test;
+
 import static org.junit.Assert.*;
 
 public class FederationSessionTest
@@ -106,7 +107,7 @@ public class FederationSessionTest
 		assertTrue(state.rosterFor("alpha").isEmpty());
 	}
 
-	@Test public void womRosterMembershipGrantsAccessRegardlessOfNativeChapter()
+	@Test public void womRosterMemberInRecognizedNativeChapterCanSeeRoster()
 	{
 		EmpireSession state = new EmpireSession();
 		state.observe("alpha", "Holy Chaos");
@@ -118,7 +119,7 @@ public class FederationSessionTest
 		assertTrue(state.isEligible());
 	}
 
-	@Test public void nativeClanDisappearanceRetainsWomBasedMembershipAfterRefresh()
+	@Test public void nativeClanDepartureBlocksEvenStaleWomMembership()
 	{
 		EmpireSession state = new EmpireSession();
 		state.observe("alpha", "Holy Empire");
@@ -129,7 +130,12 @@ public class FederationSessionTest
 		assertFalse("Chapter changes invalidate old session evidence", state.isEligible());
 		assertFalse(state.publish("alpha", before, sample("alpha")));
 		assertTrue(state.publish("alpha", state.generation(), sample("alpha")));
-		assertTrue("WOM membership is sufficient without native clan access", state.isEligible());
+		assertFalse("Stale WOM membership cannot grant access after leaving the clan", state.isEligible());
+		assertTrue(state.rosterFor("alpha").isEmpty());
+		assertTrue(state.chaptersFor("alpha").isEmpty());
+		state.observe("alpha", "Holy Empire");
+		assertTrue(state.publish("alpha", state.generation(), sample("alpha")));
+		assertTrue(state.isEligible());
 	}
 
 	@Test public void nativeChapterSwitchRejectsInFlightResponseEvenForSameAccount()
@@ -150,14 +156,14 @@ public class FederationSessionTest
 		chapters.put("Sacred Order", Collections.singletonList(
 			new WomDirectoryClient.ChapterMember("my sp00n", "sheriff", false, "")));
 		EmpireSession state = new EmpireSession();
-		state.observe("MY_SP00N", "");
+		state.observe("MY_SP00N", "Sacred Order");
 		assertTrue(state.publish("my sp00n", state.generation(),
 			new WomDirectoryClient.Snapshot(roster, chapters, 0, java.util.Collections.emptySet(), false, ChapterDirectory.legacy())));
 		assertTrue(state.isEligible());
 		assertEquals(Collections.singletonList("Sacred Order"),
 			state.rosterFor("MY_SP00N").get(WomDirectoryClient.normalize("MY_SP00N")));
 		assertEquals("sheriff", state.rankFor("MY_SP00N").rank);
-		assertFalse(state.observe("my sp00n", ""));
+		assertFalse(state.observe("my sp00n", "Sacred Order"));
 		assertTrue(state.rosterFor("MY_SP00N").containsKey("my sp00n"));
 		assertNull(state.rankFor("MYSP00N"));
 	}

@@ -10,7 +10,10 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.time.Instant;
+import java.util.List;
+import java.util.stream.Collectors;
 import org.junit.Test;
+
 import static org.junit.Assert.*;
 
 public class ChapterEventsClientTest
@@ -140,7 +143,6 @@ public class ChapterEventsClientTest
 		assertFalse(ChapterEventsClient.acceptedChapterOrigin("https://untrusted.example"));
 	}
 
-
 	@Test public void memberSessionsExpireAndCannotTransferChapter()
 	{
 		long expires = Instant.now().getEpochSecond() + 3600;
@@ -152,4 +154,62 @@ public class ChapterEventsClientTest
 			session.token, CHAPTER, Instant.now().getEpochSecond() + 10);
 		assertFalse(old.valid(CHAPTER));
 	}
+	@Test public void syncedRosterParsingPreservesChapterScopeOrderAndImmutability() throws Exception
+	{
+		JsonObject roster = rosterDocument();
+		JsonArray events = roster.getAsJsonArray("events");
+		JsonObject later = doc(CHAPTER).getAsJsonArray("events").get(0).getAsJsonObject();
+		later.addProperty("start_time", "2026-12-02T19:00:00Z");
+		later.addProperty("end_time", "2026-12-02T20:00:00Z");
+		events.add(later);
+		events.add(doc("Holy Empire").getAsJsonArray("events").get(0));
+		JsonObject earlier = doc(CHAPTER).getAsJsonArray("events").get(0).getAsJsonObject();
+		earlier.addProperty("id", "a".repeat(32));
+		earlier.addProperty("start_time", "2026-11-30T19:00:00Z");
+		earlier.addProperty("end_time", "2026-11-30T20:00:00Z");
+		events.add(earlier);
+		List<DiscordEventsClient.Event> result = ChapterEventsClient.parseRoster(roster);
+		assertEquals(List.of(CHAPTER, "Holy Empire", CHAPTER),
+			result.stream().map(event -> event.chapter).collect(Collectors.toList()));
+		assertEquals(List.of("a".repeat(32), ID, ID),
+			result.stream().map(event -> event.id).collect(Collectors.toList()));
+		assertThrows(UnsupportedOperationException.class, () -> result.clear());
+		assertSame(result.get(0), result.get(0).withPersonalRsvp(""));
+	}
+
+	@Test public void syncedRosterParsingStillRejectsUnauthorizedOrMalformedRecords() throws Exception
+	{
+		JsonObject roster = rosterDocument();
+		JsonArray events = roster.getAsJsonArray("events");
+		events.add(doc("Holy Mafia").getAsJsonArray("events").get(0));
+		assertThrows(IOException.class, () -> ChapterEventsClient.parseRoster(roster));
+		events.remove(0);
+		events.add(doc(CHAPTER).getAsJsonArray("events").get(0));
+		events.add(events.get(0).deepCopy());
+		assertThrows(IOException.class, () -> ChapterEventsClient.parseRoster(roster));
+		events.remove(1);
+		JsonObject row = events.get(0).getAsJsonObject();
+		row.addProperty("scope", "empire");
+		assertThrows(IOException.class, () -> ChapterEventsClient.parseRoster(roster));
+		row.addProperty("scope", "chapter");
+		row.addProperty("image_url", "https://untrusted.example/image.png");
+		assertThrows(IOException.class, () -> ChapterEventsClient.parseRoster(roster));
+		row.remove("image_url");
+		roster.addProperty("kind", "holy-empire-chapter-events");
+		assertThrows(IOException.class, () -> ChapterEventsClient.parseRoster(roster));
+	}
+
+	private JsonObject rosterDocument()
+	{
+		JsonObject root = new JsonObject();
+		root.addProperty("schema_version", 1);
+		root.addProperty("kind", "holy-empire-roster-events");
+		JsonArray chapters = new JsonArray();
+		chapters.add(CHAPTER);
+		chapters.add("Holy Empire");
+		root.add("chapters", chapters);
+		root.add("events", new JsonArray());
+		return root;
+	}
+
 }

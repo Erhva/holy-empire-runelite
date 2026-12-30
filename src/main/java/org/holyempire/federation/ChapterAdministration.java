@@ -18,6 +18,8 @@ import org.holyempire.federation.ChapterEventsClient.MemberSession;
 import static com.google.common.base.Strings.isNullOrEmpty;
 import static com.google.common.base.Strings.nullToEmpty;
 import static org.holyempire.federation.JsonFields.optionalString;
+import static org.holyempire.federation.JsonFields.requiredInt;
+import static org.holyempire.federation.JsonFields.requiredString;
 
 /** Authenticated Key Member chapter configuration client (Points, Recruitment, Attendance). */
 final class ChapterConfigClient
@@ -52,9 +54,7 @@ final class ChapterConfigClient
 			this.pointsOptedIn = pointsOptedIn;
 			this.defaultRank = nullToEmpty(defaultRank);
 			this.discordJoinRank = nullToEmpty(discordJoinRank);
-			this.progression = progression == null
-				? Collections.emptyList()
-				: Collections.unmodifiableList(new ArrayList<>(progression));
+			this.progression = snapshot(progression);
 			this.recruitmentChannelId = nullToEmpty(recruitmentChannelId);
 			this.attendanceChannelId = nullToEmpty(attendanceChannelId);
 		}
@@ -64,10 +64,14 @@ final class ChapterConfigClient
 	{
 	}
 
+	static <T> List<T> snapshot(List<T> rows)
+	{
+		return rows == null ? Collections.emptyList() : Collections.unmodifiableList(new ArrayList<>(rows));
+	}
+
 	static Config fetch(MemberSession session, OkHttpClient http) throws IOException
 	{
-		var payload = new JsonObject();
-		payload.addProperty("action", "get");
+		var payload = JsonFields.actionPayload("get");
 		return parse(ChapterAdminRequest.post(ChapterAdminRequest.Kind.CONFIG, session, payload, http));
 	}
 
@@ -75,8 +79,7 @@ final class ChapterConfigClient
 							 String defaultRank, String discordJoinRank,
 							 List<RankThreshold> progression, OkHttpClient http) throws IOException
 	{
-		var payload = new JsonObject();
-		payload.addProperty("action", "save_points");
+		var payload = JsonFields.actionPayload("save_points");
 		payload.addProperty("opted_in", optedIn);
 		payload.addProperty("default_rank", nullToEmpty(defaultRank).trim());
 		payload.addProperty("discord_join_rank", nullToEmpty(discordJoinRank).trim());
@@ -100,17 +103,19 @@ final class ChapterConfigClient
 	static Config saveRecruitment(MemberSession session, String channelId,
 								  OkHttpClient http) throws IOException
 	{
-		var payload = new JsonObject();
-		payload.addProperty("action", "save_recruitment");
-		payload.addProperty("channel_id", nullToEmpty(channelId).trim());
-		return parse(ChapterAdminRequest.post(ChapterAdminRequest.Kind.CONFIG, session, payload, http));
+		return saveChannel(session, "save_recruitment", channelId, http);
 	}
 
 	static Config saveAttendance(MemberSession session, String channelId,
 								 OkHttpClient http) throws IOException
 	{
-		var payload = new JsonObject();
-		payload.addProperty("action", "save_attendance");
+		return saveChannel(session, "save_attendance", channelId, http);
+	}
+
+	private static Config saveChannel(MemberSession session, String action, String channelId,
+		OkHttpClient http) throws IOException
+	{
+		var payload = JsonFields.actionPayload(action);
 		payload.addProperty("channel_id", nullToEmpty(channelId).trim());
 		return parse(ChapterAdminRequest.post(ChapterAdminRequest.Kind.CONFIG, session, payload, http));
 	}
@@ -119,37 +124,21 @@ final class ChapterConfigClient
 	{
 		try
 		{
-			String chapter = root.has("chapter") ? root.get("chapter").getAsString() : "";
-			JsonObject pts = root.has("points") && root.get("points").isJsonObject()
-				? root.getAsJsonObject("points") : new JsonObject();
+			String chapter = JsonFields.stringIfAbsent(root, "chapter");
+			JsonObject pts = JsonFields.objectOrEmpty(root, "points");
 			boolean optedIn = JsonFields.flag(pts, "opted_in");
-			String defaultRank = JsonFields.optionalString(pts, "default_rank", "");
-			String discordJoinRank = JsonFields.optionalString(pts, "discord_join_rank", "");
+			String defaultRank = optionalString(pts, "default_rank");
+			String discordJoinRank = optionalString(pts, "discord_join_rank");
 			List<RankThreshold> progression = new ArrayList<>();
-			if (pts.has("progression") && pts.get("progression").isJsonArray())
+			for (JsonElement el : JsonFields.arrayOrEmpty(pts, "progression"))
 			{
-				for (JsonElement el : pts.getAsJsonArray("progression"))
-				{
-					JsonObject row = el.getAsJsonObject();
-					progression.add(new RankThreshold(
-						row.get("rank").getAsString(),
-						row.get("minimum_points").getAsInt()));
-				}
+				JsonObject row = el.getAsJsonObject();
+				progression.add(new RankThreshold(
+					requiredString(row, "rank"),
+					requiredInt(row, "minimum_points")));
 			}
-			String recChan = "";
-			if (root.has("recruitment") && root.get("recruitment").isJsonObject())
-			{
-				JsonObject rec = root.getAsJsonObject("recruitment");
-				if (rec.has("channel_id") && !rec.get("channel_id").isJsonNull())
-					recChan = rec.get("channel_id").getAsString();
-			}
-			String attChan = "";
-			if (root.has("attendance") && root.get("attendance").isJsonObject())
-			{
-				JsonObject att = root.getAsJsonObject("attendance");
-				if (att.has("channel_id") && !att.get("channel_id").isJsonNull())
-					attChan = att.get("channel_id").getAsString();
-			}
+			String recChan = optionalString(JsonFields.objectOrEmpty(root, "recruitment"), "channel_id");
+			String attChan = optionalString(JsonFields.objectOrEmpty(root, "attendance"), "channel_id");
 			return new Config(chapter, optedIn, defaultRank, discordJoinRank, progression, recChan, attChan);
 		}
 		catch (RuntimeException e)
@@ -216,8 +205,8 @@ final class PointsClient
 			this.enabled = enabled;
 			this.chapter = nullToEmpty(chapter);
 			this.pendingCount = Math.max(0, pendingCount);
-			this.members = members == null ? Collections.emptyList() : Collections.unmodifiableList(new ArrayList<>(members));
-			this.reports = reports == null ? Collections.emptyList() : Collections.unmodifiableList(new ArrayList<>(reports));
+			this.members = ChapterConfigClient.snapshot(members);
+			this.reports = ChapterConfigClient.snapshot(reports);
 			this.message = nullToEmpty(message);
 		}
 	}
@@ -229,8 +218,7 @@ final class PointsClient
 	static Overview fetchOverview(MemberSession session, String query,
 								  OkHttpClient http) throws IOException
 	{
-		var payload = new JsonObject();
-		payload.addProperty("action", "overview");
+		var payload = JsonFields.actionPayload("overview");
 		return request(session, payload, query, http);
 	}
 
@@ -238,8 +226,7 @@ final class PointsClient
 								 String rsn, int amount, String query,
 								 OkHttpClient http) throws IOException
 	{
-		var payload = new JsonObject();
-		payload.addProperty("action", action);
+		var payload = JsonFields.actionPayload(action);
 		payload.addProperty("rsn", nullToEmpty(rsn).trim());
 		payload.addProperty("amount", amount);
 		return request(session, payload, query, http);
@@ -249,8 +236,7 @@ final class PointsClient
 									int amount, String query,
 									OkHttpClient http) throws IOException
 	{
-		var payload = new JsonObject();
-		payload.addProperty("action", "award_attendance");
+		var payload = JsonFields.actionPayload("award_attendance");
 		payload.addProperty("report", nullToEmpty(reportNumber).trim());
 		payload.addProperty("amount", amount);
 		return request(session, payload, query, http);
@@ -268,36 +254,30 @@ final class PointsClient
 		try
 		{
 			boolean enabled = JsonFields.flag(root, "enabled");
-			String chapter = optionalString(root, "chapter", "");
+			String chapter = optionalString(root, "chapter");
 			int pendingCount = JsonFields.optionalInt(root, "pending_count", 0);
-			String message = optionalString(root, "message", "");
+			String message = optionalString(root, "message");
 			List<MemberEntry> members = new ArrayList<>();
-			if (root.has("members") && root.get("members").isJsonArray())
+			for (JsonElement el : JsonFields.arrayOrEmpty(root, "members"))
 			{
-				for (JsonElement el : root.getAsJsonArray("members"))
-				{
-					JsonObject o = el.getAsJsonObject();
-					members.add(new MemberEntry(
-						o.get("rsn").getAsString(),
-						o.get("points").getAsInt(),
-						optionalString(o, "raw_rank", ""),
-						optionalString(o, "current_rank", ""),
-						optionalString(o, "eligible_rank", ""),
-						JsonFields.flag(o, "promote")));
-				}
+				JsonObject o = el.getAsJsonObject();
+				members.add(new MemberEntry(
+					requiredString(o, "rsn"),
+					requiredInt(o, "points"),
+					optionalString(o, "raw_rank"),
+					optionalString(o, "current_rank"),
+					optionalString(o, "eligible_rank"),
+					JsonFields.flag(o, "promote")));
 			}
 			List<ReportEntry> reports = new ArrayList<>();
-			if (root.has("reports") && root.get("reports").isJsonArray())
+			for (JsonElement el : JsonFields.arrayOrEmpty(root, "reports"))
 			{
-				for (JsonElement el : root.getAsJsonArray("reports"))
-				{
-					JsonObject o = el.getAsJsonObject();
-					reports.add(new ReportEntry(
-						o.get("number").getAsString(),
-						optionalString(o, "title", "Attendance"),
-						o.has("attendees") ? o.get("attendees").getAsInt() : 0,
-						JsonFields.flag(o, "awarded")));
-				}
+				JsonObject o = el.getAsJsonObject();
+				reports.add(new ReportEntry(
+					requiredString(o, "number"),
+					optionalString(o, "title", "Attendance"),
+					JsonFields.intIfAbsent(o, "attendees", 0),
+					JsonFields.flag(o, "awarded")));
 			}
 			return new Overview(enabled, chapter, pendingCount, members, reports, message);
 		}

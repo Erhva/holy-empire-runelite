@@ -5,14 +5,11 @@
  */
 package org.holyempire.federation;
 
-import com.google.common.io.BaseEncoding;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
-import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -21,13 +18,6 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.ByteBuffer;
-import java.nio.channels.FileChannel;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.LinkOption;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.StandardOpenOption;
-import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -36,17 +26,19 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.StringJoiner;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import java.util.zip.GZIPInputStream;
-import javax.imageio.ImageIO;
 import javax.swing.Icon;
 import javax.swing.ImageIcon;
 import lombok.AccessLevel;
@@ -54,7 +46,6 @@ import lombok.RequiredArgsConstructor;
 import net.runelite.api.clan.ClanMember;
 import net.runelite.api.clan.ClanSettings;
 import net.runelite.client.util.Filepath;
-import net.runelite.client.util.Text;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
@@ -65,6 +56,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import static java.util.Collections.emptyMap;
+import static java.util.Collections.emptySet;
+import static java.util.Collections.unmodifiableMap;
+import static org.holyempire.federation.JsonFields.requiredInt;
+import static org.holyempire.federation.JsonFields.requiredLong;
+import static org.holyempire.federation.JsonFields.requiredString;
 import static org.holyempire.federation.ValidationChecks.rejectIf;
 import static org.holyempire.federation.WomDirectoryClient.normalize;
 
@@ -105,7 +101,7 @@ final class CentralRosterClient
 			uri.getRawQuery() != null || uri.getHost() == null, "Invalid central roster URL");
 		String protocol = uri.getScheme();
 		rejectIf(!"https".equalsIgnoreCase(protocol), "Central roster requires HTTPS");
-		String root = base.replaceAll("/+$", "");
+		String root = BoundedHttp.stripTrailingSlashes(base);
 		return new URL(root + suffix);
 	}
 
@@ -113,24 +109,37 @@ final class CentralRosterClient
 	{
 		// Clone RuneLite's injected client to retain its TLS/platform integration,
 		// while preventing redirects to another host (including the private API).
-		OkHttpClient bounded = BoundedHttp.client(http, 5, 8);
 		Request request = new Request.Builder()
 							  .url(url)
 							  .get()
 							  .header("Accept", "application/json, application/gzip")
 							  .header("User-Agent", "HolyEmpire-RuneLite/0.5")
 							  .build();
-		try (Response response = bounded.newCall(request).execute())
+		try (Response response = BoundedHttp.execute(http, 5, 8, request))
 		{
 			BoundedHttp.requireOk(response, "Holy Empire CDN returned HTTP ", "");
-			return BoundedHttp.read(response.body(), limit, "Central roster response too large",
+			return BoundedHttp.read(response.body(), limit,
 				"Central roster response too large");
 		}
 	}
 
-	private static String hex(byte[] bytes)
+	private static boolean validSnapshotPath(String path, String digest)
 	{
-		return BaseEncoding.base16().lowerCase().encode(bytes);
+		return ValidationChecks.hex64(digest) && path.equals("snapshots/" + digest + ".json.gz");
+	}
+
+	private static JsonObject readVerifiedSnapshot(URL url, String digest, int size,
+		int compressedLimit, int expandedLimit, String checksumError, String sizeError,
+		OkHttpClient http) throws IOException
+	{
+		byte[] compressed = read(url, compressedLimit, http);
+		rejectIf(compressed.length != size || !ValidationChecks.sha256Matches(compressed, digest), checksumError);
+		try (InputStream zipped = new GZIPInputStream(new ByteArrayInputStream(compressed)))
+		{
+			byte[] json = zipped.readNBytes(expandedLimit + 1);
+			rejectIf(json.length > expandedLimit, sizeError);
+			return JsonFields.parseObject(json);
+		}
 	}
 
 	/**
@@ -143,34 +152,28 @@ final class CentralRosterClient
 		if (!manifest.has("warning_path") || !manifest.has("warning_sha256") ||
 			!manifest.has("warning_size"))
 			return null;
-		String path = manifest.get("warning_path").getAsString();
-		String digest = manifest.get("warning_sha256").getAsString();
-		int size = manifest.get("warning_size").getAsInt();
-		rejectIf(!path.matches("snapshots/[0-9a-f]{64}\\.json\\.gz") ||
-			!digest.matches("[0-9a-f]{64}") || !path.equals("snapshots/" + digest + ".json.gz") ||
-			size < 20 || size > 512_000, "Invalid nonmember warning metadata");
-		byte[] compressed = read(url(base, "/v1/" + path), 512_000, http);
-		rejectIf(compressed.length != size ||
-			!hex(MessageDigest.getInstance("SHA-256").digest(compressed)).equals(digest), "Nonmember warning feed failed checksum verification");
-		byte[] json;
-		try (InputStream zipped = new GZIPInputStream(new ByteArrayInputStream(compressed)))
-		{
-			json = zipped.readNBytes(512_001);
-		}
-		rejectIf(json.length > 512_000, "Nonmember warning feed too large");
-		JsonObject payload =
-			JsonFields.parseObject(json);
-		rejectIf(payload.get("schema_version").getAsInt() != 1 ||
-			!"nonmember-ban-warnings".equals(payload.get("kind").getAsString()) ||
-			!rosterDigest.equals(payload.get("roster_sha256").getAsString()) ||
-			payload.get("generated_at").getAsLong() != rosterTime, "Nonmember warning data does not match WOM roster");
-		JsonArray entries = payload.getAsJsonArray("digests");
+		String path = requiredString(manifest, "warning_path");
+		String digest = requiredString(manifest, "warning_sha256");
+		int size = requiredInt(manifest, "warning_size");
+		rejectIf(!validSnapshotPath(path, digest) || size < 20 || size > 512_000, "Invalid nonmember warning metadata");
+		JsonObject payload = readVerifiedSnapshot(url(base, "/v1/" + path), digest, size,
+			512_000, 512_000, "Nonmember warning feed failed checksum verification",
+			"Nonmember warning feed too large", http);
+		rejectIf(requiredInt(payload, "schema_version") != 1 ||
+			!"nonmember-ban-warnings".equals(requiredString(payload, "kind")) ||
+			!rosterDigest.equals(requiredString(payload, "roster_sha256")) ||
+			requiredLong(payload, "generated_at") != rosterTime, "Nonmember warning data does not match WOM roster");
+		return parseWarningDigests(payload.getAsJsonArray("digests"));
+	}
+
+	static Set<String> parseWarningDigests(JsonArray entries) throws IOException
+	{
 		rejectIf(entries == null || entries.size() > 5000, "Invalid warning index");
 		Set<String> hashes = new HashSet<>();
 		for (JsonElement item : entries)
 		{
 			String value = item.getAsString();
-			rejectIf(!value.matches("[0-9a-f]{64}") || !hashes.add(value), "Invalid or repeated warning entry");
+			rejectIf(!ValidationChecks.hex64(value) || !hashes.add(value), "Invalid or repeated warning entry");
 		}
 		return hashes;
 	}
@@ -194,49 +197,36 @@ final class CentralRosterClient
 	private static JsonObject readManifest(String base, OkHttpClient http, int version)
 		throws Exception
 	{
-		return new JsonParser()
-			.parse(
-				new String(read(url(base, "/v" + version + "/manifest.json"), MAX_MANIFEST, http),
-						   StandardCharsets.UTF_8))
-			.getAsJsonObject();
+		return JsonFields.parseObject(read(url(base, "/v" + version + "/manifest.json"), MAX_MANIFEST, http));
 	}
 
 	private static WomDirectoryClient.Snapshot fetchVersion(String base, OkHttpClient http,
 															int version) throws Exception
 	{
 		JsonObject manifest = readManifest(base, http, version);
-		rejectIf(manifest.get("schema_version").getAsInt() != version, "Unexpected central roster schema version");
-		int count = manifest.get("group_count").getAsInt();
+		rejectIf(requiredInt(manifest, "schema_version") != version, "Unexpected central roster schema version");
+		int count = requiredInt(manifest, "group_count");
 		rejectIf((version == 1 && count != WomDirectoryClient.GROUPS.length) ||
 			(version == 2 && (count < 16 || count > ChapterDirectory.MAX_GROUPS)), "Unexpected central roster schema group count");
-		long asOf = manifest.get("generated_at").getAsLong();
+		long asOf = requiredLong(manifest, "generated_at");
 		long now = System.currentTimeMillis() / 1000;
 		rejectIf(asOf > now + 120 || now - asOf < 0 || now - asOf > MAX_AGE_SEC, "Central roster too old or in future");
-		String path = manifest.get("path").getAsString();
-		String digest = manifest.get("sha256").getAsString();
-		rejectIf(!path.matches("snapshots/[0-9a-f]{64}\\.json\\.gz") ||
-			!digest.matches("[0-9a-f]{64}") || !path.equals("snapshots/" + digest + ".json.gz"), "Invalid central roster manifest");
-		byte[] zipped = read(url(base, "/v" + version + "/" + path), MAX_COMPRESSED, http);
-		rejectIf(zipped.length != manifest.get("size").getAsInt() ||
-			!hex(MessageDigest.getInstance("SHA-256").digest(zipped)).equals(digest), "Central roster integrity mismatch");
-		byte[] unzipped;
-		try (InputStream in = new GZIPInputStream(new ByteArrayInputStream(zipped)))
-		{
-			unzipped = in.readNBytes(MAX_UNCOMPRESSED + 1);
-		}
-		rejectIf(unzipped.length > MAX_UNCOMPRESSED, "Uncompressed roster too large");
-		JsonObject data =
-			JsonFields.parseObject(unzipped);
-		rejectIf(data.get("schema_version").getAsInt() != version ||
-			data.get("generated_at").getAsLong() != asOf ||
-			data.get("group_count").getAsInt() != count, "Central roster metadata mismatch");
+		String path = requiredString(manifest, "path");
+		String digest = requiredString(manifest, "sha256");
+		rejectIf(!validSnapshotPath(path, digest), "Invalid central roster manifest");
+		JsonObject data = readVerifiedSnapshot(url(base, "/v" + version + "/" + path), digest,
+			requiredInt(manifest, "size"), MAX_COMPRESSED, MAX_UNCOMPRESSED,
+			"Central roster integrity mismatch", "Uncompressed roster too large", http);
+		rejectIf(requiredInt(data, "schema_version") != version ||
+			requiredLong(data, "generated_at") != asOf ||
+			requiredInt(data, "group_count") != count, "Central roster metadata mismatch");
 		ChapterDirectory directory =
 			version == 2 ? ChapterDirectory.parse(data.getAsJsonArray("chapters"), count)
 						 : ChapterDirectory.legacy();
 		JsonArray groups = data.getAsJsonArray("groups");
 		rejectIf(groups == null || groups.size() != count || directory.groupCount() != count, "Missing WOM group");
 		WomDirectoryClient.RosterGroups roster = WomDirectoryClient.parseGroups(groups, directory);
-		Set<String> publicHashes = Collections.emptySet();
+		Set<String> publicHashes = emptySet();
 		boolean publicStatusAvailable = false;
 		try
 		{
@@ -247,9 +237,9 @@ final class CentralRosterClient
 				// Public ban warnings are still bound to the legacy V1 checksum.
 				// Keep them available without changing the private ban-list protocol.
 				warningManifest = readManifest(base, http, 1);
-				rejectIf(warningManifest.get("schema_version").getAsInt() != 1 ||
-					warningManifest.get("generated_at").getAsLong() != asOf, "Unmatched legacy warning generation");
-				warningDigest = warningManifest.get("sha256").getAsString();
+				rejectIf(requiredInt(warningManifest, "schema_version") != 1 ||
+					requiredLong(warningManifest, "generated_at") != asOf, "Unmatched legacy warning generation");
+				warningDigest = requiredString(warningManifest, "sha256");
 			}
 			Set<String> warnings =
 				readPublicWarnings(base, warningManifest, warningDigest, asOf, http);
@@ -261,7 +251,7 @@ final class CentralRosterClient
 		}
 		catch (Exception invalid)
 		{
-			org.slf4j.LoggerFactory.getLogger(CentralRosterClient.class)
+			LoggerFactory.getLogger(CentralRosterClient.class)
 				.warn("Public nonmember warnings unavailable; preserving verified WOM roster");
 		}
 		return new WomDirectoryClient.Snapshot(roster.members, roster.chapters, asOf * 1000,
@@ -297,7 +287,6 @@ final class ChapterCatalog
 			this(groupId, name, clanChat, iconKey, access, detail, order, null);
 		}
 
-
 		boolean hasWomRoster()
 		{
 			return groupId > 0;
@@ -311,9 +300,9 @@ final class ChapterCatalog
 
 	static final List<String[]> FALLBACK_ROWS = BundledTables.rows("chapters.tsv", 7);
 	static final List<Chapter> DEFAULT_ORDERED = FALLBACK_ROWS.stream()
-		.sorted(java.util.Comparator.comparingInt(row -> Integer.parseInt(row[6])))
+		.sorted(Comparator.comparingInt(row -> Integer.parseInt(row[6])))
 		.map(row -> new Chapter(Integer.parseInt(row[0]), row[1], row[2], row[3], row[4], row[5], 0))
-		.collect(java.util.stream.Collectors.toUnmodifiableList());
+		.collect(Collectors.toUnmodifiableList());
 
 	static volatile List<Chapter> ORDERED = DEFAULT_ORDERED;
 
@@ -360,7 +349,7 @@ final class ChapterDirectory
 			if (chapter.groupId > 0)
 				byId.put(chapter.groupId, chapter);
 		}
-		groupById = Collections.unmodifiableMap(byId);
+		groupById = unmodifiableMap(byId);
 	}
 
 	int groupCount()
@@ -440,8 +429,8 @@ final class ChapterDirectory
 			String access = string(row, "access", null, 64);
 			String detail = string(row, "detail", null, 64);
 			rejectIf((id > 0 && !ids.add(id)) || !orders.add(order) ||
-				!names.add(WomDirectoryClient.normalize(name)) ||
-				!chats.add(WomDirectoryClient.normalize(chat)), "Duplicate chapter directory identity");
+				!names.add(normalize(name)) ||
+				!chats.add(normalize(chat)), "Duplicate chapter directory identity");
 			String iconSha256 = null;
 			JsonElement image = row.get("icon_sha256");
 			if (image != null && !image.isJsonNull())
@@ -501,18 +490,18 @@ final class ChapterRankIndex
 		{
 			Map<String, ChapterMember> names = new LinkedHashMap<>();
 			for (ChapterMember member : chapter.getValue())
-				names.putIfAbsent(WomDirectoryClient.normalize(member.name), member);
-			indexed.put(chapter.getKey(), Collections.unmodifiableMap(names));
+				names.putIfAbsent(member.nameKey, member);
+			indexed.put(chapter.getKey(), unmodifiableMap(names));
 		}
-		return Collections.unmodifiableMap(indexed);
+		return unmodifiableMap(indexed);
 	}
 
 	static ChapterMember
 	find(Map<String, Map<String, ChapterMember>> index, String chapter,
 		 String name)
 	{
-		return index.getOrDefault(chapter, Collections.emptyMap())
-			.get(WomDirectoryClient.normalize(name));
+		return index.getOrDefault(chapter, emptyMap())
+			.get(normalize(name));
 	}
 }
 
@@ -538,12 +527,12 @@ final class EnemyClanDirectory
 	{
 		long now = System.currentTimeMillis() / 1000L;
 		rejectIf(document == null || !document.has("schema_version") ||
-			document.get("schema_version").getAsInt() != 1 ||
+			requiredInt(document, "schema_version") != 1 ||
 			!document.has("group_id") ||
-			document.get("group_id").getAsInt() != WOM_GROUP_ID ||
+			requiredInt(document, "group_id") != WOM_GROUP_ID ||
 			!document.has("generated_at") ||
-			document.get("generated_at").getAsLong() > now ||
-			now - document.get("generated_at").getAsLong() > 3 * 3600L ||
+			requiredLong(document, "generated_at") > now ||
+			now - requiredLong(document, "generated_at") > 3 * 3600L ||
 			!document.has("members") || !document.get("members").isJsonArray(), "Enemy clan directory is unavailable or stale");
 		JsonArray memberships = document.getAsJsonArray("members");
 		rejectIf(memberships.size() > 10000, "Enemy clan directory too large");
@@ -553,7 +542,7 @@ final class EnemyClanDirectory
 			rejectIf(!item.isJsonPrimitive(), "Invalid enemy clan name");
 			String name = item.getAsString();
 			rejectIf(BanRegistry.validName(name) == null, "Invalid enemy clan name");
-			result.add(WomDirectoryClient.normalize(name));
+			result.add(normalize(name));
 		}
 		return Collections.unmodifiableSet(result);
 	}
@@ -566,11 +555,9 @@ final class EnemyClanDirectory
 		try (Response response = http.newCall(request).execute())
 		{
 			rejectIf(!response.isSuccessful() || response.body() == null, "Enemy directory unavailable");
-			rejectIf(response.body().contentLength() > 196608, "Enemy clan directory too large");
-			try (InputStream stream = response.body().byteStream())
+			try
 			{
-				byte[] bytes = stream.readNBytes(196609);
-				rejectIf(bytes.length > 196608, "Enemy clan directory too large");
+				byte[] bytes = BoundedHttp.read(response.body(), 196608, "Enemy clan directory too large");
 				return parse(JsonFields.parseObject(bytes));
 			}
 			catch (RuntimeException invalid)
@@ -583,7 +570,7 @@ final class EnemyClanDirectory
 	static boolean contains(Set<String> members, String name)
 	{
 		return members != null && name != null &&
-			members.contains(WomDirectoryClient.normalize(name));
+			members.contains(normalize(name));
 	}
 }
 
@@ -600,40 +587,16 @@ final class RosterIndex
 	{
 	}
 
-	static List<String> search(Map<String, List<String>> roster, String query)
-	{
-		String normalized = normalize(query);
-		List<String> found = new ArrayList<>();
-		for (Map.Entry<String, List<String>> e : roster.entrySet())
-		{
-			if (normalized.isEmpty() ||
-				normalize(e.getKey()).contains(normalized))
-			{
-				found.add(e.getKey());
-			}
-		}
-		found.sort(String.CASE_INSENSITIVE_ORDER);
-		return found;
-	}
-
 	/**
-	 * Expand name-only searches through the attested altOf information carried
-	 * by WOM chapter rosters. Never infer ownership from rank, Discord role,
-	 * chapter affiliation, or similar names.
-	 *
-	 * A group contains one main and every alternate pointing to that main.
-	 * Conflicting main declarations for the same alternate are ignored.
-	 * The main name can be searched even if it isn't currently on a roster,
-	 * but only actual WOM-listed characters are returned.
+	 * Index only server-attested altOf declarations. Conflicting links are
+	 * ignored; rank, Discord role and similar names are not ownership proof.
+	 * The panel rebuilds this immutable index only on roster replacement.
 	 */
-	static List<String> searchLinked(Map<String, List<String>> roster,
-		Map<String, List<ChapterMember>> chapters, String query)
+	static Map<String, String> altLinks(Map<String, List<ChapterMember>> chapters)
 	{
-		String normalized = normalize(query);
-		if (normalized.isEmpty() || chapters == null || chapters.isEmpty())
-			return search(roster, query);
-
-		Map<String, String> altToMain = new HashMap<>();
+		if (chapters == null || chapters.isEmpty())
+			return emptyMap();
+		Map<String, String> links = new HashMap<>();
 		Set<String> contradictory = new HashSet<>();
 		for (List<ChapterMember> members : chapters.values())
 		{
@@ -643,85 +606,92 @@ final class RosterIndex
 			{
 				if (!member.alt || member.altOf.isEmpty())
 					continue;
-				String alt = normalize(member.name);
+				String alt = member.nameKey;
 				String main = normalize(member.altOf);
 				if (alt.isEmpty() || main.isEmpty() || alt.equals(main))
 					continue;
-				String previous = altToMain.putIfAbsent(alt, main);
+				String previous = links.putIfAbsent(alt, main);
 				if (previous != null && !previous.equals(main))
 					contradictory.add(alt);
 			}
 		}
-		for (String conflict : contradictory)
-			altToMain.remove(conflict);
-		Map<String, Set<String>> families = new HashMap<>();
-		for (Map.Entry<String, String> entry : altToMain.entrySet())
-		{
-			Set<String> family = families.computeIfAbsent(entry.getValue(),
-				ignored -> new LinkedHashSet<>());
-			family.add(entry.getKey());
-			family.add(entry.getValue());
-		}
-		Set<String> included = new HashSet<>();
-		for (String name : roster.keySet())
-		{
-			if (normalize(name).contains(normalized))
-				included.add(normalize(name));
-		}
-		for (Set<String> family : families.values())
-		{
-			if (family.stream().anyMatch(name -> name.contains(normalized)))
-				included.addAll(family);
-		}
-		List<String> found = new ArrayList<>();
-		for (String name : roster.keySet())
-		{
-			if (included.contains(normalize(name)))
-				found.add(name);
-		}
-		found.sort(String.CASE_INSENSITIVE_ORDER);
-		return found;
+		contradictory.forEach(links::remove);
+		return unmodifiableMap(links);
 	}
 
-	/** Keep the original WOM rank order and limit results to the selected CC. */
-	static List<ChapterMember> searchChapter(
-		List<ChapterMember> ranked, String query,
-		Map<String, List<String>> roster,
-		Map<String, List<ChapterMember>> chapters)
+	/** Identify only direct matching families; no transitive ownership inference. */
+	private static Set<String> relatedMains(Map<String, String> links, String needle)
+	{
+		Set<String> mains = new HashSet<>();
+		links.forEach((alt, main) -> {
+			if (alt.contains(needle) || main.contains(needle))
+				mains.add(main);
+		});
+		return mains;
+	}
+
+	private static boolean matchesKey(String key, String needle, Map<String, String> links, Set<String> mains)
+	{
+		return key.contains(needle) || mains.contains(key) || mains.contains(links.get(key));
+	}
+
+	private static void visitMatches(Map<String, List<String>> roster,
+		Map<String, String> links, String needle, BiConsumer<String, String> match)
+	{
+		Set<String> mains = needle.isEmpty() ? emptySet() : relatedMains(links, needle);
+		for (String name : roster.keySet())
+		{
+			String key = normalize(name);
+			if (matchesKey(key, needle, links, mains))
+				match.accept(name, key);
+		}
+	}
+
+	static List<String> searchIndexed(Map<String, List<String>> roster,
+		Map<String, String> links, String query)
 	{
 		String needle = normalize(query);
+		List<String> result = new ArrayList<>();
 		if (needle.isEmpty())
-			return new ArrayList<>(ranked);
-		Set<String> related = new HashSet<>();
-		for (String name : searchLinked(roster, chapters, query))
-			related.add(normalize(name));
-		List<ChapterMember> result = new ArrayList<>();
-		for (ChapterMember member : ranked)
-		{
-			if (related.contains(normalize(member.name)) ||
-				normalize(member.readableRank()).contains(needle))
-				result.add(member);
-		}
+			result.addAll(roster.keySet());
+		else
+			visitMatches(roster, links, needle, (name, key) -> result.add(name));
+		result.sort(String.CASE_INSENSITIVE_ORDER);
 		return result;
 	}
 
-	static List<ChapterMember>
-	searchChapter(List<ChapterMember> ranked, String query)
+	/** Chapter and ledger filters need membership, not sorted display results. */
+	static Set<String> matchingKeys(Map<String, List<String>> roster,
+		Map<String, String> links, String needle)
+	{
+		Set<String> result = new HashSet<>();
+		visitMatches(roster, links, needle, (name, key) -> result.add(key));
+		return result;
+	}
+
+	/** Search normalized chapter/ledger rows without traversing unrelated roster members. */
+	static Predicate<String> memberMatcher(Map<String, List<String>> roster,
+		Map<String, String> links, String needle)
+	{
+		Set<String> mains = relatedMains(links, needle);
+		var fallback = com.google.common.base.Suppliers.memoize(() -> matchingKeys(roster, links, needle));
+		return key -> matchesKey(key, needle, links, mains)
+			&& (roster.containsKey(key) || fallback.get().contains(key));
+	}
+
+	/** Keep the existing WOM rank order and only match names from listed members. */
+	static List<ChapterMember> searchChapterIndexed(List<ChapterMember> ranked, String query,
+		Map<String, List<String>> roster, Map<String, String> links)
 	{
 		String needle = normalize(query);
 		if (needle.isEmpty())
 			return new ArrayList<>(ranked);
-		List<ChapterMember> found = new ArrayList<>();
+		var matches = memberMatcher(roster, links, needle);
+		List<ChapterMember> result = new ArrayList<>();
 		for (ChapterMember member : ranked)
-		{
-			if (normalize(member.name).contains(needle) ||
-				normalize(member.readableRank()).contains(needle))
-			{
-				found.add(member);
-			}
-		}
-		// Preserve WOM rank order when searching.
-		return found;
+			if (matches.test(member.nameKey) || member.rankKey.contains(needle))
+				result.add(member);
+		return result;
 	}
 
 	static List<String> inClan(Map<String, List<String>> roster, String clan)
@@ -747,7 +717,7 @@ final class RosterIndex
 final class WomDirectoryClient
 {
 	private static final List<String[]> LEGACY_ROWS = ChapterCatalog.FALLBACK_ROWS.stream()
-		.filter(row -> Integer.parseInt(row[0]) > 0).collect(java.util.stream.Collectors.toUnmodifiableList());
+		.filter(row -> Integer.parseInt(row[0]) > 0).collect(Collectors.toUnmodifiableList());
 	static final int[] GROUPS = LEGACY_ROWS.stream().mapToInt(row -> Integer.parseInt(row[0])).toArray();
 	static final String[] CLANS = LEGACY_ROWS.stream().map(row -> row[1]).toArray(String[]::new);
 	static final String[] CLAN_CHATS = LEGACY_ROWS.stream().map(row -> row[2]).toArray(String[]::new);
@@ -772,6 +742,8 @@ final class WomDirectoryClient
 		final String rank;
 		final boolean alt;
 		final String altOf;
+		private final String displayRank;
+		final String nameKey, rankKey;
 
 		ChapterMember(String name, String rank, boolean alt, String altOf)
 		{
@@ -779,6 +751,9 @@ final class WomDirectoryClient
 			this.rank = rank;
 			this.alt = alt;
 			this.altOf = alt && altOf != null ? altOf.trim() : "";
+			displayRank = formatRank(rank);
+			nameKey = normalize(name);
+			rankKey = normalize(displayRank);
 		}
 
 		String altSubtitle()
@@ -788,28 +763,19 @@ final class WomDirectoryClient
 
 		String readableRank()
 		{
-			if (rank == null || rank.trim().isEmpty())
+			return displayRank;
+		}
+
+		private static String formatRank(String rank)
+		{
+			if (rank == null)
 				return "Unranked";
-			String[] parts = rank.replace('_', ' ').trim().split(" ");
-			var result = new StringBuilder();
-			for (String part : parts)
-			{
-				if (part.isEmpty())
-					continue;
-				if (result.length() > 0)
-					result.append(' ');
-				if (part.equalsIgnoreCase("tzkal"))
-					result.append("TzKal");
-				else if (part.equalsIgnoreCase("tztok"))
-				{
-					result.append("TzTok");
-				}
-				else
-				{
-					result.append(Character.toUpperCase(part.charAt(0)))
-						.append(part.substring(1).toLowerCase(Locale.ROOT));
-				}
-			}
+			var result = new StringJoiner(" ");
+			for (String part : rank.replace('_', ' ').trim().split(" "))
+				if (!part.isEmpty())
+					result.add(part.equalsIgnoreCase("tzkal") ? "TzKal"
+						: part.equalsIgnoreCase("tztok") ? "TzTok"
+						: Character.toUpperCase(part.charAt(0)) + part.substring(1).toLowerCase(Locale.ROOT));
 			return result.length() == 0 ? "Unranked" : result.toString();
 		}
 	}
@@ -846,12 +812,27 @@ final class WomDirectoryClient
 		if (value == null)
 			return "";
 		String plain = value.replace('\u00a0', ' ');
-		// RuneLite converts Jagex separators and strips non-ASCII. Never let
-		// that stripping turn an invalid identity into a different account.
-		if (plain.matches("[A-Za-z0-9 _-]*"))
-			return Text.toJagexName(plain).toLowerCase(Locale.ROOT).replaceAll(" +", " ");
-		return plain;
-
+		// Canonical names need no new string; invalid names retain their original spelling.
+		StringBuilder result = null;
+		boolean space = true;
+		for (int i = 0; i < plain.length(); i++)
+		{
+			char original = plain.charAt(i);
+			char c = original;
+			if (c >= 'A' && c <= 'Z')
+				c = (char)(c + ('a' - 'A'));
+			else if (c == '_' || c == '-')
+				c = ' ';
+			else if (!(c == ' ' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9'))
+				return plain;
+			boolean skip = c == ' ' && (space || i == plain.length() - 1);
+			if (result == null && (skip || c != original))
+				result = new StringBuilder(plain.length()).append(plain, 0, i);
+			if (result != null && !skip)
+				result.append(c);
+			space = c == ' ';
+		}
+		return result == null ? plain : result.toString().trim();
 	}
 
 	/** Shared validation and indexing for CDN and on-disk roster generations. */
@@ -862,8 +843,8 @@ final class WomDirectoryClient
 
 		private RosterGroups(Map<String, List<String>> members, Map<String, List<ChapterMember>> chapters)
 		{
-			this.members = Collections.unmodifiableMap(members);
-			this.chapters = Collections.unmodifiableMap(chapters);
+			this.members = unmodifiableMap(members);
+			this.chapters = unmodifiableMap(chapters);
 		}
 	}
 
@@ -877,10 +858,10 @@ final class WomDirectoryClient
 		for (JsonElement item : groups)
 		{
 			JsonObject group = item.getAsJsonObject();
-			int id = group.get("id").getAsInt();
+			int id = requiredInt(group, "id");
 			ChapterCatalog.Chapter chapter = directory.forGroup(id);
 			rejectIf(chapter == null || !seen.add(id) ||
-				(group.has("clan") && !chapter.name.equals(group.get("clan").getAsString())),
+				(group.has("clan") && !chapter.name.equals(requiredString(group, "clan"))),
 				"Unexpected WOM group in central roster");
 			mergeGroup(group, id, chapter.name, combined, chapters);
 		}
@@ -895,7 +876,7 @@ final class WomDirectoryClient
 						   Map<String, Set<String>> combined,
 						   Map<String, List<ChapterMember>> chapters) throws IOException
 	{
-		rejectIf(!body.has("id") || body.get("id").getAsInt() != groupId, "WOM group identity mismatch");
+		rejectIf(!body.has("id") || requiredInt(body, "id") != groupId, "WOM group identity mismatch");
 		JsonArray list = body.getAsJsonArray("memberships");
 		rejectIf(list == null || list.size() > 2000, "Invalid WOM roster");
 		List<ChapterMember> chapter = new ArrayList<>();
@@ -905,26 +886,27 @@ final class WomDirectoryClient
 			JsonObject membership = item.getAsJsonObject();
 			JsonObject player = membership.getAsJsonObject("player");
 			rejectIf(player == null, "Invalid WOM member");
-			String name = player.has("displayName") && !player.get("displayName").isJsonNull()
-							  ? player.get("displayName").getAsString()
-							  : player.get("username").getAsString();
+			JsonElement display = player.get("displayName");
+			String name = display == null || display.isJsonNull()
+				? requiredString(player, "username") : display.getAsString();
 			String key = normalize(name);
-			rejectIf(!key.matches("[a-z0-9 ]{1,12}") || !seen.add(key), "Invalid RuneScape name");
+			rejectIf(!ValidationChecks.rosterRsn(key) || !seen.add(key), "Invalid RuneScape name");
 			combined.computeIfAbsent(key, k -> new TreeSet<>()).add(chapterName);
 			String rank = JsonFields.optionalString(membership, "role", "unranked");
 			// Alt membership comes from the signed central roster snapshot,
 			// never from a Discord role or a RuneLite client-side claim.
-			boolean alt = membership.has("alt") && membership.get("alt").isJsonPrimitive()
-				&& membership.getAsJsonPrimitive("alt").isBoolean()
-				&& membership.getAsJsonPrimitive("alt").getAsBoolean();
+			JsonElement marker = membership.get("alt");
+			boolean alt = marker != null && marker.isJsonPrimitive() &&
+				marker.getAsJsonPrimitive().isBoolean() && marker.getAsBoolean();
 			String altOf = "";
-			if (membership.has("altOf") && !membership.get("altOf").isJsonNull())
+			JsonElement main = membership.get("altOf");
+			if (main != null && !main.isJsonNull())
 			{
-				rejectIf(!alt || !membership.get("altOf").isJsonPrimitive() ||
-					!membership.getAsJsonPrimitive("altOf").isString(), "Invalid alt main account label");
-				altOf = membership.get("altOf").getAsString().trim();
-				rejectIf(!altOf.matches("[A-Za-z0-9 _-]{1,12}") ||
-					normalize(name).equals(normalize(altOf)), "Invalid alt main account name");
+				rejectIf(!alt || !main.isJsonPrimitive() ||
+					!main.getAsJsonPrimitive().isString(), "Invalid alt main account label");
+				altOf = main.getAsString().trim();
+				rejectIf(!ValidationChecks.displayRsn(altOf) ||
+					key.equals(normalize(altOf)), "Invalid alt main account name");
 			}
 			chapter.add(new ChapterMember(name, rank, alt, altOf));
 		}
@@ -939,22 +921,27 @@ final class WomDirectoryClient
 
 	static Snapshot fetch(OkHttpClient http) throws Exception
 	{
-		return fetchFromCentral(http, false);
+		return fetchFromCentral(http, false, "");
+	}
+
+	static Snapshot fetchForNativeMember(OkHttpClient http, String nativeMember) throws Exception
+	{
+		return fetchFromCentral(http, false, nativeMember);
 	}
 
 	/** Equipment-triggered refresh bypasses our local TTL, never WOM itself. */
 	static Snapshot fetchFreshForVexillum(OkHttpClient http) throws Exception
 	{
-		return fetchFromCentral(http, true);
+		return fetchFromCentral(http, true, "");
 	}
 
-	private static Snapshot fetchFromCentral(OkHttpClient http, boolean force) throws Exception
+	private static Snapshot fetchFromCentral(OkHttpClient http, boolean force, String nativeMember) throws Exception
 	{
 		Filepath cachePath = cacheLocation;
 		rejectIf(cachePath == null, "Holy Empire plugin data directory unavailable");
 		WomSnapshotCache.Result result =
 			SHARED_CACHE.get(System.currentTimeMillis(), cachePath,
-							 () -> fetchCentralOnly(RosterEndpoint.baseUrl(), http), force);
+							 () -> fetchCentralOnly(RosterEndpoint.baseUrl(), http), force, nativeMember);
 		lastResultStale = result.stale;
 		return result.snapshot;
 	}
@@ -980,6 +967,7 @@ final class WomSnapshotCache
 	private static final Logger LOG = LoggerFactory.getLogger(WomSnapshotCache.class);
 
 	static final long FRESH_MS = 30L * 60 * 1000;
+	static final long MISSING_MEMBER_REFRESH_MS = 2L * 60 * 1000;
 	static final long MAX_STALE_MS = 24L * 60 * 60 * 1000;
 	static final long FAILURE_BACKOFF_MS = 10L * 60 * 1000;
 	static final int FILE_LIMIT = 5 * 1024 * 1024;
@@ -988,21 +976,18 @@ final class WomSnapshotCache
 		WomDirectoryClient.Snapshot load() throws Exception;
 	}
 
+	@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 	static final class Result
 	{
 		final WomDirectoryClient.Snapshot snapshot;
 		final boolean stale;
 
-		Result(WomDirectoryClient.Snapshot snapshot, boolean stale)
-		{
-			this.snapshot = snapshot;
-			this.stale = stale;
-		}
 	}
 
 	private WomDirectoryClient.Snapshot cached;
 	private long fetchedAt;
 	private long retryAt;
+	private long lastFetchAttemptAt = -1;
 	private boolean diskChecked;
 
 	synchronized Result get(long now, Filepath path, Fetcher fetcher) throws Exception
@@ -1013,13 +998,24 @@ final class WomSnapshotCache
 	synchronized Result get(long now, Filepath path, Fetcher fetcher, boolean force)
 		throws Exception
 	{
+		return get(now, path, fetcher, force, "");
+	}
+
+	/** Only a locally confirmed in-game clan member may bypass a fresh cache
+	 * that does not include their own account. All network attempts are paced. */
+	synchronized Result get(long now, Filepath path, Fetcher fetcher, boolean force, String nativeMember)
+		throws Exception
+	{
 		if (!diskChecked)
 		{
 			diskChecked = true;
 			read(path, now);
 		}
 		long age = now - fetchedAt;
-		if (!force && cached != null && age >= 0 && age < FRESH_MS)
+		boolean missingNativeMember = nativeMember != null && !nativeMember.isEmpty() &&
+			cached != null && !cached.eligible(nativeMember) &&
+			(lastFetchAttemptAt < 0 || now - lastFetchAttemptAt >= MISSING_MEMBER_REFRESH_MS);
+		if (!force && !missingNativeMember && cached != null && age >= 0 && age < FRESH_MS)
 			return new Result(cached, false);
 		if (now < retryAt)
 		{
@@ -1027,6 +1023,7 @@ final class WomSnapshotCache
 				return new Result(cached, true);
 			throw new IOException("WOM request cooldown active");
 		}
+		lastFetchAttemptAt = now;
 		try
 		{
 			WomDirectoryClient.Snapshot current = fetcher.load();
@@ -1069,33 +1066,20 @@ final class WomSnapshotCache
 		{
 			if (!path.isFile() || path.size() > FILE_LIMIT)
 				return;
-			byte[] bytes;
-			try (FileChannel input =
-					 path.openFileChannel(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS))
-			{
-				long size = input.size();
-				if (size < 1 || size > FILE_LIMIT)
-					return;
-				ByteBuffer buffer = ByteBuffer.allocate((int)size);
-				while (buffer.hasRemaining())
-				{
-					if (input.read(buffer) < 0)
-						return;
-				}
-				bytes = buffer.array();
-			}
-			JsonObject document =
-				JsonFields.parseObject(bytes);
+			byte[] bytes = AtomicPluginFile.readBounded(path, 1, FILE_LIMIT);
+			if (bytes == null)
+				return;
+			JsonObject document = JsonFields.parseObject(bytes);
 			// Schema 2 silently discarded verified alt/altOf fields when
 			// persisted. Reject it so old caches cannot lose main-account
 			// attribution after restart; refresh from the public CDN only.
-			if (document.get("schema").getAsInt() != 3)
+			if (requiredInt(document, "schema") != 3)
 				return;
 			// Old disk caches cannot supply nonmember ban warnings. Fetch the
 			// upgraded manifest once rather than appearing silently clear for hours.
 			if (!document.has("publicBanWarningsAvailable"))
 				return;
-			long timestamp = document.get("fetchedAt").getAsLong();
+			long timestamp = requiredLong(document, "fetchedAt");
 			if (timestamp > now || now - timestamp > MAX_STALE_MS)
 				return;
 			JsonArray groups = document.getAsJsonArray("groups");
@@ -1104,20 +1088,10 @@ final class WomSnapshotCache
 			ChapterDirectory directory =
 				ChapterDirectory.parse(document.getAsJsonArray("directory"), groups.size());
 			WomDirectoryClient.RosterGroups roster = WomDirectoryClient.parseGroups(groups, directory);
-			Set<String> publicHashes = new HashSet<>();
 			boolean warningAvailable = JsonFields.flag(document, "publicBanWarningsAvailable");
-			if (warningAvailable)
-			{
-				JsonArray digests = document.getAsJsonArray("publicBanDigests");
-				if (digests == null || digests.size() > 5000)
-					return;
-				for (JsonElement item : digests)
-				{
-					String digest = item.getAsString();
-					if (!digest.matches("[0-9a-f]{64}") || !publicHashes.add(digest))
-						return;
-				}
-			}
+			Set<String> publicHashes = warningAvailable
+				? CentralRosterClient.parseWarningDigests(document.getAsJsonArray("publicBanDigests"))
+				: emptySet();
 			cached = new WomDirectoryClient.Snapshot(
 				roster.members, roster.chapters,
 				timestamp, publicHashes, warningAvailable, directory);
@@ -1175,7 +1149,7 @@ final class WomSnapshotCache
 				digests.add(hash);
 			document.add("publicBanDigests", digests);
 		}
-		byte[] bytes = document.toString().getBytes(StandardCharsets.UTF_8);
+		byte[] bytes = JsonFields.utf8(document);
 		rejectIf(bytes.length > FILE_LIMIT, "WOM cache exceeds size limit");
 		path.getParent().createDirectories();
 		AtomicPluginFile.write(path.getParent(), path, bytes, "holy-empire-cache-", false);
@@ -1273,8 +1247,8 @@ final class InGameClanVerifier
 }
 
 /**
- * Generation-checked session: WOM roster determines membership; native clan authorizes officer
- * operations.
+ * Generation-checked session: current native chapter and WOM roster establish membership;
+ * officer operations require additional authorization.
  */
 final class EmpireSession
 {
@@ -1284,7 +1258,7 @@ final class EmpireSession
 	private Map<String, List<String>> roster = emptyMap();
 	private Map<String, List<ChapterMember>> chapters = emptyMap();
 	private Map<String, ChapterMember> rankIndex = emptyMap();
-	private Set<String> publicBanHashes = Collections.emptySet();
+	private Set<String> publicBanHashes = emptySet();
 	private boolean publicBanStatusAvailable;
 	private boolean eligible;
 
@@ -1307,7 +1281,7 @@ final class EmpireSession
 		roster = emptyMap();
 		chapters = emptyMap();
 		rankIndex = emptyMap();
-		publicBanHashes = Collections.emptySet();
+		publicBanHashes = emptySet();
 		publicBanStatusAvailable = false;
 	}
 
@@ -1333,10 +1307,10 @@ final class EmpireSession
 			return false;
 		ChapterCatalog.update(data.directory);
 		List<String> chaptersForAccount = data.members.get(account);
-		eligible = chaptersForAccount != null && !chaptersForAccount.isEmpty();
+		eligible = !nativeChapter.isEmpty() && chaptersForAccount != null && !chaptersForAccount.isEmpty();
 		roster = eligible ? data.members : emptyMap();
 		chapters = eligible ? data.chapters : emptyMap();
-		publicBanHashes = eligible ? data.publicBanHashes : Collections.emptySet();
+		publicBanHashes = eligible ? data.publicBanHashes : emptySet();
 		publicBanStatusAvailable = eligible && data.publicBanStatusAvailable;
 		if (eligible)
 		{
@@ -1346,10 +1320,10 @@ final class EmpireSession
 				for (ChapterMember member :
 					 chapters.getOrDefault(chapter.name, Collections.emptyList()))
 				{
-					index.putIfAbsent(normalize(member.name), member);
+					index.putIfAbsent(member.nameKey, member);
 				}
 			}
-			rankIndex = Collections.unmodifiableMap(index);
+			rankIndex = unmodifiableMap(index);
 		}
 		else
 			rankIndex = emptyMap();
@@ -1397,7 +1371,7 @@ final class EmpireSession
 	{
 		return eligible && account.equals(normalize(current))
 			? publicBanHashes
-			: Collections.emptySet();
+			: emptySet();
 	}
 
 	/** Captures the account and generation atomically before an asynchronous operation. */
@@ -1430,7 +1404,6 @@ final class WomAchievementsClient
 		final String player, description, chapter;
 		final long createdAt;
 
-
 		@Override public boolean equals(Object value)
 		{
 			if (!(value instanceof Achievement))
@@ -1458,30 +1431,20 @@ final class WomAchievementsClient
 		}
 	}
 
-
 	static Snapshot fetch(OkHttpClient http, Filepath cache) throws IOException
 	{
-		String origin = ChapterEventsClient.origin();
-		rejectIf(!ChapterEventsClient.acceptedChapterOrigin(origin), "Untrusted WOM achievement origin");
+		String origin = ChapterEventsClient.requireOrigin("Untrusted WOM achievement origin");
 		Request request = new Request.Builder()
 							  .url(origin + "/v1/empire-comms/achievements")
 							  .header("Accept", "application/json")
 							  .get()
 							  .build();
-		OkHttpClient bounded = BoundedHttp.client(http, 5, 8);
-		try (Response response = bounded.newCall(request).execute())
+		try (Response response = BoundedHttp.execute(http, 5, 8, request))
 		{
 			rejectIf(response.code() != 200 || !response.header("Content-Type", "")
 											   .toLowerCase(Locale.ROOT)
 											   .startsWith("application/json"), "WOM achievements temporarily unavailable");
-			ResponseBody body = response.body();
-			rejectIf(body == null || body.contentLength() > 64_000, "WOM achievements too large");
-			byte[] payload;
-			try (InputStream stream = body.byteStream())
-			{
-				payload = stream.readNBytes(64_001);
-			}
-			rejectIf(payload.length > 64_000, "WOM achievements too large");
+			byte[] payload = BoundedHttp.read(response.body(), 64_000, "WOM achievements too large");
 			Snapshot result = parse(payload, Instant.now());
 			if (cache != null)
 			{
@@ -1503,21 +1466,9 @@ final class WomAchievementsClient
 	{
 		if (cache == null || !cache.isFile() || cache.size() < 1 || cache.size() > 64_000)
 			return null;
-		try (FileChannel input =
-				 cache.openFileChannel(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS))
-		{
-			long size = input.size();
-			if (size < 1 || size > 64_000)
-				return null;
-			ByteBuffer bytes = ByteBuffer.allocate((int)size);
-			while (bytes.hasRemaining())
-			{
-				if (input.read(bytes) < 0)
-					return null;
-			}
-			// Time checks and 24-hour filtering are identical to HTTP data.
-			return parse(bytes.array(), Instant.now());
-		}
+		byte[] bytes = AtomicPluginFile.readBounded(cache, 1, 64_000);
+		// Time checks and 24-hour filtering are identical to HTTP data.
+		return bytes == null ? null : parse(bytes, Instant.now());
 	}
 
 	static void writeCached(Filepath cache, byte[] validated) throws IOException
@@ -1543,11 +1494,11 @@ final class WomAchievementsClient
 		{
 			JsonObject doc =
 				JsonFields.parseObject(bytes);
-			rejectIf(doc.get("schema_version").getAsInt() != 1 ||
-				!"holy-empire-wom-achievements".equals(doc.get("kind").getAsString()) ||
-				doc.get("window_hours").getAsInt() != 24, "Unsupported WOM achievements feed");
+			rejectIf(requiredInt(doc, "schema_version") != 1 ||
+				!"holy-empire-wom-achievements".equals(requiredString(doc, "kind")) ||
+				requiredInt(doc, "window_hours") != 24, "Unsupported WOM achievements feed");
 			long now = current.getEpochSecond();
-			long generated = doc.get("generated_at").getAsLong();
+			long generated = requiredLong(doc, "generated_at");
 			rejectIf(generated > now + 300 || generated < now - 7200, "WOM achievements feed stale");
 			JsonArray entries = doc.getAsJsonArray("entries");
 			rejectIf(entries == null || entries.size() > 120, "WOM achievements list malformed");
@@ -1559,7 +1510,7 @@ final class WomAchievementsClient
 				String player = text(row, "player", 12, "[A-Za-z0-9 _-]+");
 				String description = text(row, "achievement", 110, "[^<>\\p{Cntrl}]+");
 				String chapter = text(row, "chapter", 32, "[A-Za-z0-9 _-]+");
-				long created = row.get("created_at").getAsLong();
+				long created = requiredLong(row, "created_at");
 				if (created < now - 86400 || created > now + 300)
 					continue;
 				String key = player + "|" + description + "|" + created;
@@ -1568,10 +1519,6 @@ final class WomAchievementsClient
 			}
 			output.sort((a, b) -> Long.compare(b.createdAt, a.createdAt));
 			return new Snapshot(generated, output);
-		}
-		catch (IOException error)
-		{
-			throw error;
 		}
 		catch (RuntimeException error)
 		{
@@ -1596,7 +1543,7 @@ final class RemoteChapterImages
 	private final Filepath cacheDir;
 	private final Map<String, Icon> verified = new ConcurrentHashMap<>();
 	private final Map<String, Long> retryAfter = new HashMap<>();
-	private volatile Map<String, String> active = Collections.emptyMap();
+	private volatile Set<String> active = emptySet();
 
 	RemoteChapterImages(OkHttpClient http, Filepath cacheDir)
 	{
@@ -1606,13 +1553,13 @@ final class RemoteChapterImages
 
 	void useDirectory(ChapterDirectory directory)
 	{
-		Map<String, String> revisions = new HashMap<>();
+		Set<String> revisions = new HashSet<>();
 		for (ChapterCatalog.Chapter chapter : directory.ordered)
 		{
-			if (chapter.iconSha256 != null && chapter.iconSha256.matches("[0-9a-f]{64}"))
-				revisions.put(chapter.name, chapter.iconSha256);
+			if (chapter.iconSha256 != null && ValidationChecks.hex64(chapter.iconSha256))
+				revisions.add(chapter.iconSha256);
 		}
-		active = Collections.unmodifiableMap(revisions);
+		active = Collections.unmodifiableSet(revisions);
 	}
 
 	Icon iconForHash(String digest)
@@ -1624,8 +1571,7 @@ final class RemoteChapterImages
 	boolean loadMissing()
 	{
 		boolean changed = false;
-		Set<String> digests = new HashSet<>(active.values());
-		for (String digest : digests)
+		for (String digest : active)
 		{
 			if (verified.containsKey(digest))
 				continue;
@@ -1634,20 +1580,15 @@ final class RemoteChapterImages
 				continue;
 			try
 			{
-				byte[] bytes = loadDisk(digest);
-				if (bytes == null)
-				{
-					bytes = download(digest);
-					persist(digest, bytes);
-				}
-				verified.put(digest, decode(bytes));
+				Icon icon = loadDisk(digest);
+				verified.put(digest, icon == null ? download(digest) : icon);
 				retryAfter.remove(digest);
 				changed = true;
 			}
 			catch (Exception invalid)
 			{
 				retryAfter.put(digest, now + RETRY_DELAY_MS);
-				org.slf4j.LoggerFactory.getLogger(RemoteChapterImages.class)
+				LoggerFactory.getLogger(RemoteChapterImages.class)
 					.debug("Unable to load verified chapter artwork {}; using bundled icon",
 						   digest);
 			}
@@ -1657,14 +1598,12 @@ final class RemoteChapterImages
 
 	static boolean isAllowedImageOrigin(URL url)
 	{
-		if ("https".equalsIgnoreCase(url.getProtocol()) &&
+		return "https".equalsIgnoreCase(url.getProtocol()) &&
 			"roster.holyempireosrs.cc".equalsIgnoreCase(url.getHost()) &&
-			(url.getPort() == -1 || url.getPort() == 443))
-			return true;
-		return false;
+			(url.getPort() == -1 || url.getPort() == 443);
 	}
 
-	private byte[] download(String digest) throws IOException
+	private Icon download(String digest) throws IOException
 	{
 		// The URI suffix is built locally using a validated digest, never a URL
 		// obtained from a remote chapter record.
@@ -1676,81 +1615,46 @@ final class RemoteChapterImages
 							  .header("Accept", "image/png")
 							  .header("User-Agent", "HolyEmpire-RuneLite/0.5")
 							  .build();
+		byte[] bytes;
 		try (Response response = http.newCall(request).execute())
 		{
 			rejectIf(response.code() != 200 || response.body() == null, "Chapter artwork unavailable: HTTP " + response.code());
 			ResponseBody body = response.body();
 			rejectIf(body.contentLength() > MAX_BYTES || body.contentType() == null ||
 				!"image/png".equals(body.contentType().toString().split(";")[0]), "Unexpected chapter artwork type or length");
-			try (InputStream input = body.byteStream())
-			{
-				byte[] bytes = input.readNBytes(MAX_BYTES + 1);
-				rejectIf(bytes.length > MAX_BYTES || !matchesDigest(bytes, digest), "Chapter artwork failed integrity check");
-				decode(bytes); // Validate before persisting any remotely supplied image.
-				return bytes;
-			}
+			bytes = BoundedHttp.readPrefix(body, MAX_BYTES);
+			rejectIf(bytes.length > MAX_BYTES || !ValidationChecks.sha256Matches(bytes, digest), "Chapter artwork failed integrity check");
 		}
-	}
-
-	private static boolean matchesDigest(byte[] bytes, String digest) throws IOException
-	{
-		try
-		{
-			byte[] actual = MessageDigest.getInstance("SHA-256").digest(bytes);
-			return BaseEncoding.base16().lowerCase().encode(actual).equals(digest);
-		}
-		catch (java.security.NoSuchAlgorithmException impossible)
-		{
-			throw new IOException("SHA-256 unavailable", impossible);
-		}
+		Icon icon = decode(bytes);
+		persist(digest, bytes);
+		return icon;
 	}
 
 	static Icon decode(byte[] bytes) throws IOException
 	{
 		rejectIf(bytes.length < 33 || bytes.length > MAX_BYTES ||
-			!Arrays.equals(Arrays.copyOf(bytes, PNG_SIGNATURE.length), PNG_SIGNATURE) ||
+			!Arrays.equals(bytes, 0, PNG_SIGNATURE.length, PNG_SIGNATURE, 0, PNG_SIGNATURE.length) ||
 			bytes[12] != 'I' || bytes[13] != 'H' || bytes[14] != 'D' || bytes[15] != 'R', "Chapter image must be a bounded PNG");
-		int width = ByteBuffer.wrap(bytes, 16, 4).getInt();
-		int height = ByteBuffer.wrap(bytes, 20, 4).getInt();
+		var header = ByteBuffer.wrap(bytes);
+		int width = header.getInt(16);
+		int height = header.getInt(20);
 		rejectIf(width < 1 || width > MAX_DIMENSION || height < 1 || height > MAX_DIMENSION, "Chapter image dimensions exceed limit");
-		BufferedImage png = ImageIO.read(new ByteArrayInputStream(bytes));
+		BufferedImage png = EmpireAssets.readBoundedImage(bytes, MAX_DIMENSION, MAX_DIMENSION * MAX_DIMENSION);
 		rejectIf(png == null || png.getWidth() != width || png.getHeight() != height, "Unreadable chapter PNG");
-		var square = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
-		Graphics2D graphics = square.createGraphics();
-		double ratio = Math.min(1.0, Math.min(32.0 / width, 32.0 / height));
-		int scaledWidth = Math.max(1, (int)Math.round(width * ratio));
-		int scaledHeight = Math.max(1, (int)Math.round(height * ratio));
-		graphics.drawImage(png, (32 - scaledWidth) / 2, (32 - scaledHeight) / 2, scaledWidth,
-						   scaledHeight, null);
-		graphics.dispose();
-		return new ImageIcon(square);
+		return new ImageIcon(EmpireAssets.chapterSquare(png));
 	}
 
-	private byte[] loadDisk(String digest) throws IOException
+	private Icon loadDisk(String digest) throws IOException
 	{
 		Filepath path = cacheDir.joinSegment(digest + ".png");
 		if (!path.isFile() || path.size() > MAX_BYTES || path.size() < 33)
 			return null;
 		try
 		{
-			byte[] bytes;
-			try (FileChannel channel =
-					 path.openFileChannel(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS))
-			{
-				if (channel.size() > MAX_BYTES || channel.size() < 33)
-					return null;
-				ByteBuffer buffer = ByteBuffer.allocate((int)channel.size());
-				while (buffer.hasRemaining())
-				{
-					if (channel.read(buffer) < 0)
-						return null;
-				}
-				bytes = buffer.array();
-			}
-			if (!matchesDigest(bytes, digest))
+			byte[] bytes = AtomicPluginFile.readBounded(path, 33, MAX_BYTES);
+			if (bytes == null || !ValidationChecks.sha256Matches(bytes, digest))
 				return null;
-			decode(bytes);
-			return bytes;
+			return decode(bytes);
 		}
 		catch (IOException invalid)
 		{
@@ -1764,25 +1668,7 @@ final class RemoteChapterImages
 		{
 			cacheDir.createDirectories();
 			Filepath target = cacheDir.joinSegment(digest + ".png");
-			Filepath temporary = cacheDir.createTempFile("holy-empire-icon-", ".tmp");
-			try
-			{
-				temporary.write(bytes, StandardOpenOption.WRITE,
-								StandardOpenOption.TRUNCATE_EXISTING);
-				try
-				{
-					temporary.moveTo(target, StandardCopyOption.ATOMIC_MOVE,
-									 StandardCopyOption.REPLACE_EXISTING);
-				}
-				catch (AtomicMoveNotSupportedException notAtomic)
-				{
-					temporary.moveTo(target, StandardCopyOption.REPLACE_EXISTING);
-				}
-			}
-			finally
-			{
-				temporary.deleteIfExists();
-			}
+			AtomicPluginFile.write(cacheDir, target, bytes, "holy-empire-icon-", false);
 		}
 		catch (IOException notWritable)
 		{

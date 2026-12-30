@@ -30,8 +30,7 @@ public interface FederationConfig extends Config
 	@ConfigItem(keyName = "showFederationDots", name = "Show Holy Empire dots",
 				description = "Highlight Holy Empire members on the minimap.", position = 0,
 				section = minimapDotSection)
-	default boolean
-	showFederationDots()
+	default boolean showFederationDots()
 	{
 		return true;
 	}
@@ -40,8 +39,7 @@ public interface FederationConfig extends Config
 				description = "Show Holy Empire players overhead using the indicator color; "
 							  + "honors the configurable Empire highlight priority.",
 				position = 1, section = minimapDotSection)
-	default boolean
-	showOverheadNames()
+	default boolean showOverheadNames()
 	{
 		return true;
 	}
@@ -49,8 +47,7 @@ public interface FederationConfig extends Config
 	@ConfigItem(keyName = "showClanMenu", name = "Show CC in right-click menu",
 				description = "Append a colored CC tag to player right-click menus.", position = 2,
 				section = minimapDotSection)
-	default boolean
-	showClanMenu()
+	default boolean showClanMenu()
 	{
 		return true;
 	}
@@ -60,8 +57,7 @@ public interface FederationConfig extends Config
 		description = "Display chapter rank icons in right-click menus for "
 					  + "members of other chapters. Same-chapter ranks have their own option.",
 		position = 3, section = minimapDotSection)
-	default boolean
-	showClanRankIcons()
+	default boolean showClanRankIcons()
 	{
 		return true;
 	}
@@ -69,38 +65,25 @@ public interface FederationConfig extends Config
 	@ConfigItem(keyName = "memberColor", name = "Indicator color",
 				description = "Default color unless shared chapter colors are enabled.",
 				position = 4, section = minimapDotSection)
-	default Color
-	memberColor()
+	default Color memberColor()
 	{
 		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
-	// Keep the original saved priority key; only its native dropdown is hidden.
+	// Keep the saved priority key and expose the native RuneLite dropdown.
 	@ConfigItem(keyName = "empireHighlightPriority", name = "Empire highlight priority",
-				description = "Controlled by the ordered list directly below.", hidden = true,
+				description = "Choose priority relative to Player Indicators; the Holy Empire panel also has a reorder editor.",
 				position = 6, section = minimapDotSection)
-	default EmpireHighlightPriority
-	empireHighlightPriority()
+	default EmpireHighlightPriority empireHighlightPriority()
 	{
 		return EmpireHighlightPriority.BELOW_CLAN;
-	}
-
-	// The seven-row editor replaces only Holy Empire's own named settings row.
-	@ConfigItem(keyName = "highlightOrderEditor", name = "Highlight Order",
-				description = "Move Holy Empire higher or lower among Player Indicators.",
-				position = 5, section = minimapDotSection)
-	default String
-	highlightOrderEditor()
-	{
-		return "";
 	}
 
 	@ConfigItem(keyName = "markEmpireHouseHosts", name = "Highlight HE POH Hosts",
 				description =
 					"Changes text color and adds a box around hosts who are members of the Empire",
 				position = 7, section = minimapDotSection)
-	default boolean
-	markEmpireHouseHosts()
+	default boolean markEmpireHouseHosts()
 	{
 		return true;
 	}
@@ -109,8 +92,7 @@ public interface FederationConfig extends Config
 		keyName = "pinEmpireHouseHostsFirst", name = "Order HE POH Hosts at the Top",
 		description = "May cause conflicts with other advertisement plugins. Disable if needed.",
 		position = 8, section = minimapDotSection)
-	default boolean
-	pinEmpireHouseHostsFirst()
+	default boolean pinEmpireHouseHostsFirst()
 	{
 		return true;
 	}
@@ -175,8 +157,7 @@ public interface FederationConfig extends Config
 				description =
 					"Red chat message by default; customize to use RuneLite notification options.",
 				position = 0, section = eventNotificationSection)
-	default Notification
-	eventReminderFourHours()
+	default Notification eventReminderFourHours()
 	{
 		return Notification.ON;
 	}
@@ -186,8 +167,7 @@ public interface FederationConfig extends Config
 				position = 1, section = eventNotificationSection)
 	@Range(min = 1, max = 10080)
 	@Units(Units.MINUTES)
-	default int
-	eventReminderFourHoursMinutes()
+	default int eventReminderFourHoursMinutes()
 	{
 		return 240;
 	}
@@ -196,8 +176,7 @@ public interface FederationConfig extends Config
 				description =
 					"Red chat message by default; customize to use RuneLite notification options.",
 				position = 2, section = eventNotificationSection)
-	default Notification
-	eventReminderOneHour()
+	default Notification eventReminderOneHour()
 	{
 		return Notification.ON;
 	}
@@ -207,8 +186,7 @@ public interface FederationConfig extends Config
 				position = 3, section = eventNotificationSection)
 	@Range(min = 1, max = 10080)
 	@Units(Units.MINUTES)
-	default int
-	eventReminderOneHourMinutes()
+	default int eventReminderOneHourMinutes()
 	{
 		return 60;
 	}
@@ -217,8 +195,7 @@ public interface FederationConfig extends Config
 				description =
 					"Red chat message by default; customize to use RuneLite notification options.",
 				position = 4, section = eventNotificationSection)
-	default Notification
-	eventReminderFifteenMinutes()
+	default Notification eventReminderFifteenMinutes()
 	{
 		return Notification.ON;
 	}
@@ -229,8 +206,7 @@ public interface FederationConfig extends Config
 				position = 5, section = eventNotificationSection)
 	@Range(min = 1, max = 10080)
 	@Units(Units.MINUTES)
-	default int
-	eventReminderFifteenMinutesMinutes()
+	default int eventReminderFifteenMinutesMinutes()
 	{
 		return 15;
 	}
@@ -239,8 +215,7 @@ public interface FederationConfig extends Config
 				description = "Green chat message when an Empire or chapter event starts. "
 							  + "Customize to use RuneLite notification options.",
 				position = 6, section = eventNotificationSection)
-	default Notification
-	eventStartingNotification()
+	default Notification eventStartingNotification()
 	{
 		return Notification.ON;
 	}
@@ -255,8 +230,7 @@ public interface FederationConfig extends Config
 	@ConfigItem(keyName = "broadcastChatColor", name = "Broadcast text color",
 				description = "Color of ordinary Holy Empire chatbox broadcasts (blue by default).",
 				position = 0, section = empireCommunicationsSection)
-	default Color
-	broadcastChatColor()
+	default Color broadcastChatColor()
 	{
 		return EmpireCommunicationsChatMessages.DEFAULT_BROADCAST;
 	}
@@ -265,8 +239,7 @@ public interface FederationConfig extends Config
 		keyName = "emergencyChatColor", name = "Emergency text color",
 		description = "Color of emergency Holy Empire chatbox announcements (dark red by default).",
 		position = 1, section = empireCommunicationsSection)
-	default Color
-	emergencyChatColor()
+	default Color emergencyChatColor()
 	{
 		return EmpireCommunicationsChatMessages.DEFAULT_EMERGENCY;
 	}
@@ -299,8 +272,7 @@ public interface FederationConfig extends Config
 		position = 7, section = eventNotificationSection)
 	@Range(min = 1, max = 365)
 	@Units("days")
-	default int
-	eventHistoryDays()
+	default int eventHistoryDays()
 	{
 		return 30;
 	}
@@ -318,8 +290,7 @@ public interface FederationConfig extends Config
 		name = "Show party message infobox",
 		description = "Show an infobox counter when unread party chat messages arrive while the Party panel is hidden.",
 		position = 0, section = partySettingsSection)
-	default boolean
-	showPartyMessageInfobox()
+	default boolean showPartyMessageInfobox()
 	{
 		return true;
 	}
@@ -329,8 +300,7 @@ public interface FederationConfig extends Config
 		name = "Party message notification sound",
 		description = "Play a notification sound when a new party chat message arrives.",
 		position = 1, section = partySettingsSection)
-	default boolean
-	partyMessageSound()
+	default boolean partyMessageSound()
 	{
 		return true;
 	}
@@ -338,10 +308,10 @@ public interface FederationConfig extends Config
 	@ConfigItem(
 		keyName = "partyMessageSoundFile",
 		name = "Party notification sound file",
-		description = "Optional custom WAV sound file imported into plugin data (leave blank for the default chime).",
+		description = "Custom WAV imported using Settings in the Holy Empire panel.",
+		hidden = true,
 		position = 2, section = partySettingsSection)
-	default String
-	partyMessageSoundFile()
+	default String partyMessageSoundFile()
 	{
 		return "";
 	}
@@ -356,8 +326,7 @@ public interface FederationConfig extends Config
 				description = "Show overhead names for players who share your chapter. Other "
 							  + "Player Indicators categories keep priority.",
 				position = 0, section = sameChapterSection)
-	default boolean
-	showSameChapterOverhead()
+	default boolean showSameChapterOverhead()
 	{
 		return true;
 	}
@@ -366,8 +335,7 @@ public interface FederationConfig extends Config
 		keyName = "showSameChapterMenu", name = "Show chapter in right-click menu",
 		description = "Show the chapter name in right-click menus for members of your own chapter.",
 		position = 1, section = sameChapterSection)
-	default boolean
-	showSameChapterMenu()
+	default boolean showSameChapterMenu()
 	{
 		return true;
 	}
@@ -378,8 +346,7 @@ public interface FederationConfig extends Config
 			"Show Holy Empire rank icons for members of your chapter. "
 			+ "Falls back when no native rank icon is present.",
 		position = 2, section = sameChapterSection)
-	default boolean
-	showSameChapterRankIcons()
+	default boolean showSameChapterRankIcons()
 	{
 		return true;
 	}
@@ -387,8 +354,7 @@ public interface FederationConfig extends Config
 	@ConfigItem(keyName = "showSameChapterDots", name = "Show chapter minimap dots",
 				description = "Show Empire minimap dots for members of your chapter.", position = 3,
 				section = sameChapterSection)
-	default boolean
-	showSameChapterDots()
+	default boolean showSameChapterDots()
 	{
 		return false;
 	}
@@ -398,348 +364,312 @@ public interface FederationConfig extends Config
 				   position = 2, closedByDefault = true)
 	String chapterDotsSection = "chapterDotsSection";
 
+	String CHAPTER_COLOR_HELP = "Shared indicator color for this chapter.";
+	String CHAPTER_TAG_HELP = "Custom name in right-click tags; defaults to the chapter name.";
+
 	@ConfigItem(
 		keyName = "useChapterDotColors", name = "Custom colors",
 		description =
 			"Apply individual colors and tag names to chapter indicators and right-click menus.",
 		position = 0, section = chapterDotsSection)
-	default boolean
-	useChapterDotColors()
+	default boolean useChapterDotColors()
 	{
 		return false;
 	}
 
 	@ConfigItem(keyName = "dotColorHolyEmpire", name = "Holy Empire",
-				description = "Shared indicator color for Holy Empire.", position = 1,
+				description = CHAPTER_COLOR_HELP, position = 1,
 				section = chapterDotsSection)
-	default Color
-	dotColorHolyEmpire()
+	default Color dotColorHolyEmpire()
 	{
 		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameHolyEmpire", name = "Holy Empire tag",
-				description = "Custom name in right-click tags; defaults to Holy Empire.",
+				description = CHAPTER_TAG_HELP,
 				position = 2, section = chapterDotsSection)
-	default String
-	tagNameHolyEmpire()
+	default String tagNameHolyEmpire()
 	{
 		return "Holy Empire";
 	}
 
 	@ConfigItem(keyName = "dotColorWorld465", name = "World 465",
-				description = "Shared indicator color for World 465.", position = 3,
+				description = CHAPTER_COLOR_HELP, position = 3,
 				section = chapterDotsSection)
-	default Color
-	dotColorWorld465()
+	default Color dotColorWorld465()
 	{
 		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameWorld465", name = "World 465 tag",
-				description = "Custom name in right-click tags; defaults to World 465.",
+				description = CHAPTER_TAG_HELP,
 				position = 4, section = chapterDotsSection)
-	default String
-	tagNameWorld465()
+	default String tagNameWorld465()
 	{
 		return "World 465";
 	}
 
 	@ConfigItem(keyName = "dotColorHouseOf465", name = "House of 465",
-				description = "Shared indicator color for House of 465.", position = 5,
+				description = CHAPTER_COLOR_HELP, position = 5,
 				section = chapterDotsSection)
-	default Color
-	dotColorHouseOf465()
+	default Color dotColorHouseOf465()
 	{
 		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameHouseOf465", name = "House of 465 tag",
-				description = "Custom name in right-click tags; defaults to House of 465.",
+				description = CHAPTER_TAG_HELP,
 				position = 6, section = chapterDotsSection)
-	default String
-	tagNameHouseOf465()
+	default String tagNameHouseOf465()
 	{
 		return "House of 465";
 	}
 
 	@ConfigItem(keyName = "dotColorHolyGuard", name = "Holy Guard",
-				description = "Shared indicator color for Holy Guard.", position = 7,
+				description = CHAPTER_COLOR_HELP, position = 7,
 				section = chapterDotsSection)
-	default Color
-	dotColorHolyGuard()
+	default Color dotColorHolyGuard()
 	{
 		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameHolyGuard", name = "Holy Guard tag",
-				description = "Custom name in right-click tags; defaults to Holy Guard.",
+				description = CHAPTER_TAG_HELP,
 				position = 8, section = chapterDotsSection)
-	default String
-	tagNameHolyGuard()
+	default String tagNameHolyGuard()
 	{
 		return "Holy Guard";
 	}
 
 	@ConfigItem(keyName = "dotColorHolyKingdom", name = "Holy Kingdom",
-				description = "Shared indicator color for Holy Kingdom.", position = 9,
+				description = CHAPTER_COLOR_HELP, position = 9,
 				section = chapterDotsSection)
-	default Color
-	dotColorHolyKingdom()
+	default Color dotColorHolyKingdom()
 	{
 		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameHolyKingdom", name = "Holy Kingdom tag",
-				description = "Custom name in right-click tags; defaults to Holy Kingdom.",
+				description = CHAPTER_TAG_HELP,
 				position = 10, section = chapterDotsSection)
-	default String
-	tagNameHolyKingdom()
+	default String tagNameHolyKingdom()
 	{
 		return "Holy Kingdom";
 	}
 
 	@ConfigItem(keyName = "dotColorSacredOrder", name = "Sacred Order",
-				description = "Shared indicator color for Sacred Order.", position = 11,
+				description = CHAPTER_COLOR_HELP, position = 11,
 				section = chapterDotsSection)
-	default Color
-	dotColorSacredOrder()
+	default Color dotColorSacredOrder()
 	{
 		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameSacredOrder", name = "Sacred Order tag",
-				description = "Custom name in right-click tags; defaults to Sacred Order.",
+				description = CHAPTER_TAG_HELP,
 				position = 12, section = chapterDotsSection)
-	default String
-	tagNameSacredOrder()
+	default String tagNameSacredOrder()
 	{
 		return "Sacred Order";
 	}
 
 	@ConfigItem(keyName = "dotColorHolyHeart", name = "Holy Heart",
-				description = "Shared indicator color for Holy Heart.", position = 13,
+				description = CHAPTER_COLOR_HELP, position = 13,
 				section = chapterDotsSection)
-	default Color
-	dotColorHolyHeart()
+	default Color dotColorHolyHeart()
 	{
 		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameHolyHeart", name = "Holy Heart tag",
-				description = "Custom name in right-click tags; defaults to Holy Heart.",
+				description = CHAPTER_TAG_HELP,
 				position = 14, section = chapterDotsSection)
-	default String
-	tagNameHolyHeart()
+	default String tagNameHolyHeart()
 	{
 		return "Holy Heart";
 	}
 
 	@ConfigItem(keyName = "dotColorSixShooters", name = "Six Shooters",
-				description = "Shared indicator color for Six Shooters.", position = 15,
+				description = CHAPTER_COLOR_HELP, position = 15,
 				section = chapterDotsSection)
-	default Color
-	dotColorSixShooters()
+	default Color dotColorSixShooters()
 	{
 		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameSixShooters", name = "Six Shooters tag",
-				description = "Custom name in right-click tags; defaults to Six Shooters.",
+				description = CHAPTER_TAG_HELP,
 				position = 16, section = chapterDotsSection)
-	default String
-	tagNameSixShooters()
+	default String tagNameSixShooters()
 	{
 		return "Six Shooters";
 	}
 
 	@ConfigItem(keyName = "dotColorCadia", name = "Cadia",
-				description = "Shared indicator color for Cadia.", position = 17,
+				description = CHAPTER_COLOR_HELP, position = 17,
 				section = chapterDotsSection)
-	default Color
-	dotColorCadia()
+	default Color dotColorCadia()
 	{
 		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameCadia", name = "Cadia tag",
-				description = "Custom name in right-click tags; defaults to Cadia.", position = 18,
+				description = CHAPTER_TAG_HELP, position = 18,
 				section = chapterDotsSection)
-	default String
-	tagNameCadia()
+	default String tagNameCadia()
 	{
 		return "Cadia";
 	}
 
 	@ConfigItem(keyName = "dotColorHolyCow", name = "Holy Cow",
-				description = "Shared indicator color for Holy Cow.", position = 19,
+				description = CHAPTER_COLOR_HELP, position = 19,
 				section = chapterDotsSection)
-	default Color
-	dotColorHolyCow()
+	default Color dotColorHolyCow()
 	{
 		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameHolyCow", name = "Holy Cow tag",
-				description = "Custom name in right-click tags; defaults to Holy Cow.",
+				description = CHAPTER_TAG_HELP,
 				position = 20, section = chapterDotsSection)
-	default String
-	tagNameHolyCow()
+	default String tagNameHolyCow()
 	{
 		return "Holy Cow";
 	}
 
 	@ConfigItem(keyName = "dotColorHolySoul", name = "Holy Soul",
-				description = "Shared indicator color for Holy Soul.", position = 21,
+				description = CHAPTER_COLOR_HELP, position = 21,
 				section = chapterDotsSection)
-	default Color
-	dotColorHolySoul()
+	default Color dotColorHolySoul()
 	{
 		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameHolySoul", name = "Holy Soul tag",
-				description = "Custom name in right-click tags; defaults to Holy Soul.",
+				description = CHAPTER_TAG_HELP,
 				position = 22, section = chapterDotsSection)
-	default String
-	tagNameHolySoul()
+	default String tagNameHolySoul()
 	{
 		return "Holy Soul";
 	}
 
 	@ConfigItem(keyName = "dotColorHolyCalf", name = "Holy Calf",
-				description = "Shared indicator color for Holy Calf.", position = 23,
+				description = CHAPTER_COLOR_HELP, position = 23,
 				section = chapterDotsSection)
-	default Color
-	dotColorHolyCalf()
+	default Color dotColorHolyCalf()
 	{
 		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameHolyCalf", name = "Holy Calf tag",
-				description = "Custom name in right-click tags; defaults to Holy Calf.",
+				description = CHAPTER_TAG_HELP,
 				position = 24, section = chapterDotsSection)
-	default String
-	tagNameHolyCalf()
+	default String tagNameHolyCalf()
 	{
 		return "Holy Calf";
 	}
 
 	@ConfigItem(keyName = "dotColorHolyLights", name = "Holy Lights",
-				description = "Shared indicator color for Holy Lights.", position = 25,
+				description = CHAPTER_COLOR_HELP, position = 25,
 				section = chapterDotsSection)
-	default Color
-	dotColorHolyLights()
+	default Color dotColorHolyLights()
 	{
 		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameHolyLights", name = "Holy Lights tag",
-				description = "Custom name in right-click tags; defaults to Holy Lights.",
+				description = CHAPTER_TAG_HELP,
 				position = 26, section = chapterDotsSection)
-	default String
-	tagNameHolyLights()
+	default String tagNameHolyLights()
 	{
 		return "Holy Lights";
 	}
 
 	@ConfigItem(keyName = "dotColorHolySmokes", name = "Holy Smokes",
-				description = "Shared indicator color for Holy Smokes.", position = 27,
+				description = CHAPTER_COLOR_HELP, position = 27,
 				section = chapterDotsSection)
-	default Color
-	dotColorHolySmokes()
+	default Color dotColorHolySmokes()
 	{
 		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameHolySmokes", name = "Holy Smokes tag",
-				description = "Custom name in right-click tags; defaults to Holy Smokes.",
+				description = CHAPTER_TAG_HELP,
 				position = 28, section = chapterDotsSection)
-	default String
-	tagNameHolySmokes()
+	default String tagNameHolySmokes()
 	{
 		return "Holy Smokes";
 	}
 
 	@ConfigItem(keyName = "dotColorSacredBlade", name = "Sacred Blade",
-				description = "Shared indicator color for Sacred Blade.", position = 29,
+				description = CHAPTER_COLOR_HELP, position = 29,
 				section = chapterDotsSection)
-	default Color
-	dotColorSacredBlade()
+	default Color dotColorSacredBlade()
 	{
 		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameSacredBlade", name = "Sacred Blade tag",
-				description = "Custom name in right-click tags; defaults to Sacred Blade.",
+				description = CHAPTER_TAG_HELP,
 				position = 30, section = chapterDotsSection)
-	default String
-	tagNameSacredBlade()
+	default String tagNameSacredBlade()
 	{
 		return "Sacred Blade";
 	}
 
 	@ConfigItem(keyName = "dotColorUltramarines", name = "Ultramarines",
-				description = "Shared indicator color for Ultramarines.", position = 31,
+				description = CHAPTER_COLOR_HELP, position = 31,
 				section = chapterDotsSection)
-	default Color
-	dotColorUltramarines()
+	default Color dotColorUltramarines()
 	{
 		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameUltramarines", name = "Ultramarines tag",
-				description = "Custom name in right-click tags; defaults to Ultramarines.",
+				description = CHAPTER_TAG_HELP,
 				position = 32, section = chapterDotsSection)
-	default String
-	tagNameUltramarines()
+	default String tagNameUltramarines()
 	{
 		return "Ultramarines";
 	}
 
 	@ConfigItem(keyName = "dotColorHolyChaos", name = "Holy Chaos",
-				description = "Shared indicator color for Holy Chaos.", position = 33,
+				description = CHAPTER_COLOR_HELP, position = 33,
 				section = chapterDotsSection)
-	default Color
-	dotColorHolyChaos()
+	default Color dotColorHolyChaos()
 	{
 		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameHolyChaos", name = "Holy Chaos tag",
-				description = "Custom name in right-click tags; defaults to Holy Chaos.",
+				description = CHAPTER_TAG_HELP,
 				position = 34, section = chapterDotsSection)
-	default String
-	tagNameHolyChaos()
+	default String tagNameHolyChaos()
 	{
 		return "Holy Chaos";
 	}
 
 	@ConfigItem(keyName = "dotColorHolyMafia", name = "Holy Mafia",
-				description = "Shared indicator color for Holy Mafia.", position = 35,
+				description = CHAPTER_COLOR_HELP, position = 35,
 				section = chapterDotsSection)
-	default Color
-	dotColorHolyMafia()
+	default Color dotColorHolyMafia()
 	{
 		return EmpirePalette.DEFAULT_DOT_COLOR;
 	}
 
 	@ConfigItem(keyName = "tagNameHolyMafia", name = "Holy Mafia tag",
-				description = "Custom name in right-click tags; defaults to Holy Mafia.",
+				description = CHAPTER_TAG_HELP,
 				position = 36, section = chapterDotsSection)
-	default String
-	tagNameHolyMafia()
+	default String tagNameHolyMafia()
 	{
 		return "Holy Mafia";
 	}
-
 
 	@ConfigItem(keyName = "banSyncEndpoint", name = "Protected sync endpoint",
 				description = "HTTPS URL of the privately authenticated central ban registry "
 							  + "(not the public WOM roster URL).",
 				position = 19, hidden = true)
-	default String
-	banSyncEndpoint()
+	default String banSyncEndpoint()
 	{
 		return BanUploadClient.OFFICIAL_ENDPOINT;
 	}
@@ -747,8 +677,7 @@ public interface FederationConfig extends Config
 	@ConfigItem(keyName = "banSyncToken", name = "Chapter upload credential",
 				description = "Private chapter-scoped credential. Never share with other players.",
 				position = 20, secret = true, hidden = true)
-	default String
-	banSyncToken()
+	default String banSyncToken()
 	{
 		return "";
 	}

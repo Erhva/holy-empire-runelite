@@ -6,6 +6,7 @@
 package org.holyempire.federation;
 
 import com.google.common.io.BaseEncoding;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -26,8 +27,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 import net.runelite.client.util.Filepath;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
@@ -55,6 +61,22 @@ final class AtomicPluginFile
 {
 	private AtomicPluginFile()
 	{
+	}
+
+	/** Null for a file that is outside the size bounds or truncated during reading. */
+	static byte[] readBounded(Filepath path, int min, int max) throws IOException
+	{
+		try (FileChannel input = path.openFileChannel(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS))
+		{
+			long length = input.size();
+			if (length < min || length > max)
+				return null;
+			ByteBuffer bytes = ByteBuffer.allocate((int)length);
+			while (bytes.hasRemaining())
+				if (input.read(bytes) < 0)
+					return null;
+			return bytes.array();
+		}
 	}
 
 	static void write(Filepath directory, Filepath target, byte[] bytes, String prefix, boolean durable)
@@ -103,18 +125,38 @@ final class AtomicPluginFile
 /** Shared transport safeguards. Endpoints, authentication and response limits remain caller-owned. */
 final class BoundedHttp
 {
+	private static final MediaType JSON = MediaType.parse("application/json");
+	private static final MediaType UTF8_JSON = MediaType.parse("application/json; charset=utf-8");
+	private static final Pattern TRAILING_SLASHES = Pattern.compile("/+$");
+
 	private BoundedHttp()
 	{
 	}
 
 	static OkHttpClient client(OkHttpClient http, int connectSeconds, int readSeconds)
 	{
+		return builder(http, connectSeconds, readSeconds).build();
+	}
+
+	static OkHttpClient.Builder builder(OkHttpClient http, int connectSeconds, int readSeconds)
+	{
 		return http.newBuilder()
 			.followRedirects(false)
 			.followSslRedirects(false)
 			.connectTimeout(connectSeconds, TimeUnit.SECONDS)
-			.readTimeout(readSeconds, TimeUnit.SECONDS)
-			.build();
+			.readTimeout(readSeconds, TimeUnit.SECONDS);
+	}
+
+	static String stripTrailingSlashes(String origin)
+	{
+		return TRAILING_SLASHES.matcher(origin).replaceAll("");
+	}
+
+	/** All callers retain their endpoint validation, timeouts and response ownership. */
+	static Response execute(OkHttpClient http, int connectSeconds, int readSeconds, Request request)
+		throws IOException
+	{
+		return client(http, connectSeconds, readSeconds).newCall(request).execute();
 	}
 
 	/** The caller must validate its trusted endpoint and bearer before building the request. */
@@ -128,12 +170,12 @@ final class BoundedHttp
 
 	static RequestBody jsonBody(byte[] bytes)
 	{
-		return RequestBody.create(MediaType.parse("application/json"), bytes);
+		return RequestBody.create(JSON, bytes);
 	}
 
 	static RequestBody utf8JsonBody(byte[] bytes)
 	{
-		return RequestBody.create(MediaType.parse("application/json; charset=utf-8"), bytes);
+		return RequestBody.create(UTF8_JSON, bytes);
 	}
 
 	static void requireOk(Response response, String prefix, String suffix) throws IOException
@@ -142,18 +184,28 @@ final class BoundedHttp
 			throw new IOException(prefix + response.code() + suffix);
 	}
 
+	static byte[] read(ResponseBody body, int limit, String error) throws IOException
+	{
+		return read(body, limit, error, error);
+	}
+
 	static byte[] read(ResponseBody body, int limit, String missing, String oversized) throws IOException
 	{
 		if (body == null || body.contentLength() > limit)
 			throw new IOException(missing);
-		byte[] raw;
-		try (InputStream stream = body.byteStream())
-		{
-			raw = stream.readNBytes(limit + 1);
-		}
+		byte[] raw = readPrefix(body, limit);
 		if (raw.length > limit)
 			throw new IOException(oversized);
 		return raw;
+	}
+
+	/** Read at most one extra byte so callers can detect an exceeded limit. */
+	static byte[] readPrefix(ResponseBody body, int limit) throws IOException
+	{
+		try (InputStream stream = body.byteStream())
+		{
+			return stream.readNBytes(limit + 1);
+		}
 	}
 }
 
@@ -207,6 +259,82 @@ final class JsonFields
 	{
 	}
 
+	/** Serialize the same compact JSON to UTF-8 for bounded request bodies. */
+	static byte[] utf8(JsonElement document)
+	{
+		return document.toString().getBytes(StandardCharsets.UTF_8);
+	}
+
+	/** Default only absent fields. Explicit nulls and malformed fields stay invalid. */
+	static String stringIfAbsent(JsonObject object, String key)
+	{
+		return object.has(key) ? requiredString(object, key) : "";
+	}
+
+	static int intIfAbsent(JsonObject object, String key, int fallback)
+	{
+		return object.has(key) ? requiredInt(object, key) : fallback;
+	}
+
+	static JsonObject objectIfAbsent(JsonObject object, String key)
+	{
+		return object.has(key) ? object.getAsJsonObject(key) : new JsonObject();
+	}
+
+	static JsonArray arrayIfAbsent(JsonObject object, String key)
+	{
+		return object.has(key) ? object.getAsJsonArray(key) : new JsonArray();
+	}
+
+	/** An absent list is empty; explicit null or malformed entries still fail. */
+	static Set<String> stringSetIfAbsent(JsonObject object, String key)
+	{
+		Set<String> result = new HashSet<>();
+		for (JsonElement value : arrayIfAbsent(object, key))
+			result.add(value.getAsString());
+		return result;
+	}
+
+	/** Create an independent request payload without changing action validation. */
+	static JsonObject actionPayload(String action)
+	{
+		var payload = new JsonObject();
+		payload.addProperty("action", action);
+		return payload;
+	}
+
+	/** Tolerant display collections only; required protocol fields use strict accessors. */
+	static JsonArray arrayOrEmpty(JsonObject object, String key)
+	{
+		JsonElement value = object.get(key);
+		return value != null && value.isJsonArray() ? value.getAsJsonArray() : new JsonArray();
+	}
+
+	static JsonObject objectOrEmpty(JsonObject object, String key)
+	{
+		JsonElement value = object.get(key);
+		return value != null && value.isJsonObject() ? value.getAsJsonObject() : new JsonObject();
+	}
+
+	static Map<String, Integer> intMap(JsonObject object, String key)
+	{
+		Map<String, Integer> result = new LinkedHashMap<>();
+		objectOrEmpty(object, key).entrySet().forEach(entry ->
+			result.put(entry.getKey(), entry.getValue().getAsInt()));
+		return result;
+	}
+
+	static String optionalString(JsonObject object, String key)
+	{
+		return optionalString(object, key, "");
+	}
+
+	static Integer nullableInt(JsonObject object, String key)
+	{
+		JsonElement value = object.get(key);
+		return value == null || value.isJsonNull() ? null : value.getAsInt();
+	}
+
 	static int optionalInt(JsonObject object, String key, int fallback)
 	{
 		JsonElement value = object.get(key);
@@ -234,6 +362,18 @@ final class JsonFields
 	static JsonObject parseObject(byte[] bytes)
 	{
 		return parseObject(new String(bytes, StandardCharsets.UTF_8));
+	}
+
+	static JsonObject parseObjectChecked(byte[] bytes, String error) throws IOException
+	{
+		try
+		{
+			return parseObject(bytes);
+		}
+		catch (RuntimeException malformed)
+		{
+			throw new IOException(error, malformed);
+		}
 	}
 
 	static JsonObject parseObject(String text)
@@ -274,6 +414,84 @@ final class JsonFields
 /** Fail closed when a protocol or input validation condition is violated. */
 final class ValidationChecks
 {
+	private static final Pattern CANONICAL_UUID = Pattern.compile("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}");
+	private static final Pattern HEX_32 = Pattern.compile("[0-9a-f]{32}");
+	private static final Pattern HEX_64 = Pattern.compile("[0-9a-f]{64}");
+	private static final Pattern OPAQUE_TOKEN = Pattern.compile("[A-Za-z0-9_-]{32,128}");
+	private static final Pattern SCHEDULED_EVENT_ID = Pattern.compile("(?:[0-9]{15,22}|[0-9a-f]{32})");
+	private static final Pattern MANUAL_ATTENDANCE_ID = Pattern.compile("manual:[0-9a-f-]{36}");
+	private static final Pattern NORMALIZED_RSN = Pattern.compile("[a-z0-9 _-]{1,12}");
+	private static final Pattern ROSTER_RSN = Pattern.compile("[a-z0-9 ]{1,12}");
+	private static final Pattern DISPLAY_RSN = Pattern.compile("[A-Za-z0-9 _-]{1,12}");
+
+	static boolean canonicalUuid(String value)
+	{
+		return value != null && CANONICAL_UUID.matcher(value).matches();
+	}
+
+	static boolean scheduledEventId(String value)
+	{
+		return SCHEDULED_EVENT_ID.matcher(value).matches();
+	}
+
+	static boolean manualAttendanceId(String value)
+	{
+		return MANUAL_ATTENDANCE_ID.matcher(value).matches();
+	}
+
+	static boolean attendanceId(String value)
+	{
+		return scheduledEventId(value) || manualAttendanceId(value);
+	}
+
+	static boolean normalizedRsn(String value)
+	{
+		return NORMALIZED_RSN.matcher(value).matches();
+	}
+
+	static boolean rosterRsn(String value)
+	{
+		return ROSTER_RSN.matcher(value).matches();
+	}
+
+	static boolean displayRsn(String value)
+	{
+		return DISPLAY_RSN.matcher(value).matches();
+	}
+
+	static boolean bearerLengthValid(String token)
+	{
+		return token != null && token.length() >= 24 && token.length() <= 256;
+	}
+
+	static boolean hex32(String value)
+	{
+		return HEX_32.matcher(value).matches();
+	}
+
+	static boolean hex64(String value)
+	{
+		return HEX_64.matcher(value).matches();
+	}
+
+	static boolean opaqueToken(String value)
+	{
+		return OPAQUE_TOKEN.matcher(value).matches();
+	}
+
+	static boolean sha256Matches(byte[] bytes, String digest) throws IOException
+	{
+		try
+		{
+			byte[] actual = MessageDigest.getInstance("SHA-256").digest(bytes);
+			return BaseEncoding.base16().lowerCase().encode(actual).equals(digest);
+		}
+		catch (java.security.NoSuchAlgorithmException impossible)
+		{
+			throw new IOException("SHA-256 unavailable", impossible);
+		}
+	}
+
 	private ValidationChecks()
 	{
 	}
@@ -400,22 +618,11 @@ final class OfficerCredentialStore
 			Filepath path = pathFor(account);
 			if (!path.isFile() || path.size() < 24 || path.size() > 256)
 				return "";
-			// A malformed or externally symlinked file may never redirect reads.
-			try (FileChannel input =
-					 path.openFileChannel(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS))
-			{
-				long length = input.size();
-				if (length < 24 || length > 256)
-					return "";
-				ByteBuffer bytes = ByteBuffer.allocate((int)length);
-				while (bytes.hasRemaining())
-				{
-					if (input.read(bytes) < 0)
-						return "";
-				}
-				var token = new String(bytes.array(), StandardCharsets.UTF_8);
-				return valid(token.toCharArray()) ? token : "";
-			}
+			byte[] bytes = AtomicPluginFile.readBounded(path, 24, 256);
+			if (bytes == null)
+				return "";
+			String token = new String(bytes, StandardCharsets.UTF_8);
+			return valid(token.toCharArray()) ? token : "";
 		}
 		catch (IOException | RuntimeException ignored)
 		{
@@ -479,8 +686,8 @@ final class DiscordPendingStore
 			String[] lines = new String(raw, StandardCharsets.UTF_8).split("\n", -1);
 			Arrays.fill(raw, (byte)0);
 			if (lines.length != 4 || !chapter.equals(lines[2]) ||
-				!lines[0].matches("[a-f0-9]{32}") ||
-				!lines[1].matches("[A-Za-z0-9_-]{32,128}"))
+				!ValidationChecks.hex32(lines[0]) ||
+				!ValidationChecks.opaqueToken(lines[1]))
 				return null;
 			long expires = Long.parseLong(lines[3]);
 			long now = Instant.now().getEpochSecond();

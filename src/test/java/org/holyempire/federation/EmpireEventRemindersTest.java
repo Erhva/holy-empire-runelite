@@ -12,6 +12,7 @@ import java.util.Collections;
 import java.util.List;
 import net.runelite.client.config.Notification;
 import org.junit.Test;
+
 import static org.junit.Assert.*;
 
 public class EmpireEventRemindersTest
@@ -241,4 +242,25 @@ public class EmpireEventRemindersTest
 					 Collections.singletonList(empire("late", NOW.plusSeconds(15 * 60 - 7 * 60))));
 		assertTrue(late.due(ACCOUNT, NOW, defaults()).isEmpty());
 	}
+	@Test public void duplicatesAcrossBothFeedsAndLeadSlotsStillHonorScopeAndRescheduling()
+	{
+		EmpireEventReminders reminders = new EmpireEventReminders();
+		var scheduled = empire("same", NOW.plusSeconds(900));
+		reminders.publish(ACCOUNT, true, List.of(scheduled, scheduled));
+		reminders.publish(ACCOUNT, false, List.of(scheduled, chapter("same", NOW.plusSeconds(900))));
+		var slot = new EmpireEventReminders.Slot(15, Notification.ON);
+		List<EmpireEventReminders.Alert> first = reminders.due(ACCOUNT, NOW, slot, slot);
+		assertEquals(2, first.size());
+		assertTrue(first.get(0).text.startsWith("Holy Empire:"));
+		assertTrue(first.get(1).text.startsWith("Holy Empire (Holy Chaos):"));
+		assertTrue(reminders.due(ACCOUNT, NOW.plusSeconds(30), slot, slot).isEmpty());
+
+		reminders.clearFeed(false);
+		reminders.publish(ACCOUNT, true, List.of(empire("same", NOW.plusSeconds(960))));
+		List<EmpireEventReminders.Alert> rescheduled = reminders.due(ACCOUNT, NOW.plusSeconds(60), slot);
+		assertEquals(1, rescheduled.size());
+		assertTrue(rescheduled.get(0).text.startsWith("Holy Empire:"));
+		assertTrue(reminders.due(ACCOUNT, NOW.plusSeconds(61), slot).isEmpty());
+	}
+
 }

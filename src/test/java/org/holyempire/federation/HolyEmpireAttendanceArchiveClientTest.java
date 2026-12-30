@@ -11,8 +11,8 @@ import com.google.gson.JsonObject;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.List;
+import java.util.Map;
 import org.junit.Assert;
 import org.junit.Test;
 
@@ -109,4 +109,29 @@ public class HolyEmpireAttendanceArchiveClientTest
 		Assert.assertEquals(2, entry.getAsJsonArray("chapters").size());
 		Assert.assertEquals(1000L, doc.get("started_at").getAsLong());
 	}
+	@Test public void statusReplyMustMatchIdsActuallySent() throws Exception
+	{
+		String requested = "123456789012345678";
+		String other = "987654321098765432";
+		List<String> ids = new java.util.ArrayList<>(List.of(requested));
+		ChapterEventsClient.MemberSession member = new ChapterEventsClient.MemberSession(
+			"a".repeat(64), "Holy Empire", java.time.Instant.now().getEpochSecond() + 1800);
+		okhttp3.OkHttpClient http = new okhttp3.OkHttpClient.Builder().addInterceptor(chain -> {
+			// Simulate caller list mutation while the server is processing the request.
+			ids.add(other);
+			JsonObject state = new JsonObject();
+			state.addProperty("status", "idle");
+			state.addProperty("active_count", 0);
+			state.addProperty("scheduled_end_at", 0);
+			state.addProperty("ended_at", 0);
+			JsonObject records = new JsonObject();
+			records.add(other, state);
+			JsonObject root = new JsonObject();
+			root.add("events", records);
+			return new okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
+				.code(200).message("OK").body(okhttp3.ResponseBody.create(okhttp3.MediaType.parse("application/json"), root.toString())).build();
+		}).build();
+		Assert.assertThrows(java.io.IOException.class, () -> AttendanceEventStatusClient.fetch(ids, member, http));
+	}
+
 }

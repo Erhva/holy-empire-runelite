@@ -18,12 +18,12 @@ import java.net.InetSocketAddress;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-
 import java.util.zip.GZIPOutputStream;
 import okhttp3.OkHttpClient;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+
 import static org.junit.Assert.*;
 
 public class CentralRosterClientTest
@@ -263,4 +263,71 @@ public class CentralRosterClientTest
 			assertTrue(expected.getMessage().contains("URL"));
 		}
 	}
+
+	@Test public void verifiedWarningFeedStillEnforcesExpansionLimit() throws Exception
+	{
+		addWarningFixture("Outside");
+		warningCompressed = gzip(new byte[512_001]);
+		warningDigest = hex(MessageDigest.getInstance("SHA-256").digest(warningCompressed));
+		JsonObject header = JsonFields.parseObject(manifest);
+		header.addProperty("warning_sha256", warningDigest);
+		header.addProperty("warning_path", "snapshots/" + warningDigest + ".json.gz");
+		header.addProperty("warning_size", warningCompressed.length);
+		IOException rejected = assertThrows(IOException.class,
+			() -> CentralRosterClient.readPublicWarnings(base(), header, digest, now, fixtureHttp()));
+		assertEquals("Nonmember warning feed too large", rejected.getMessage());
+		manifest = header.toString();
+		WomDirectoryClient.Snapshot snapshot = CentralRosterClient.fetch(base(), fixtureHttp());
+		assertFalse(snapshot.publicBanStatusAvailable);
+		assertTrue(snapshot.eligible("test0"));
+	}
+
+	@Test public void verifiedRosterStillEnforcesExpansionLimit() throws Exception
+	{
+		compressed = gzip(new byte[CentralRosterClient.MAX_UNCOMPRESSED + 1]);
+		digest = hex(MessageDigest.getInstance("SHA-256").digest(compressed));
+		JsonObject header = JsonFields.parseObject(manifest);
+		header.addProperty("sha256", digest);
+		header.addProperty("path", "snapshots/" + digest + ".json.gz");
+		header.addProperty("size", compressed.length);
+		manifest = header.toString();
+		IOException rejected = assertThrows(IOException.class,
+			() -> CentralRosterClient.fetch(base(), fixtureHttp()));
+		assertEquals("Uncompressed roster too large", rejected.getMessage());
+	}
+
+	@Test public void warningDigestParserEnforcesCanonicalUniqueBoundedEntries() throws Exception
+	{
+		String first = "a".repeat(64);
+		String second = "b".repeat(64);
+		JsonArray valid = new JsonArray();
+		valid.add(first);
+		valid.add(second);
+		assertEquals(java.util.Set.of(first, second), CentralRosterClient.parseWarningDigests(valid));
+		valid.add(first);
+		assertThrows(IOException.class, () -> CentralRosterClient.parseWarningDigests(valid));
+		JsonArray malformed = new JsonArray();
+		malformed.add("A".repeat(64));
+		assertThrows(IOException.class, () -> CentralRosterClient.parseWarningDigests(malformed));
+		malformed.set(0, new com.google.gson.JsonPrimitive("abcd"));
+		assertThrows(IOException.class, () -> CentralRosterClient.parseWarningDigests(malformed));
+		assertThrows(IOException.class, () -> CentralRosterClient.parseWarningDigests(null));
+		JsonArray oversized = new JsonArray();
+		for (int i = 0; i < 5001; i++)
+		{
+			oversized.add(first);
+		}
+		assertEquals("Invalid warning index", assertThrows(IOException.class,
+			() -> CentralRosterClient.parseWarningDigests(oversized)).getMessage());
+	}
+
+	@Test public void rosterSnapshotPathMustMatchDigestExactly() throws Exception
+	{
+		JsonObject header = JsonFields.parseObject(manifest);
+		header.addProperty("path", "snapshots/" + digest + ".json.gz?x");
+		manifest = header.toString();
+		assertEquals("Invalid central roster manifest", assertThrows(IOException.class,
+			() -> CentralRosterClient.fetch(base(), fixtureHttp())).getMessage());
+	}
+
 }

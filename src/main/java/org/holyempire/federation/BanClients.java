@@ -12,7 +12,6 @@ import com.google.gson.JsonObject;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -46,6 +45,7 @@ import lombok.RequiredArgsConstructor;
 import net.runelite.api.Client;
 import net.runelite.api.FontID;
 import net.runelite.api.GameState;
+import net.runelite.api.MenuAction;
 import net.runelite.api.clan.ClanChannel;
 import net.runelite.api.clan.ClanChannelMember;
 import net.runelite.api.clan.ClanMember;
@@ -59,16 +59,23 @@ import net.runelite.api.widgets.WidgetPositionMode;
 import net.runelite.api.widgets.WidgetTextAlignment;
 import net.runelite.api.widgets.WidgetType;
 import net.runelite.client.util.Text;
-import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
-import okhttp3.RequestBody;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
 
 import static com.google.common.base.Strings.isNullOrEmpty;
 import static com.google.common.base.Strings.nullToEmpty;
 import static javax.swing.Box.createVerticalStrut;
+import static net.runelite.client.util.Text.removeTags;
+import static org.holyempire.federation.BanRegistry.officialChapter;
+import static org.holyempire.federation.BanRegistry.validName;
+import static org.holyempire.federation.JsonFields.parseObject;
+import static org.holyempire.federation.JsonFields.requiredBoolean;
+import static org.holyempire.federation.JsonFields.requiredInt;
+import static org.holyempire.federation.JsonFields.requiredLong;
+import static org.holyempire.federation.JsonFields.requiredString;
+import static org.holyempire.federation.SwingTextSafety.plainLabel;
 import static org.holyempire.federation.UiText.uiText;
 import static org.holyempire.federation.ValidationChecks.rejectIf;
 import static org.holyempire.federation.WomDirectoryClient.normalize;
@@ -109,7 +116,6 @@ final class BanDirectoryClient
 		final String reasonOperator;
 		final boolean discordPosted;
 
-
 	}
 
 	@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
@@ -119,48 +125,56 @@ final class BanDirectoryClient
 		final long capturedAt;
 		final int revision;
 
-
 	}
 
 	static final class Snapshot
 	{
 		final List<Entry> entries;
 		final Map<String, Chapter> chapters;
+		final Map<String, List<String>> chaptersByName;
 
 		Snapshot(List<Entry> entries, Map<String, Chapter> chapters)
 		{
 			this.entries = Collections.unmodifiableList(new ArrayList<>(entries));
 			this.chapters = Collections.unmodifiableMap(new LinkedHashMap<>(chapters));
+			Map<String, List<String>> index = new LinkedHashMap<>();
+			for (Entry entry : this.entries)
+			{
+				List<String> matches = index.computeIfAbsent(normalize(entry.name), key -> new ArrayList<>());
+				if (!matches.contains(entry.chapter))
+					matches.add(entry.chapter);
+			}
+			index.replaceAll((key, matches) -> Collections.unmodifiableList(matches));
+			chaptersByName = Collections.unmodifiableMap(index);
 		}
 	}
 
 	static Snapshot fetch(String chapter, String base, String bearer, OkHttpClient client)
 		throws Exception
 	{
-		String approvedChapter = BanRegistry.officialChapter(chapter);
+		String approvedChapter = officialChapter(chapter);
 		if (approvedChapter == null)
 			throw new IllegalArgumentException("Unknown chapter.");
 		if (!BanUploadClient.acceptedEndpoint(base))
 			throw new IllegalArgumentException("Official HTTPS ban endpoint required.");
-		if (bearer == null || bearer.length() < 24 || bearer.length() > 256)
+		if (!ValidationChecks.bearerLengthValid(bearer))
 			throw new IllegalArgumentException("Officer credential is missing.");
 		var requestJson = new JsonObject();
 		requestJson.addProperty("chapter", approvedChapter);
 		requestJson.addProperty("mode", "list");
-		OkHttpClient bounded = BoundedHttp.client(client, 5, 8);
 		Request request =
-			BoundedHttp.authorizedJsonPost(base.replaceAll("/+$", "") + "/v1/ban-check", bearer,
-			BoundedHttp.utf8JsonBody(requestJson.toString().getBytes(StandardCharsets.UTF_8)));
-		try (Response response = bounded.newCall(request).execute())
+			BoundedHttp.authorizedJsonPost(BoundedHttp.stripTrailingSlashes(base) + "/v1/ban-check", bearer,
+			BoundedHttp.utf8JsonBody(JsonFields.utf8(requestJson)));
+		try (Response response = BoundedHttp.execute(client, 5, 8, request))
 		{
 			BoundedHttp.requireOk(response, "Private ban directory returned HTTP ", ".");
 			byte[] bytes = BoundedHttp.read(response.body(), MAX_RESPONSE,
-				"Private ban directory response too large.", "Private ban directory response too large.");
+				"Private ban directory response too large.");
 			try
 			{
-				JsonObject document = JsonFields.parseObject(bytes);
-				rejectIf(document.get("schema_version").getAsInt() != 1 ||
-					!"ban-list".equals(document.get("kind").getAsString()), "Unexpected private ban directory schema.");
+				JsonObject document = parseObject(bytes);
+				rejectIf(requiredInt(document, "schema_version") != 1 ||
+					!"ban-list".equals(requiredString(document, "kind")), "Unexpected private ban directory schema.");
 				JsonArray rawEntries = document.getAsJsonArray("entries");
 				JsonArray rawChapters = document.getAsJsonArray("snapshots");
 				rejectIf(rawEntries == null || rawEntries.size() > MAX_ENTRIES || rawChapters == null ||
@@ -169,10 +183,10 @@ final class BanDirectoryClient
 				for (JsonElement element : rawChapters)
 				{
 					JsonObject row = element.getAsJsonObject();
-					String chapterName = row.get("chapter").getAsString();
-					long when = row.get("captured_at").getAsLong();
-					int revision = row.get("revision").getAsInt();
-					rejectIf(BanRegistry.officialChapter(chapterName) == null || when <= 0 ||
+					String chapterName = requiredString(row, "chapter");
+					long when = requiredLong(row, "captured_at");
+					int revision = requiredInt(row, "revision");
+					rejectIf(officialChapter(chapterName) == null || when <= 0 ||
 						revision < 1 || chapters.containsKey(chapterName), "Invalid chapter snapshot metadata.");
 					chapters.put(chapterName, new Chapter(chapterName, when, revision));
 				}
@@ -180,17 +194,17 @@ final class BanDirectoryClient
 				for (JsonElement element : rawEntries)
 				{
 					JsonObject row = element.getAsJsonObject();
-					String from = row.get("chapter").getAsString();
-					String name = row.get("current_name").getAsString();
-					String identity = row.get("identity_status").getAsString();
-					long when = row.get("captured_at").getAsLong();
+					String from = requiredString(row, "chapter");
+					String name = requiredString(row, "current_name");
+					String identity = requiredString(row, "identity_status");
+					long when = requiredLong(row, "captured_at");
 					rejectIf(!chapters.containsKey(from) ||
-						BanRegistry.validName(name) == null ||
+						validName(name) == null ||
 						!(identity.equals("tracked") || identity.equals("unresolved")) ||
 						when != chapters.get(from).capturedAt, "Invalid private ban directory entry.");
-					String category = JsonFields.optionalString(row, "category", "");
-					String reason = JsonFields.optionalString(row, "reason", "");
-					String operator = JsonFields.optionalString(row, "reason_operator", "");
+					String category = JsonFields.optionalString(row, "category");
+					String reason = JsonFields.optionalString(row, "reason");
+					String operator = JsonFields.optionalString(row, "reason_operator");
 					boolean published = JsonFields.flag(row, "discord_posted");
 					rejectIf((!category.isEmpty() && !BanReasonClient.CATEGORIES.contains(category)) ||
 						reason.length() > 400 || operator.length() > 32, "Invalid private ban reason metadata.");
@@ -198,10 +212,6 @@ final class BanDirectoryClient
 						category, reason, operator, published));
 				}
 				return new Snapshot(entries, chapters);
-			}
-			catch (IOException failure)
-			{
-				throw failure;
 			}
 			catch (RuntimeException failure)
 			{
@@ -235,7 +245,6 @@ final class BanReasonClient
 		final String discordUrl;
 		final String message;
 
-
 	}
 
 	private BanReasonClient() {}
@@ -245,31 +254,29 @@ final class BanReasonClient
 						String bearer, OkHttpClient http) throws IOException
 	{
 		rejectIf(!BanUploadClient.acceptedEndpoint(endpoint) ||
-			bearer == null || bearer.length() < 24 || bearer.length() > 256 ||
-			BanRegistry.officialChapter(chapter) == null ||
-			BanRegistry.validName(rsn) == null || revision < 1, uiText("ban.reason.clear.authorization"));
-		var data = new JsonObject();
-		data.addProperty("action", "clear_reason");
+			!ValidationChecks.bearerLengthValid(bearer) ||
+			officialChapter(chapter) == null ||
+			validName(rsn) == null || revision < 1, uiText("ban.reason.clear.authorization"));
+		var data = JsonFields.actionPayload("clear_reason");
 		data.addProperty("chapter", chapter);
 		data.addProperty("rsn", rsn);
 		data.addProperty("revision", revision);
-		OkHttpClient bounded = BoundedHttp.client(http, 5, 12);
-		Request request = BoundedHttp.authorizedJsonPost(endpoint.replaceAll("/+$", "") + "/v1/ban-sync", bearer,
-			BoundedHttp.utf8JsonBody(data.toString().getBytes(StandardCharsets.UTF_8)));
-		try (Response response = bounded.newCall(request).execute())
+		Request request = BoundedHttp.authorizedJsonPost(BoundedHttp.stripTrailingSlashes(endpoint) + "/v1/ban-sync", bearer,
+			BoundedHttp.utf8JsonBody(JsonFields.utf8(data)));
+		try (Response response = BoundedHttp.execute(http, 5, 12, request))
 		{
 			BoundedHttp.requireOk(response, "Could not clear ban reason (HTTP ", "). Refresh the private ban list and retry.");
 			byte[] raw = BoundedHttp.read(response.body(), 4096,
-				"Invalid reason-clear acknowledgement.", "Invalid reason-clear acknowledgement.");
+				"Invalid reason-clear acknowledgement.");
 			try
 			{
-				JsonObject doc = JsonFields.parseObject(raw);
-				rejectIf(!doc.get("ok").getAsBoolean() ||
-					!doc.get("cleared").getAsBoolean() ||
-					!chapter.equals(doc.get("chapter").getAsString()) ||
-					!WomDirectoryClient.normalize(rsn).equals(
-						WomDirectoryClient.normalize(doc.get("rsn").getAsString())), "Reason-clear response mismatch.");
-				boolean posted = doc.get("discord_posted").getAsBoolean();
+				JsonObject doc = parseObject(raw);
+				rejectIf(!requiredBoolean(doc, "ok") ||
+					!requiredBoolean(doc, "cleared") ||
+					!chapter.equals(requiredString(doc, "chapter")) ||
+					!normalize(rsn).equals(
+						normalize(requiredString(doc, "rsn"))), "Reason-clear response mismatch.");
+				boolean posted = requiredBoolean(doc, "discord_posted");
 				return new Result(rsn, posted, "",
 					uiText("saved.ban.reason") +
 					(posted ? uiText("any.earlier.servo")
@@ -285,14 +292,13 @@ final class BanReasonClient
 	static JsonObject payload(String chapter, String rsn, String category,
 							  String reason, int revision, boolean publish)
 	{
-		if (BanRegistry.officialChapter(chapter) == null ||
-			BanRegistry.validName(rsn) == null ||
+		if (officialChapter(chapter) == null ||
+			validName(rsn) == null ||
 			!CATEGORIES.contains(category) || reason == null || reason.length() > 400 ||
 			revision < 1 || reason.chars().anyMatch(c -> (c < 32 && c != '\n' &&
 				c != '\t') || c == 127))
 			throw new IllegalArgumentException("Invalid ban reason or category.");
-		var body = new JsonObject();
-		body.addProperty("action", "annotate");
+		var body = JsonFields.actionPayload("annotate");
 		body.addProperty("chapter", chapter);
 		body.addProperty("rsn", rsn);
 		body.addProperty("category", category);
@@ -307,28 +313,26 @@ final class BanReasonClient
 					   OkHttpClient http) throws IOException
 	{
 		rejectIf(!BanUploadClient.acceptedEndpoint(endpoint) ||
-			bearer == null || bearer.length() < 24 || bearer.length() > 256, uiText("ban.reason.save.authorization"));
-		byte[] requestBytes = payload(chapter,rsn,category,reason,revision,publish)
-			.toString().getBytes(StandardCharsets.UTF_8);
+			!ValidationChecks.bearerLengthValid(bearer), uiText("ban.reason.save.authorization"));
+		byte[] requestBytes = JsonFields.utf8(payload(chapter, rsn, category, reason, revision, publish));
 		rejectIf(requestBytes.length > 4096, "Ban reason request exceeds safe limit.");
-		OkHttpClient bounded = BoundedHttp.client(http, 5, 12);
-		Request request = BoundedHttp.authorizedJsonPost(endpoint.replaceAll("/+$", "") + "/v1/ban-sync", bearer,
+		Request request = BoundedHttp.authorizedJsonPost(BoundedHttp.stripTrailingSlashes(endpoint) + "/v1/ban-sync", bearer,
 			BoundedHttp.utf8JsonBody(requestBytes));
-		try (Response response = bounded.newCall(request).execute())
+		try (Response response = BoundedHttp.execute(http, 5, 12, request))
 		{
 			BoundedHttp.requireOk(response, "Ban reason was not saved (HTTP ", "). Please refresh the ban list and retry.");
 			byte[] raw = BoundedHttp.read(response.body(), 4096,
 				"Invalid ban reason acknowledgement.", "Ban reason acknowledgement exceeds safe limit.");
 			try
 			{
-				JsonObject doc = JsonFields.parseObject(raw);
-				rejectIf(!doc.get("ok").getAsBoolean() || !doc.get("saved").getAsBoolean() ||
-					!chapter.equals(doc.get("chapter").getAsString()) ||
-					!category.equals(doc.get("category").getAsString()), "Ban reason acknowledgement mismatch.");
-				String confirmed = doc.get("rsn").getAsString();
-				rejectIf(BanRegistry.validName(confirmed) == null, "Unrecognized banned name in acknowledgement.");
-				boolean posted = doc.get("published").getAsBoolean();
-				String url = posted ? doc.get("discord_url").getAsString() : "";
+				JsonObject doc = parseObject(raw);
+				rejectIf(!requiredBoolean(doc, "ok") || !requiredBoolean(doc, "saved") ||
+					!chapter.equals(requiredString(doc, "chapter")) ||
+					!category.equals(requiredString(doc, "category")), "Ban reason acknowledgement mismatch.");
+				String confirmed = requiredString(doc, "rsn");
+				rejectIf(validName(confirmed) == null, "Unrecognized banned name in acknowledgement.");
+				boolean posted = requiredBoolean(doc, "published");
+				String url = posted ? requiredString(doc, "discord_url") : "";
 				if (posted && !url.matches(
 					"https://discord\\.com/channels/" + GUILD_ID + "/" +
 					CHANNEL_ID + "/[0-9]{15,22}"))
@@ -367,7 +371,6 @@ final class BanReasonDialog
 		final boolean publish;
 		final boolean another;
 
-
 	}
 
 	static final class Form
@@ -379,7 +382,7 @@ final class BanReasonDialog
 		final JTextArea reason = new JTextArea(4, 32);
 		final JCheckBox publish = new JCheckBox(
 			uiText("post.entry.via"));
-		final JLabel counter = SwingTextSafety.plainLabel("0 / 400");
+		final JLabel counter = plainLabel("0 / 400");
 
 		Form(BanRegistry.Snapshot snapshot, BanUploadClient.Receipt receipt)
 		{
@@ -397,18 +400,18 @@ final class BanReasonDialog
 			publish.setSelected(false);
 			panel.setName("holyEmpireBanReasonForm");
 			panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
-			panel.add(SwingTextSafety.plainLabel(receipt.message));
+			panel.add(plainLabel(receipt.message));
 			panel.add(createVerticalStrut(8));
-			panel.add(SwingTextSafety.plainLabel(
+			panel.add(plainLabel(
 				uiText("add.staff.only")));
 			panel.add(createVerticalStrut(7));
-			panel.add(SwingTextSafety.plainLabel("Banned RuneScape username"));
+			panel.add(plainLabel("Banned RuneScape username"));
 			panel.add(player);
 			panel.add(createVerticalStrut(6));
-			panel.add(SwingTextSafety.plainLabel("Category"));
+			panel.add(plainLabel("Category"));
 			panel.add(category);
 			panel.add(createVerticalStrut(6));
-			panel.add(SwingTextSafety.plainLabel("Reason (optional)"));
+			panel.add(plainLabel("Reason (optional)"));
 			reason.setLineWrap(true);
 			reason.setWrapStyleWord(true);
 			var scroll = new JScrollPane(reason);
@@ -424,7 +427,7 @@ final class BanReasonDialog
 			});
 			panel.add(createVerticalStrut(9));
 			panel.add(publish);
-			panel.add(SwingTextSafety.plainLabel(
+			panel.add(plainLabel(
 				uiText("posting.optional.requires")));
 		}
 
@@ -437,7 +440,7 @@ final class BanReasonDialog
 			// create a category, reason, or Discord notice for this ban.
 			if (selected == null && entered.isEmpty() && !publish.isSelected())
 				return null;
-			if (BanRegistry.validName(rsn) == null ||
+			if (validName(rsn) == null ||
 				!BanReasonClient.CATEGORIES.contains(selected) ||
 				entered.length() > 400)
 				throw new IllegalArgumentException(uiText("choose.valid.ban"));
@@ -499,6 +502,7 @@ final class BanReasonDialog
 final class BanRegistry
 {
 	static final int MAX_PER_CHAPTER = 100;
+	private static final Pattern NAME_SPACES = Pattern.compile(" +");
 
 	static final class Snapshot
 	{
@@ -520,10 +524,10 @@ final class BanRegistry
 
 	static String officialChapter(String raw)
 	{
+		String key = normalize(raw);
 		for (ChapterCatalog.Chapter chapter : ChapterCatalog.ORDERED)
 		{
-			if (normalize(chapter.name)
-					.equals(normalize(raw)))
+			if (normalize(chapter.name).equals(key))
 				return chapter.name;
 		}
 		return null;
@@ -533,9 +537,9 @@ final class BanRegistry
 	{
 		if (raw == null)
 			return null;
-		String cleaned = raw.replace('\u00a0', ' ').trim().replaceAll(" +", " ");
-		return cleaned.matches("[A-Za-z0-9 _-]{1,12}") &&
-			normalize(cleaned).matches("[a-z0-9 ]{1,12}") ? cleaned : null;
+		String cleaned = NAME_SPACES.matcher(raw.replace('\u00a0', ' ').trim()).replaceAll(" ");
+		return ValidationChecks.displayRsn(cleaned) &&
+			ValidationChecks.rosterRsn(normalize(cleaned)) ? cleaned : null;
 	}
 
 	static Snapshot fromVisibleWidget(String chapter, List<String> rawNames, Instant capturedAt)
@@ -690,23 +694,22 @@ final class BanUploadClient
 		if (!acceptedEndpoint(base))
 			throw new IllegalArgumentException(
 				"Configure an HTTPS private ban-sync endpoint first.");
-		if (token == null || token.length() < 24 || token.length() > 256)
+		if (!ValidationChecks.bearerLengthValid(token))
 			throw new IllegalArgumentException("A chapter administrator upload token is required.");
 		URI origin = URI.create(base);
-		String normalized = origin.toString().replaceAll("/+$", "");
+		String normalized = BoundedHttp.stripTrailingSlashes(origin.toString());
 		byte[] body = payload(capture).getBytes(StandardCharsets.UTF_8);
 		if (body.length > 16000)
 			throw new IllegalArgumentException("Ban payload too large.");
 		// A bearer credential must never be forwarded to a redirected hostname.
 		// This derived client inherits RuneLite's TLS and proxy configuration.
-		OkHttpClient bounded = BoundedHttp.client(http, 5, 7);
 		Request request =
 			new Request.Builder()
 				.url(normalized + "/v1/ban-sync")
 				.header("Authorization", "Bearer " + token)
 				.post(BoundedHttp.utf8JsonBody(body))
 				.build();
-		try (Response response = bounded.newCall(request).execute())
+		try (Response response = BoundedHttp.execute(http, 5, 7, request))
 		{
 			if (response.code() == 429)
 			{
@@ -731,41 +734,34 @@ final class BanUploadClient
 					+ "This upload did not change the central ban list. " + detail);
 			}
 			BoundedHttp.requireOk(response, "Ban-sync server refused upload (HTTP ", ").");
-			ResponseBody responseBody = response.body();
-			rejectIf(responseBody == null || responseBody.contentLength() > 2048, "Ban-sync acknowledgement missing or too large.");
-			byte[] data;
-			try (InputStream stream = responseBody.byteStream())
-			{
-				data = stream.readNBytes(2049);
-			}
-			rejectIf(data.length > 2048, "Ban-sync acknowledgement too large.");
+			byte[] data = BoundedHttp.read(response.body(), 2048,
+				"Ban-sync acknowledgement missing or too large.", "Ban-sync acknowledgement too large.");
 			JsonObject result =
-				JsonFields.parseObject(data);
-			rejectIf(!result.has("ok") || !result.get("ok").getAsBoolean() ||
-				!capture.chapter.equals(result.get("chapter").getAsString()) ||
-				result.get("count").getAsInt() != capture.names.size(), "Ban-sync acknowledgement did not match capture.");
-			int revision = result.get("revision").getAsInt();
+				parseObject(data);
+			rejectIf(!result.has("ok") || !requiredBoolean(result, "ok") ||
+				!capture.chapter.equals(requiredString(result, "chapter")) ||
+				requiredInt(result, "count") != capture.names.size(), "Ban-sync acknowledgement did not match capture.");
+			int revision = requiredInt(result, "revision");
 			rejectIf(revision < 1, "Ban-sync revision was invalid.");
 			Set<String> available = new HashSet<>();
 			for (String name : capture.names)
-				available.add(WomDirectoryClient.normalize(name));
+				available.add(normalize(name));
 			Set<String> seen = new HashSet<>();
 			List<String> fresh = new ArrayList<>();
 			if (result.has("new_bans"))
 			{
 				JsonArray additions = result.getAsJsonArray("new_bans");
 				rejectIf(additions == null || additions.size() > capture.names.size(), "Invalid synced ban changes.");
-				for (com.google.gson.JsonElement element : additions)
+				for (JsonElement element : additions)
 				{
 					String name = element.getAsString();
-					String normalizedName = WomDirectoryClient.normalize(name);
-					rejectIf(BanRegistry.validName(name) == null ||
+					String normalizedName = normalize(name);
+					rejectIf(validName(name) == null ||
 						!available.contains(normalizedName) || !seen.add(normalizedName), "Unexpected synced ban name.");
 					fresh.add(name);
 				}
 			}
-			int removed = result.has("removed_bans")
-				? result.get("removed_bans").getAsInt() : 0;
+			int removed = JsonFields.intIfAbsent(result, "removed_bans", 0);
 			rejectIf(removed < 0 || removed > BanRegistry.MAX_PER_CHAPTER, "Invalid removed-ban count.");
 			String message = "Synced " + capture.names.size() + " bans for " +
 				capture.chapter + " (revision " + revision + ").";
@@ -800,7 +796,7 @@ final class BanWidgetCapture
 		if (client.getGameState() != GameState.LOGGED_IN)
 			throw new IllegalStateException("Log into RuneScape before capturing.");
 		ClanSettings settings = client.getClanSettings();
-		if (settings == null || BanRegistry.officialChapter(settings.getName()) == null)
+		if (settings == null || officialChapter(settings.getName()) == null)
 			throw new IllegalStateException(
 				"Join your own configured Holy Empire clan before capturing.");
 		Widget page = client.getWidget(BANS_GROUP, 0);
@@ -827,7 +823,7 @@ final class BanWidgetCapture
 			// widget slots after an unban. Hidden rows are not active bans.
 			if (child == null || child.isSelfHidden() || child.getText() == null)
 				continue;
-			String name = Text.removeTags(child.getText());
+			String name = removeTags(child.getText());
 			if (name != null)
 				names.add(name);
 		}
@@ -857,7 +853,6 @@ final class ChapterAdminRequest
 		final int responseLimit;
 		final int payloadLimit;
 
-
 	}
 
 	private ChapterAdminRequest()
@@ -870,16 +865,15 @@ final class ChapterAdminRequest
 		rejectIf(session == null || isNullOrEmpty(session.token), "Verify Discord as a " + kind.role + " first.");
 		var envelope = new JsonObject();
 		envelope.add(kind.envelopeKey, inner);
-		byte[] payload = envelope.toString().getBytes(StandardCharsets.UTF_8);
+		byte[] payload = JsonFields.utf8(envelope);
 		if (payload.length > kind.payloadLimit)
 			throw new IOException(kind.label + " payload too large.");
-		OkHttpClient client = BoundedHttp.client(http, 8, kind.timeoutSeconds);
 		Request request = BoundedHttp.authorizedJsonPost(ChapterEventsClient.BASE + "/v1/chapter-events/read", session.token,
 			BoundedHttp.jsonBody(payload));
-		try (Response response = client.newCall(request).execute())
+		try (Response response = BoundedHttp.execute(http, 8, kind.timeoutSeconds, request))
 		{
 			ResponseBody body = response.body();
-			byte[] raw = body == null ? new byte[0] : body.byteStream().readNBytes(kind.responseLimit + 1);
+			byte[] raw = body == null ? new byte[0] : BoundedHttp.readPrefix(body, kind.responseLimit);
 			if (raw.length > kind.responseLimit)
 				throw new IOException(kind.label + " response too large.");
 			var text = new String(raw, StandardCharsets.UTF_8);
@@ -888,14 +882,16 @@ final class ChapterAdminRequest
 				String detail = "HTTP " + response.code();
 				try
 				{
-					JsonObject error = JsonFields.parseObject(text);
+					JsonObject error = parseObject(text);
 					if (error.has("error") && !error.get("error").isJsonNull())
-						detail = error.get("error").getAsString();
+						detail = requiredString(error, "error");
 				}
-				catch (RuntimeException ignored) {}
+				catch (RuntimeException ignored)
+				{
+				}
 				throw new IOException(detail);
 			}
-			return JsonFields.parseObject(text);
+			return parseObject(text);
 		}
 	}
 }
@@ -938,7 +934,7 @@ final class BanLoginReminder
 
 	synchronized boolean claim(String name, long currentGeneration, String currentChapter)
 	{
-		if (isNullOrEmpty(name) || isNullOrEmpty(currentChapter) || BanRegistry.officialChapter(currentChapter) == null)
+		if (isNullOrEmpty(name) || isNullOrEmpty(currentChapter) || officialChapter(currentChapter) == null)
 			return false;
 		if (!same(name, currentGeneration, currentChapter))
 		{
@@ -973,7 +969,7 @@ final class BanLoginReminder
 
 	static boolean lacksConfirmedSync(BanDirectoryClient.Snapshot data, String chapter)
 	{
-		String recognized = BanRegistry.officialChapter(chapter);
+		String recognized = officialChapter(chapter);
 		return data != null && recognized != null && !data.chapters.containsKey(recognized);
 	}
 }
@@ -993,44 +989,38 @@ final class BanResyncReminder
 	private Set<String> candidate;
 	private int stableReads;
 
+	private static final Set<String> MODERATION_ACTIONS = Set.of(
+		"ban", "ban member", "ban player", "ban user", "ban from clan", "kick", "kick member",
+		"kick player", "kick from clan", "expel", "expel member", "expel player", "remove member", "remove from clan");
+	private static final Set<String> NATIVE_BAN_ACTIONS = Set.of(
+		"add", "remove", "delete", "unban", "add ban", "remove ban", "ban", "confirm");
+	private static final Pattern CONFIRMED_MODERATION = Pattern.compile(
+		"\\b(?:(?:has been|was)\\s+(?:banned|unbanned|kicked|expelled)\\s+from\\s+(?:the |your )?clan"
+		+ "|you have\\s+(?:banned|unbanned|kicked|expelled)\\b.*\\b(?:clan|member)"
+		+ "|(?:added|removed)\\b.*\\b(?:clan|ban)\\s+list"
+		+ "|(?:clan|ban)\\s+list\\b.*\\b(?:added|removed|unbanned))\\b", Pattern.DOTALL);
+
+	private static String actionText(String text)
+	{
+		return removeTags(text).trim().toLowerCase(Locale.ROOT);
+	}
+
 	/** A native clan-officer action, not evidence of server success. */
 	static boolean isModerationAction(String option)
 	{
-		if (option == null)
-			return false;
-		String cleaned = Text.removeTags(option)
-			.trim().toLowerCase(Locale.ROOT);
-		return cleaned.equals("ban") || cleaned.equals("ban member") ||
-			cleaned.equals("ban player") || cleaned.equals("ban user") ||
-			cleaned.equals("ban from clan") || cleaned.equals("kick") ||
-			cleaned.equals("kick member") || cleaned.equals("kick player") ||
-			cleaned.equals("kick from clan") || cleaned.equals("expel") ||
-			cleaned.equals("expel member") || cleaned.equals("expel player") ||
-			cleaned.equals("remove member") || cleaned.equals("remove from clan");
+		return option != null && MODERATION_ACTIONS.contains(actionText(option));
 	}
 
 	/** The Bans page uses Add/Remove, not the player-menu Ban action. */
 	static boolean isNativeBanEditAction(String option, int widgetId)
 	{
-		if (option == null || (widgetId >>> 16) != BanWidgetCapture.BANS_GROUP)
-			return false;
-		String cleaned = Text.removeTags(option)
-			.trim().toLowerCase(Locale.ROOT);
-		return cleaned.equals("add") || cleaned.equals("remove") ||
-			cleaned.equals("delete") || cleaned.equals("unban") ||
-			cleaned.equals("add ban") || cleaned.equals("remove ban") ||
-			cleaned.equals("ban") || cleaned.equals("confirm");
+		return option != null && (widgetId >>> 16) == BanWidgetCapture.BANS_GROUP
+			&& NATIVE_BAN_ACTIONS.contains(actionText(option));
 	}
 
 	static boolean confirmedClanModeration(String message)
 	{
-		if (message == null) return false;
-		String text=Text.removeTags(message)
-			.toLowerCase(Locale.ROOT).trim();
-		return text.matches("(?s).*\\b(?:has been|was)\\s+(?:banned|unbanned|kicked|expelled)\\s+from\\s+(?:the |your )?clan\\b.*")
-			|| text.matches("(?s).*\\byou have\\s+(?:banned|unbanned|kicked|expelled)\\b.*\\b(?:clan|member)\\b.*")
-			|| text.matches("(?s).*\\b(?:added|removed)\\b.*\\b(?:clan|ban)\\s+list\\b.*")
-			|| text.matches("(?s).*\\b(?:clan|ban)\\s+list\\b.*\\b(?:added|removed|unbanned)\\b.*");
+		return message != null && CONFIRMED_MODERATION.matcher(actionText(message)).find();
 	}
 
 	synchronized void reset()
@@ -1059,7 +1049,7 @@ final class BanResyncReminder
 	{
 		Set<String> values = new LinkedHashSet<>();
 		for (String name : snapshot.names)
-			values.add(WomDirectoryClient.normalize(name));
+			values.add(normalize(name));
 		return values;
 	}
 
@@ -1113,6 +1103,7 @@ final class BanResyncReminder
  * Adds a native-looking, client-only button to the actual ClansBanned.FRAME.
  * The capture/transmission action still needs independent server authorization.
  */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class InGameBanSyncButton
 {
 	static final int BANS_GROUP = InterfaceID.CLANS_BANNED;
@@ -1126,19 +1117,14 @@ final class InGameBanSyncButton
 	private Widget textWidget;
 	private boolean hovered;
 
-	InGameBanSyncButton(Runnable requestSync)
-	{
-		this.requestSync = requestSync;
-	}
-
 	static ClanRank ownRank(Client client)
 	{
 		if (client == null || client.getGameState() != GameState.LOGGED_IN ||
 			client.getLocalPlayer() == null || client.getLocalPlayer().getName() == null)
 			return null;
-		String me = WomDirectoryClient.normalize(client.getLocalPlayer().getName());
+		String me = normalize(client.getLocalPlayer().getName());
 		ClanSettings settings = client.getClanSettings();
-		if (settings != null && BanRegistry.officialChapter(settings.getName()) != null)
+		if (settings != null && officialChapter(settings.getName()) != null)
 		{
 			ClanMember member = settings.findMember(client.getLocalPlayer().getName());
 			if (member == null && settings.getMembers() != null)
@@ -1146,7 +1132,7 @@ final class InGameBanSyncButton
 				for (ClanMember candidate : settings.getMembers())
 				{
 					if (candidate != null &&
-						me.equals(WomDirectoryClient.normalize(candidate.getName())))
+						me.equals(normalize(candidate.getName())))
 					{
 						member = candidate;
 						break;
@@ -1159,7 +1145,7 @@ final class InGameBanSyncButton
 		// The live clan channel may populate before ClanSettings is available.
 		// Never use the separate guest-clan channel for authorizing actions.
 		ClanChannel channel = client.getClanChannel();
-		if (channel != null && BanRegistry.officialChapter(channel.getName()) != null)
+		if (channel != null && officialChapter(channel.getName()) != null)
 		{
 			ClanChannelMember member = channel.findMember(client.getLocalPlayer().getName());
 			if (member == null && channel.getMembers() != null)
@@ -1167,7 +1153,7 @@ final class InGameBanSyncButton
 				for (ClanChannelMember candidate : channel.getMembers())
 				{
 					if (candidate != null &&
-						me.equals(WomDirectoryClient.normalize(candidate.getName())))
+						me.equals(normalize(candidate.getName())))
 					{
 						member = candidate;
 						break;
@@ -1340,7 +1326,7 @@ final class ApplicantGuard
 	{
 		final int accept = InterfaceID.ClansApplicants.ACCEPT;
 		final int group = InterfaceID.CLANS_APPLICANTS;
-		String action = option == null ? "" : Text.removeTags(option).trim();
+		String action = option == null ? "" : removeTags(option).trim();
 		// Widget-based matching catches buttons whose menu action is "Select".
 		if (paramWidget == accept || clickedWidget == accept)
 			return action.isEmpty() || "Accept".equalsIgnoreCase(action) ||
@@ -1381,8 +1367,8 @@ final class ApplicantGuard
 			return null;
 		for (BanDirectoryClient.Entry entry : approvedDirectory.entries)
 		{
-			if (WomDirectoryClient.normalize(entry.name)
-					.equals(WomDirectoryClient.normalize(applicant)))
+			if (normalize(entry.name)
+					.equals(normalize(applicant)))
 				return entry.name;
 		}
 		return null;
@@ -1403,7 +1389,7 @@ final class ApplicantGuard
 		{
 			if (raw == null)
 				continue;
-			String text = Text.removeTags(raw).trim();
+			String text = removeTags(raw).trim();
 			boolean explicit = text.matches("(?i)^(applicant|name)\\s*:.*");
 			// Numeric-only unlabeled strings are normally OSRS skill levels,
 			// not names. Explicit "Applicant: 123" still supports numeric RSNs.
@@ -1437,7 +1423,7 @@ final class ApplicantGuard
 		{
 			if (raw == null)
 				continue;
-			String value = Text.removeTags(raw).trim();
+			String value = removeTags(raw).trim();
 			if (!value.matches("(?i)^(applicant|name)\\s*:.*") && value.matches("[0-9]+"))
 				continue;
 			if (extractExactName(value) != null)
@@ -1450,7 +1436,7 @@ final class ApplicantGuard
 	{
 		if (source == null)
 			return null;
-		String clean = Text.removeTags(source).trim();
+		String clean = removeTags(source).trim();
 		clean = clean.replaceFirst("(?i)^(?:applicant|name)\\s*:\\s*", "");
 		int detail = clean.indexOf(" (level-");
 		if (detail < 0)
@@ -1471,7 +1457,7 @@ final class ApplicantGuard
 						  + "hunter|construction|firemaking|runecraft|overall|members|apply|"
 						  + "invitation|skills)$"))
 			return null;
-		return BanRegistry.validName(clean);
+		return validName(clean);
 	}
 
 	/**
@@ -1513,6 +1499,7 @@ final class ApplicantOneTimeBypass
 	static final long VALIDITY_MILLIS = 15_000;
 	private Approval pending;
 
+	@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 	private static final class Approval
 	{
 		final String account;
@@ -1521,14 +1508,6 @@ final class ApplicantOneTimeBypass
 		final String applicant;
 		final long expiresAt;
 
-		Approval(String account, long generation, String chapter, String applicant, long expiresAt)
-		{
-			this.account = account;
-			this.generation = generation;
-			this.chapter = chapter;
-			this.applicant = applicant;
-			this.expiresAt = expiresAt;
-		}
 	}
 
 	synchronized void clear()
@@ -1539,14 +1518,14 @@ final class ApplicantOneTimeBypass
 	synchronized boolean arm(String account, long generation, String chapter, String applicant,
 							 long now)
 	{
-		String valid = BanRegistry.validName(applicant);
+		String valid = validName(applicant);
 		if (valid == null || isNullOrEmpty(account) || isNullOrEmpty(chapter))
 		{
 			pending = null;
 			return false;
 		}
-		pending = new Approval(WomDirectoryClient.normalize(account), generation, chapter,
-							   WomDirectoryClient.normalize(valid), now + VALIDITY_MILLIS);
+		pending = new Approval(normalize(account), generation, chapter,
+							   normalize(valid), now + VALIDITY_MILLIS);
 		return true;
 	}
 
@@ -1559,9 +1538,9 @@ final class ApplicantOneTimeBypass
 		if (prior == null)
 			return false;
 		return now < prior.expiresAt &&
-			prior.account.equals(WomDirectoryClient.normalize(account)) &&
+			prior.account.equals(normalize(account)) &&
 			prior.generation == generation && prior.chapter.equals(chapter) &&
-			prior.applicant.equals(WomDirectoryClient.normalize(applicant));
+			prior.applicant.equals(normalize(applicant));
 	}
 }
 
@@ -1580,7 +1559,6 @@ final class RecruitmentClient
 {
 	private static final String ENDPOINT =
 		"https://bans.holyempireosrs.cc/v1/chapter-events/read";
-	private static final MediaType JSON = MediaType.parse("application/json; charset=utf-8");
 
 	private RecruitmentClient() {}
 
@@ -1598,15 +1576,13 @@ final class RecruitmentClient
 		body.add("recruitment_report", report);
 		// Chapter is deliberately omitted: only the verified bearer session
 		// defines the actual chapter. Never send a Discord bot/webhook token.
-		byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
+		byte[] bytes = JsonFields.utf8(body);
 		if (bytes.length > 320)
 			return false;
-		OkHttpClient bounded = http.newBuilder().followRedirects(false)
-			.followSslRedirects(false).connectTimeout(3, TimeUnit.SECONDS)
-			.readTimeout(4, TimeUnit.SECONDS)
+		OkHttpClient bounded = BoundedHttp.builder(http, 3, 4)
 			.callTimeout(6, TimeUnit.SECONDS).build();
 		Request request = BoundedHttp.authorizedJsonPost(ENDPOINT, session.token,
-			RequestBody.create(JSON, bytes));
+			BoundedHttp.utf8JsonBody(bytes));
 		try (Response response = bounded.newCall(request).execute())
 		{
 			return response.code() == 200 || response.code() == 202;
@@ -1628,13 +1604,34 @@ final class RecruitmentGuard
 	{
 	}
 
+	static boolean isPlayerItemTarget(MenuAction type)
+	{
+		return type == MenuAction.WIDGET_TARGET_ON_PLAYER || type == MenuAction.ITEM_USE_ON_PLAYER;
+	}
+
 	static String recruitmentTarget(String action, String playerName, String menuTarget)
 	{
-		if (action == null || !"recruit".equalsIgnoreCase(Text.removeTags(action).trim()))
+		return recruitmentTarget(action, null, null, playerName, menuTarget);
+	}
+
+	static String recruitmentTarget(String action, MenuAction type, Widget selected,
+									String playerName, String menuTarget)
+	{
+		boolean recruit = action != null && "recruit".equalsIgnoreCase(removeTags(action).trim());
+		boolean vexUse = isPlayerItemTarget(type) && selected != null &&
+			(selected.getId() == InterfaceID.Inventory.ITEMS || selected.getParentId() == InterfaceID.Inventory.ITEMS) &&
+			ClanVexillumEquipTrigger.isClanVexillum(selected.getItemId());
+		if (!recruit && !vexUse)
 			return null;
-		String candidate = playerName == null || playerName.isBlank()
-							   ? Text.removeTags(nullToEmpty(menuTarget)).trim()
-							   : playerName.trim();
+		boolean fallback = playerName == null || playerName.isBlank();
+		String candidate = fallback ? removeTags(nullToEmpty(menuTarget)).trim() : playerName.trim();
+		if (vexUse && fallback)
+		{
+			// Native Use targets may contain "Clan vexillum -> Player".
+			int arrow = candidate.lastIndexOf("->");
+			if (arrow >= 0)
+				candidate = candidate.substring(arrow + 2).trim();
+		}
 		// The native player menu often adds combat level and our chapter tag.
 		int detail = candidate.indexOf(" (level-");
 		if (detail < 0)
@@ -1644,28 +1641,21 @@ final class RecruitmentGuard
 		int chapterTag = candidate.indexOf(" [");
 		if (chapterTag >= 0)
 			candidate = candidate.substring(0, chapterTag).trim();
-		return BanRegistry.validName(candidate);
+		return validName(candidate);
 	}
 
 	static List<String> matchingChapters(BanDirectoryClient.Snapshot snapshot,
 										 String playerName)
 	{
-		if (snapshot == null || BanRegistry.validName(playerName) == null)
+		if (snapshot == null || validName(playerName) == null)
 			return Collections.emptyList();
-		String normalized = WomDirectoryClient.normalize(playerName);
-		Set<String> chapters = new LinkedHashSet<>();
-		for (BanDirectoryClient.Entry entry : snapshot.entries)
-		{
-			if (WomDirectoryClient.normalize(entry.name).equals(normalized))
-				chapters.add(entry.chapter);
-		}
-		return Collections.unmodifiableList(new ArrayList<>(chapters));
+		return snapshot.chaptersByName.getOrDefault(normalize(playerName), Collections.emptyList());
 	}
 
 	/** Private, key-member-only text for the native Recruit pop-up. */
 	static String recruitPopupWarningText(String name, List<String> chapters)
 	{
-		String player = BanRegistry.validName(name);
+		String player = validName(name);
 		if (player == null || chapters == null || chapters.isEmpty())
 			return null;
 		return "HOLY EMPIRE BAN-LIST WARNING\n\n" + player + " is banned in:\n" +
@@ -1674,7 +1664,7 @@ final class RecruitmentGuard
 
 	static String warningText(String name, List<String> chapters, boolean statusAvailable)
 	{
-		String player = BanRegistry.validName(name);
+		String player = validName(name);
 		if (player == null)
 			return null;
 		if (!chapters.isEmpty())
@@ -1697,6 +1687,7 @@ final class RecruitmentGuard
  * Source: CLAN_MESSAGE text emitted after successful native recruitment.
  * Recruiter attribution remains unverified until a chapter admin approves it.
  */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class RecruitmentSignal
 {
 	private static final Pattern INVITED = Pattern.compile(
@@ -1706,26 +1697,20 @@ final class RecruitmentSignal
 	final String recruited;
 	final String recruiter;
 
-	RecruitmentSignal(String recruited, String recruiter)
-	{
-		this.recruited = recruited;
-		this.recruiter = recruiter;
-	}
-
 	static RecruitmentSignal parse(String raw)
 	{
 		if (raw == null || raw.length() > 512)
 			return null;
-		String text = Text.removeTags(raw).replace('\u00a0', ' ').trim();
+		String text = removeTags(raw).replace('\u00a0', ' ').trim();
 		Matcher result = INVITED.matcher(text);
 		if (!result.matches())
 			return null;
 		String recruited = Text.toJagexName(result.group(1).trim());
 		String recruiter = Text.toJagexName(result.group(2).trim());
-		if (BanRegistry.validName(recruited) == null ||
-			BanRegistry.validName(recruiter) == null ||
-			WomDirectoryClient.normalize(recruited).equals(
-				WomDirectoryClient.normalize(recruiter)))
+		if (validName(recruited) == null ||
+			validName(recruiter) == null ||
+			normalize(recruited).equals(
+				normalize(recruiter)))
 			return null;
 		return new RecruitmentSignal(recruited, recruiter);
 	}
@@ -1747,9 +1732,9 @@ final class PublicBanWarnings
 
 	static String hash(String name)
 	{
-		if (BanRegistry.validName(name) == null)
+		if (validName(name) == null)
 			return "";
-		String normalized = WomDirectoryClient.normalize(name);
+		String normalized = normalize(name);
 		try
 		{
 			byte[] data = MessageDigest.getInstance("SHA-256").digest(
@@ -1764,7 +1749,7 @@ final class PublicBanWarnings
 
 	static boolean matches(String name, Set<String> publicHashes, Map<String, List<String>> roster)
 	{
-		String normalized = WomDirectoryClient.normalize(name);
+		String normalized = normalize(name);
 		if (normalized.isEmpty() || roster.containsKey(normalized))
 			return false;
 		return publicHashes.contains(hash(name));
@@ -1780,7 +1765,7 @@ final class PublicBanWarnings
 	/** Public, non-key-member text for the native Recruit pop-up. */
 	static String recruitPopupWarningText(String name)
 	{
-		String player = BanRegistry.validName(name);
+		String player = validName(name);
 		if (player == null)
 			return null;
 		return "HOLY EMPIRE BAN-LIST WARNING\n\n" + player + uiText("appears.on.chapter");
@@ -1788,7 +1773,7 @@ final class PublicBanWarnings
 
 	static String publicWarningText(String name)
 	{
-		String valid = BanRegistry.validName(name);
+		String valid = validName(name);
 		if (valid == null)
 			return null;
 		return "HOLY EMPIRE BAN-LIST WARNING\n\n" + valid +
