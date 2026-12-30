@@ -14,8 +14,6 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.nio.ByteBuffer;
-import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.LinkOption;
@@ -63,19 +61,13 @@ final class AtomicPluginFile
 	{
 	}
 
-	/** Null for a file that is outside the size bounds or truncated during reading. */
+	/** Reject oversized data and never follow a symbolic link at the file boundary. */
 	static byte[] readBounded(Filepath path, int min, int max) throws IOException
 	{
-		try (FileChannel input = path.openFileChannel(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS))
+		try (InputStream input = path.openInputStream(LinkOption.NOFOLLOW_LINKS))
 		{
-			long length = input.size();
-			if (length < min || length > max)
-				return null;
-			ByteBuffer bytes = ByteBuffer.allocate((int)length);
-			while (bytes.hasRemaining())
-				if (input.read(bytes) < 0)
-					return null;
-			return bytes.array();
+			byte[] bytes = input.readNBytes(max);
+			return bytes.length < min || input.read() != -1 ? null : bytes;
 		}
 	}
 
@@ -87,18 +79,15 @@ final class AtomicPluginFile
 		{
 			if (durable)
 			{
-				// Preserve the owner-only mode of the temporary file and flush critical data.
-				try (FileChannel channel = temporary.openFileChannel(
-					StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING))
-				{
-					ByteBuffer buffer = ByteBuffer.wrap(bytes);
-					while (buffer.hasRemaining())
-						channel.write(buffer);
-					channel.force(true);
-				}
+				// SYNC requests synchronous content and metadata updates through Filepath.
+				temporary.write(bytes, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING,
+					StandardOpenOption.SYNC, LinkOption.NOFOLLOW_LINKS);
 			}
 			else
-				temporary.write(bytes, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING);
+			{
+				temporary.write(bytes, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING,
+					LinkOption.NOFOLLOW_LINKS);
+			}
 			try
 			{
 				temporary.moveTo(target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
