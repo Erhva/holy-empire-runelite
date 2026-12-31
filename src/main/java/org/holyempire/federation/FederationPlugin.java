@@ -18,7 +18,6 @@ import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.HashMap;
@@ -255,11 +254,7 @@ public class FederationPlugin extends Plugin
 			long size = path.size();
 			if (size <= 0L || size > MAX_CUSTOM_SOUND_BYTES)
 				return null;
-			try (InputStream in = path.openInputStream())
-			{
-				byte[] bytes = in.readNBytes((int) MAX_CUSTOM_SOUND_BYTES + 1);
-				return bytes.length > 0 && bytes.length <= MAX_CUSTOM_SOUND_BYTES ? bytes : null;
-			}
+			return AtomicPluginFile.readBounded(path, 1, (int)MAX_CUSTOM_SOUND_BYTES);
 		}
 		catch (IOException ignored)
 		{
@@ -759,11 +754,11 @@ public class FederationPlugin extends Plugin
 
 		inGameBanSyncButton = new InGameBanSyncButton(this::syncBanListFromGame);
 		BufferedImage sourceIcon;
-		try (InputStream stream = getClass().getResourceAsStream("/holy-empire-icon.png"))
+		try
 		{
-			if (stream == null)
+			sourceIcon = EmpireAssets.readResourceImage(getClass(), "/holy-empire-icon.png");
+			if (sourceIcon == null)
 				throw new IllegalStateException("Federation icon missing");
-			sourceIcon = javax.imageio.ImageIO.read(stream);
 		}
 		catch (IOException e)
 		{

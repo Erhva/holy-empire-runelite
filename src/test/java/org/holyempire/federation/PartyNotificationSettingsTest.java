@@ -11,15 +11,51 @@ import javax.swing.JButton;
 import javax.swing.JPanel;
 import net.runelite.client.config.ConfigItem;
 import net.runelite.client.config.ConfigSection;
+import net.runelite.client.util.Filepath;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class PartyNotificationSettingsTest
 {
+	@Rule
+	public TemporaryFolder folder = new TemporaryFolder();
+
+	@Test
+	public void soundImportIsBoundedAndPreservesPreviousSelection() throws Exception
+	{
+		Filepath root = Filepath.Unchecked.getRooted(folder.getRoot().toPath());
+		Filepath selected = root.joinSegment("selected.wav");
+		Filepath destination = root.join("plugin-data", "party-notification.wav");
+		byte[] sound = { 1, 2, 3, 4 };
+		selected.write(sound);
+		assertTrue(EmpireHighlightOrderSettings.installPartySound(selected, destination));
+		assertArrayEquals(sound, FederationPlugin.readPartySoundBytes(destination));
+		selected.write(new byte[0]);
+		assertFalse(EmpireHighlightOrderSettings.installPartySound(selected, destination));
+		selected.write(new byte[(int)FederationPlugin.MAX_CUSTOM_SOUND_BYTES + 1]);
+		assertFalse(EmpireHighlightOrderSettings.installPartySound(selected, destination));
+		assertArrayEquals(sound, FederationPlugin.readPartySoundBytes(destination));
+		byte[] replacement = { 5, 6, 7 };
+		selected.write(replacement);
+		assertTrue(EmpireHighlightOrderSettings.installPartySound(selected, destination));
+		assertArrayEquals(replacement, FederationPlugin.readPartySoundBytes(destination));
+	}
+
+	@Test
+	public void bundledImageLoadingUsesTheMemoryDecoder() throws Exception
+	{
+		assertNotNull(EmpireAssets.readResourceImage(FederationPlugin.class, "/holy-empire-icon.png"));
+		assertNull(EmpireAssets.readResourceImage(FederationPlugin.class, "/missing-image-test.png"));
+	}
+
 	@Test
 	public void exposesPartyNotificationSettingsWithExpectedDefaults() throws Exception
 	{

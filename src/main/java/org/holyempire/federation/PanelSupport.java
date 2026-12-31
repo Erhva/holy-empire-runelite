@@ -109,11 +109,9 @@ final class EmpireAssets
 	private static Icon load(String path)
 	{
 		return CACHE.computeIfAbsent(path, key -> {
-			try (InputStream in = EmpireAssets.class.getResourceAsStream(key))
+			try
 			{
-				if (in == null)
-					return MISSING;
-				BufferedImage png = ImageIO.read(in);
+				BufferedImage png = readResourceImage(EmpireAssets.class, key);
 				if (png == null)
 					return MISSING;
 				if (key.startsWith("/chapter-icons/"))
@@ -164,10 +162,24 @@ final class EmpireAssets
 		}
 	}
 
+	/** Decode bundled images without ImageIO's optional temporary-file cache. */
+	static BufferedImage readResourceImage(Class<?> owner, String path) throws IOException
+	{
+		try (InputStream in = owner.getResourceAsStream(path))
+		{
+			return in == null ? null : readImage(in, Integer.MAX_VALUE, Integer.MAX_VALUE);
+		}
+	}
+
 	/** Untrusted images are decoded only in memory after checking dimensions. */
 	static BufferedImage readBoundedImage(byte[] bytes, int maxDimension, int maxPixels) throws IOException
 	{
-		try (var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes)))
+		return readImage(new ByteArrayInputStream(bytes), maxDimension, maxPixels);
+	}
+
+	private static BufferedImage readImage(InputStream source, int maxDimension, int maxPixels) throws IOException
+	{
+		try (var input = new MemoryCacheImageInputStream(source))
 		{
 			var readers = ImageIO.getImageReaders(input);
 			if (!readers.hasNext())
@@ -1000,6 +1012,21 @@ final class EmpireHighlightOrderSettings
 		EmpireDialogs.showMessageDialog(parent, content, "Holy Empire Settings", JOptionPane.PLAIN_MESSAGE);
 	}
 
+	/** Import only bounded data and atomically replace the existing sound in plugin storage. */
+	static boolean installPartySound(Filepath selected, Filepath destination) throws IOException
+	{
+		if (destination == null)
+			return false;
+		byte[] bytes = FederationPlugin.readPartySoundBytes(selected);
+		if (bytes == null)
+			return false;
+		Filepath parent = destination.getParent();
+		if (!parent.exists())
+			parent.createDirectories();
+		AtomicPluginFile.write(parent, destination, bytes, ".party-sound-", false);
+		return true;
+	}
+
 	static JPanel soundPicker(String currentName,
 		Filepath destinationPath,
 		Consumer<String> save)
@@ -1042,15 +1069,8 @@ final class EmpireHighlightOrderSettings
 			Filepath selected = chosen.get(0);
 			try
 			{
-				if (!selected.isFile())
+				if (!installPartySound(selected, destinationPath))
 					return;
-				long size = selected.size();
-				if (size <= 0L || size > FederationPlugin.MAX_CUSTOM_SOUND_BYTES)
-					return;
-				Filepath parent = destinationPath.getParent();
-				if (parent != null && !parent.exists())
-					parent.createDirectories();
-				selected.copyTo(destinationPath, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
 				String displayName = selected.getFileName();
 				selectedName[0] = (isNullOrEmpty(displayName))
 					? FederationPlugin.CUSTOM_PARTY_SOUND_FILE : displayName;
